@@ -344,7 +344,7 @@ export interface HealthResponse {
   adapters: HealthAdapter[];
   providers: Record<string, boolean>;
   exporters?: string[] | null;
-  git?: { repo_path: string; worktree_manager: boolean };
+  git?: { repo_path: string };
 }
 
 // SSE event envelope. Type is enumerated in internal/core/event/event.go.

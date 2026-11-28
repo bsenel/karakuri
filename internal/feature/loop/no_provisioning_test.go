@@ -11,7 +11,6 @@ import (
 	coreagent "github.com/bsenel/karakuri/internal/core/agent"
 	"github.com/bsenel/karakuri/internal/core/capability"
 	"github.com/bsenel/karakuri/internal/core/environment"
-	"github.com/bsenel/karakuri/internal/core/event"
 	"github.com/bsenel/karakuri/internal/feature/gateway"
 	karakuriquota "github.com/bsenel/karakuri/internal/quota"
 )
@@ -116,12 +115,15 @@ func TestAWriteActionRunsWithNoWorktreeProvisionedByTheLoop(t *testing.T) {
 	for {
 		select {
 		case e := <-events:
-			if e.Type == event.TypeWorktreeCreated {
+			// The event types the loop's own provisioning published, by
+			// name: S3 removed their constants, so a name coming back is
+			// what this watches for.
+			if e.Type == "worktree_created" {
 				t.Errorf("the loop published %s %v; the orchestrator creates no worktree", e.Type, e.Payload)
 			}
 			// Phase 39 step 4, slice S3: nor removes one; the pack's
 			// lifecycle signals replace the core's cleanup.
-			if e.Type == event.TypeWorktreeRemoved {
+			if e.Type == "worktree_removed" {
 				t.Errorf("the loop published %s %v; the orchestrator removes no worktree", e.Type, e.Payload)
 			}
 			continue

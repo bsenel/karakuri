@@ -32,7 +32,6 @@ import (
 	"github.com/bsenel/karakuri/internal/feature/research"
 	"github.com/bsenel/karakuri/internal/feature/twin"
 	platformagent "github.com/bsenel/karakuri/internal/platform/agent"
-	"github.com/bsenel/karakuri/internal/platform/git"
 	"github.com/bsenel/karakuri/internal/platform/llm"
 	"github.com/bsenel/karakuri/internal/platform/observability"
 	"github.com/bsenel/karakuri/internal/platform/storage"
@@ -100,7 +99,6 @@ func NewApp(
 	providers *llm.Registry,
 	toolReg *tools.Registry,
 	exporters *observability.ExporterRegistry,
-	wt git.WorktreeManager,
 	hub *event.Hub,
 	otel *observability.OTel,
 	capReg *capability.Registry,
@@ -250,7 +248,7 @@ func NewApp(
 		karakuriauth.ActionCostRead, karakuriauth.CollectionResource("cost"))
 	containerRes := karakuriauth.ContainerResource(containerSvc)
 
-	healthH := &handler.HealthHandler{Providers: providers, Tools: toolReg, Exporters: exporters, Worktrees: wt, RepoPath: cfg.Git.RepoPath}
+	healthH := &handler.HealthHandler{Providers: providers, Tools: toolReg, Exporters: exporters, RepoPath: cfg.Git.RepoPath}
 	twinH := &handler.TwinHandler{Twins: twinSvc, Scopes: authDeps.Authorizer}
 	objH := &handler.ObjectiveHandler{Objectives: objSvc, Scopes: authDeps.Authorizer}
 	loopH := &handler.LoopHandler{

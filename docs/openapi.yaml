@@ -6914,8 +6914,6 @@ components:
           properties:
             repo_path:
               type: string
-            worktree_manager:
-              type: boolean
     LoopResult:
       additionalProperties: false
       properties:

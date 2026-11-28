@@ -32,7 +32,6 @@ import (
 	featurememory "github.com/bsenel/karakuri/internal/feature/memory"
 	featurereport "github.com/bsenel/karakuri/internal/feature/report"
 	"github.com/bsenel/karakuri/internal/platform/db"
-	"github.com/bsenel/karakuri/internal/platform/git"
 	"github.com/bsenel/karakuri/internal/platform/llm"
 	platmem "github.com/bsenel/karakuri/internal/platform/memory"
 	"github.com/bsenel/karakuri/internal/platform/observability"
@@ -48,10 +47,9 @@ import (
 const packWorkspaceMaxAge = 24 * time.Hour
 
 type Bootstrap struct {
-	Config    *config.Config
-	App       *api.App
-	Store     storage.StorageAdapter
-	Worktrees git.WorktreeManager
+	Config *config.Config
+	App    *api.App
+	Store  storage.StorageAdapter
 
 	tools *tools.Registry
 }
@@ -185,11 +183,6 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 		}
 	}
 	otel := observability.NewOTel(exporters)
-
-	wt, err := git.NewGoGitWorktreeManager(cfg.Git)
-	if err != nil {
-		return nil, err
-	}
 
 	toolReg := tools.NewRegistryFromConfig(cfg.Tools)
 	hub := event.NewHub()
@@ -366,7 +359,7 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 		}
 	}
 
-	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, wt, hub, otel, capReg, envReg, domReg, allTemplates, auditKeep, semanticBackend, promHandler, authDeps, quotaDeps, gw,
+	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, hub, otel, capReg, envReg, domReg, allTemplates, auditKeep, semanticBackend, promHandler, authDeps, quotaDeps, gw,
 		featurereport.WithPullRequestReader(streamPullRequests{store: store, tools: toolReg}))
 
 	// Resume any non-completed loops left behind by a previous server process
@@ -414,7 +407,7 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	// own refusal when disabled, which it is by default.
 	apiApp.Reports.Start(ctx)
 
-	return &Bootstrap{Config: cfg, App: apiApp, Store: store, Worktrees: wt, tools: toolReg}, nil
+	return &Bootstrap{Config: cfg, App: apiApp, Store: store, tools: toolReg}, nil
 }
 
 // startCostRetention prunes raw cost events on a daily tick.
