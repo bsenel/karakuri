@@ -119,6 +119,11 @@ func TestAWriteActionRunsWithNoWorktreeProvisionedByTheLoop(t *testing.T) {
 			if e.Type == event.TypeWorktreeCreated {
 				t.Errorf("the loop published %s %v; the orchestrator creates no worktree", e.Type, e.Payload)
 			}
+			// Phase 39 step 4, slice S3: nor removes one; the pack's
+			// lifecycle signals replace the core's cleanup.
+			if e.Type == event.TypeWorktreeRemoved {
+				t.Errorf("the loop published %s %v; the orchestrator removes no worktree", e.Type, e.Payload)
+			}
 			continue
 		default:
 		}
