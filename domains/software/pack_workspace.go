@@ -253,11 +253,10 @@ func (w *Workspaces) removeTree(ctx context.Context, key string, tree packTree) 
 		}
 		return
 	}
-	branch := leftoverBranch(tree.leftover)
 	_ = w.git(ctx, "worktree", "remove", "--force", tree.leftover)
 	_ = os.RemoveAll(tree.leftover)
 	_ = w.git(ctx, "worktree", "prune")
-	w.dropBranch(ctx, branch)
+	w.dropBranch(ctx, packBranch(tree.objective, key))
 }
 
 // dropBranch deletes a branch of the pack's own; any other name is left alone.
@@ -267,20 +266,17 @@ func (w *Workspaces) dropBranch(ctx context.Context, branch string) {
 	}
 }
 
-// leftoverBranch reads the branch a leftover worktree has checked out from its
-// own git files, with no git call: the worktree's .git names its git
-// directory, whose HEAD names the branch. Empty when either cannot be read.
-func leftoverBranch(dir string) string {
-	link, err := os.ReadFile(filepath.Join(dir, ".git")) // #nosec G304 -- dir is under the pack's worktree base
-	if err != nil {
-		return ""
+// packBranch is the branch the manager gave the tree of an objective and key
+// when it made it: git.GoGitWorktreeManager.Create names an unnamed worktree's
+// branch <prefix>/<first 8 bytes of the objective ID>/<task ID>. A leftover's
+// branch is derived from its directory names rather than read from its git
+// files, so it is the pack's own branch even when another branch is checked
+// out in the tree, and no file's content reaches a git argument.
+func packBranch(objectiveID, key string) string {
+	if len(objectiveID) > 8 {
+		objectiveID = objectiveID[:8]
 	}
-	gitDir := strings.TrimSpace(strings.TrimPrefix(string(link), "gitdir:"))
-	head, err := os.ReadFile(filepath.Join(gitDir, "HEAD")) // #nosec G304 -- the git directory the pack's worktree names
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(strings.TrimPrefix(string(head), "ref: refs/heads/"))
+	return fmt.Sprintf("%s/%s/%s", packBranchPrefix, objectiveID, key)
 }
 
 // git runs one git command in the repository, bounded by packGitTimeout.

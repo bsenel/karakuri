@@ -429,3 +429,30 @@ func TestPackWorkspaceALeftoverOfAnotherKeeperExpiresByAge(t *testing.T) {
 		t.Errorf("git still lists the expired leftover: %s", out)
 	}
 }
+
+// gosec G703 on #294: a leftover's branch is derived from its objective and
+// key, not read from the tree's HEAD, so a tree whose HEAD was moved to another
+// branch still has its own karakuri-pack/ branch deleted, and the other branch
+// is left alone.
+func TestPackWorkspaceALeftoverOnAnotherBranchStillDropsItsOwn(t *testing.T) {
+	repo := packRepo(t)
+	earlier := NewWorkspaces(repo, workspaceAgeBound, time.Now)
+	left := workspaceFor(t, earlier, loopCall("obj-1", "loop-a", 0))
+	packGit(t, left, "checkout", "-q", "-b", "feature/other")
+	commitWork(t, left, "committed.go")
+
+	clock := &packClock{t: time.Now().Add(workspaceAgeBound + time.Minute)}
+	later := NewWorkspaces(repo, workspaceAgeBound, clock.now)
+	if err := later.Expire(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !gone(t, left) {
+		t.Fatalf("a leftover older than the bound %s is still on disk", workspaceAgeBound)
+	}
+	if out := packGit(t, repo, "branch", "--list", packBranchPrefix+"/*"); strings.TrimSpace(out) != "" {
+		t.Errorf("the leftover's own branch survives when its HEAD was moved: %s", out)
+	}
+	if out := packGit(t, repo, "branch", "--list", "feature/other"); strings.TrimSpace(out) == "" {
+		t.Error("the branch checked out in the leftover was deleted; only karakuri-pack/ branches may be")
+	}
+}
