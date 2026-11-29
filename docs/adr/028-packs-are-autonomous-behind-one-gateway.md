@@ -236,6 +236,16 @@ keyring, but it is not the Phase 34 access token:
 - Lifecycle signals carry no credential: they only release what the pack holds
   and act on nothing.
 
+**The timeout of a call.** `gateway.call_timeout_seconds` bounds every call the
+gateway routes to a pack, the pack's own longer timeouts included (a coding
+agent's run limit does not outlast it): at the timeout the call fails with an
+error naming the pack, the tool and the timeout, is audited and charged once,
+and its credential is revoked, so a late answer is dropped and a late acting
+call is refused. The pack's context ends the smaller of a tenth of the timeout
+and 30 s earlier, so a pack that honours it answers with its own result, and a
+stop of the caller does not end the wait, because a cut coding agent still
+reports its process group and its salvage branch.
+
 *Rejected:* reusing the viewer access token with a throwaway principal per call.
 It costs two store writes (principal and binding) and their removal on every
 call, and it gives the pack read access to the API, which it does not need.

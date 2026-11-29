@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -113,6 +114,7 @@ func (g *Gateway) ServePack(ctx context.Context, packID string, server domain.Pa
 // and the gateway's timeout, on the contract's Credential, revoked when the
 // call ends however it ends (Phase 39 step 6). An issue failure fails the call
 // and the pack is not called. issued receives the credential for the audit row.
+// The same timeout bounds the call itself; see bounded.
 func (g *Gateway) servedBy(call Call, perform Perform, issued *domain.CallCredential) Perform {
 	g.mu.RLock()
 	packID, ok := g.packs[call.Capability]
@@ -144,11 +146,71 @@ func (g *Gateway) servedBy(call Call, perform Perform, issued *domain.CallCreden
 			*issued = cred
 			contract.Credential = cred.Token
 		}
-		result, err := server.CallTool(ctx, contract, tool, call.Params)
+		result, err := g.bounded(ctx, server, packID, contract, tool, call.Params)
 		if result.Trust == "" {
 			result.Trust = environment.TrustThirdParty
 		}
 		return result, err
+	}
+}
+
+// packAnswer is what a pack's server returned for one call.
+type packAnswer struct {
+	result environment.ActionResult
+	err    error
+}
+
+// packGrace caps how long before the call timeout the pack's own deadline
+// falls: a tenth of the timeout, at most packGrace, is left for the pack's
+// answer to come back once its context ended.
+const packGrace = 30 * time.Second
+
+// bounded calls the pack within the gateway's call timeout (Phase 39 step 6).
+//
+// The pack runs in its own goroutine on a copy of params, with a deadline the
+// smaller of a tenth of the timeout and packGrace before it, so a pack that
+// honours its context answers in time with its own result. The caller's
+// cancellation neither reaches the pack nor ends the wait: a coding agent cut
+// by a stop still reports whether its process group exited and where its
+// edits went (Phase 37), and only the timeout ends the call. At the timeout
+// the call fails; the pack's late answer goes to a buffered channel nobody
+// reads, so its goroutine does not block for ever. With no timeout set the
+// pack gets the caller's context and the wait is unbounded.
+func (g *Gateway) bounded(ctx context.Context, server domain.PackServer, packID string, contract domain.CallContract, tool capability.CapabilityID, params map[string]any) (environment.ActionResult, error) {
+	timeout := g.callTimeout
+	packCtx := ctx
+	cancel := context.CancelFunc(func() {})
+	var expired <-chan time.Time
+	if timeout > 0 {
+		packCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), timeout-min(timeout/10, packGrace))
+		timer := time.NewTimer(timeout)
+		defer timer.Stop()
+		expired = timer.C
+	}
+	// A copy, because a pack still running after the timeout would otherwise
+	// write into the caller's map, which concurrent calls may share. What a
+	// pack adds to it stays with the pack.
+	sent := maps.Clone(params)
+	answers := make(chan packAnswer, 1)
+	go func() {
+		defer cancel()
+		var a packAnswer
+		defer func() {
+			if p := recover(); p != nil {
+				a = packAnswer{err: fmt.Errorf("gateway: pack %s panicked on %s: %v", packID, tool, p)}
+			}
+			answers <- a
+		}()
+		a.result, a.err = server.CallTool(packCtx, contract, tool, sent)
+	}()
+
+	select {
+	case a := <-answers:
+		return a.result, a.err
+	case <-expired:
+		err := fmt.Errorf("gateway: pack %s did not answer %s within the %s call timeout", packID, tool, timeout)
+		slog.Warn("gateway: pack call timed out", "pack", packID, "tool", string(tool), "timeout", timeout.String())
+		return environment.ActionResult{Success: false, Error: err.Error()}, err
 	}
 }
 
