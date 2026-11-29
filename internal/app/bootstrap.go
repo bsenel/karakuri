@@ -411,6 +411,13 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	return &Bootstrap{Config: cfg, App: apiApp, Store: store, tools: toolReg}, nil
 }
 
+// newSoftwarePack builds the software pack from the configuration. It resolves
+// its adapters per tenant from cfg.Tools through its own resolver (Phase 39
+// step 5), never through the orchestrator's tools.Registry.
+func newSoftwarePack(cfg *config.Config, store storage.StorageAdapter) *domainsw.Pack {
+	return domainsw.New().WithToolsConfig(cfg.Tools).WithOwnAuthors(cfg.OwnAuthors).WithReviewRoundLimit(cfg.ReviewRoundLimit).WithStorage(store)
+}
+
 // startCostRetention prunes raw cost events on a daily tick.
 //
 // Daily rather than hourly because the horizon is measured in days: sweeping
@@ -421,13 +428,6 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 //
 // Zero retention keeps everything, which is why this is not gated on an
 // Enabled flag: the horizon itself says whether to sweep.
-// newSoftwarePack builds the software pack from the configuration. It resolves
-// its adapters per tenant from cfg.Tools through its own resolver (Phase 39
-// step 5), never through the orchestrator's tools.Registry.
-func newSoftwarePack(cfg *config.Config, store storage.StorageAdapter) *domainsw.Pack {
-	return domainsw.New().WithToolsConfig(cfg.Tools).WithOwnAuthors(cfg.OwnAuthors).WithReviewRoundLimit(cfg.ReviewRoundLimit).WithStorage(store)
-}
-
 func startCostRetention(ctx context.Context, deps karakuriquota.Deps, days int) {
 	if days <= 0 {
 		return
