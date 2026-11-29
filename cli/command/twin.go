@@ -82,6 +82,11 @@ func twinCreateCmd() *cobra.Command {
 			if strings.TrimSpace(name) == "" {
 				return fmt.Errorf(`--name is empty; give the twin a name, e.g. --name "Platform team"`)
 			}
+			switch kind {
+			case "person", "team", "organization":
+			default:
+				return fmt.Errorf("invalid --kind %q: use person, team or organization, e.g. `krk twin create --name \"Ada\" --kind person`", kind)
+			}
 			data, _, err := api.Post("/twins", map[string]string{
 				"name": name, "kind": kind, "domain": domain,
 			})

@@ -29,6 +29,46 @@ func TestTwinCreateRefusesABlankName(t *testing.T) {
 	}
 }
 
+// A --kind the server has no such twin for is refused before any request,
+// naming the three kinds.
+func TestTwinCreateRefusesAnUnknownKind(t *testing.T) {
+	for name, kind := range map[string]string{"empty": "", "robot": "robot", "plural": "teams"} {
+		t.Run(name, func(t *testing.T) {
+			srv, apiURL := startCreateServer(t, http.StatusCreated, `{"id":"t_1"}`)
+
+			stdout, stderr, err := runKrkSplit("--api-url", apiURL, "--output", "quiet",
+				"twin", "create", "--name", "Ada", "--kind", kind)
+
+			if err == nil {
+				t.Fatalf("--kind %q exited zero; stdout %q", kind, stdout)
+			}
+			if seen := err.Error() + stderr; !strings.Contains(seen, "use person, team or organization") {
+				t.Errorf("the user saw %q, which does not name the three kinds", seen)
+			}
+			if srv.calls != 0 {
+				t.Errorf("--kind %q sent %d requests, want none", kind, srv.calls)
+			}
+		})
+	}
+}
+
+// Each real kind still sends one create request carrying it.
+func TestTwinCreateSendsEachKind(t *testing.T) {
+	for _, kind := range []string{"person", "team", "organization"} {
+		t.Run(kind, func(t *testing.T) {
+			srv, apiURL := startCreateServer(t, http.StatusCreated, `{"id":"t_1"}`)
+
+			if _, stderr, err := runKrkSplit("--api-url", apiURL, "--output", "quiet",
+				"twin", "create", "--name", "Ada", "--kind", kind); err != nil {
+				t.Fatalf("krk twin create --kind %s: %v\n%s", kind, err, stderr)
+			}
+			if got := string(srv.body["kind"]); got != `"`+kind+`"` {
+				t.Errorf("kind sent = %s, want %q", got, kind)
+			}
+		})
+	}
+}
+
 // A twin with a name still sends one create request carrying it.
 func TestTwinCreateSendsANamedTwin(t *testing.T) {
 	srv, apiURL := startCreateServer(t, http.StatusCreated, `{"id":"t_1"}`)
