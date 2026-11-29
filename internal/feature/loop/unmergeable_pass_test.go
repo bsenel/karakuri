@@ -341,6 +341,9 @@ func runUnmergeablePass(t *testing.T, templateID, branch, newBranch string, list
 	obj := objective.Objective{
 		ID:    "obj-6a-" + objective.ObjectiveID(strings.NewReplacer("software.objective.", "", "_", "-").Replace(templateID)),
 		Title: tmpl.Title, Domain: "software", TemplateID: templateID, Constraints: tmpl.Constraints,
+		// A pack call's credential is scoped to a twin (Phase 39 step 6), so
+		// the repair runs for one, as every served objective does.
+		TwinID: "twin-6a",
 	}
 	if err := store.SaveObjective(ctx, obj); err != nil {
 		t.Fatalf("save objective: %v", err)
