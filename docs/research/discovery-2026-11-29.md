@@ -14,6 +14,7 @@ This report continues [discovery-2026-11-22.md](discovery-2026-11-22.md) (writte
 | 6 | Governance and buying criteria; feasibility | not started |
 | 7 | Fit, bets and ranking; what changed since the last report | not started |
 | 8 | Proposed phases; sources | not started |
+| Verification of Phases 50 to 52 | read at ee81792, in part 6 | complete: 50, 51 and 52 NARROWED |
 
 ## Method
 
