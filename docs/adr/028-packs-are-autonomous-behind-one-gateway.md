@@ -205,7 +205,7 @@ pack-defined field.
 These are the step's decisions; the owner can change them in review.
 
 **The credential of a call.** Every call the gateway routes to a pack's server
-carries a token minted by Phase 34's `delegation.Issuer` with the API's own
+for a twin carries a token minted by Phase 34's `delegation.Issuer` with the API's own
 keyring, but it is not the Phase 34 access token:
 
 - Its type is `pack_call` and its audience `karakuri-pack`. It carries no roles
@@ -235,6 +235,10 @@ keyring, but it is not the Phase 34 access token:
   timeout fails within it.
 - Lifecycle signals carry no credential: they only release what the pack holds
   and act on nothing.
+- A call made for no twin carries no credential, because a credential is scoped
+  to a twin and the issuer refuses an empty one. The gateway still calls the
+  pack: its observe tools and verifiers answer as they do for a twin, and its
+  acting tools refuse the call, by the pack's own check.
 
 **The timeout of a call.** `gateway.call_timeout_seconds` bounds every call the
 gateway routes to a pack, the pack's own longer timeouts included (a coding
@@ -242,8 +246,11 @@ agent's run limit does not outlast it): at the timeout the call fails with an
 error naming the pack, the tool and the timeout, is audited and charged once,
 and its credential is revoked, so a late answer is dropped and a late acting
 call is refused. The pack's context ends the smaller of a tenth of the timeout
-and 30 s earlier, so a pack that honours it answers with its own result, and a
-stop of the caller does not end the wait, because a cut coding agent still
+and 30 s earlier, so a pack that honours it answers with its own result. The
+pack's context derives from the caller's, so a stop, a pause or a stop-all of
+the loop ends it at once and a running coding agent is cut then, not at the
+timeout (Phase 37). The stop does not end the wait: the gateway keeps waiting
+for the pack's answer until the timeout, because a cut coding agent still
 reports its process group and its salvage branch.
 
 *Rejected:* reusing the viewer access token with a throwaway principal per call.
