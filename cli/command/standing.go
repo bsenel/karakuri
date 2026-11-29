@@ -3,6 +3,7 @@ package command
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/bsenel/karakuri/cli/client"
@@ -85,7 +86,7 @@ daily ceiling clears itself at UTC midnight.`,
   krk objective standing obj_123 --every 1h \
       --budget-daily 5.00 --budget-per-reconcile 1.00`,
 		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
 			if err := checkAutonomyLevel("--autonomy", autonomy, args[0]); err != nil {
 				return err
 			}
@@ -142,11 +143,12 @@ daily ceiling clears itself at UTC midnight.`,
 				body["budget"] = b
 			}
 
-			data, _, err := api.Put("/objectives/"+args[0]+"/standing", body)
+			data, status, err := api.Put("/objectives/"+args[0]+"/standing", body)
 			if err != nil {
 				return err
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "objective %s is now standing; watch it with: krk objective reconcile-status %s", args[0], args[0])
 			return nil
 		},
 	}
@@ -279,14 +281,15 @@ nobody can decide to restart.`,
   # Put it back into rotation later
   krk objective resume obj_123`,
 		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Post("/objectives/"+args[0]+"/pause", map[string]any{
+		RunE: func(c *cobra.Command, args []string) error {
+			data, status, err := api.Post("/objectives/"+args[0]+"/pause", map[string]any{
 				"reason": strings.TrimSpace(reason),
 			})
 			if err != nil {
 				return err
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "objective %s is paused, across a restart too; resume it with: krk objective resume %s", args[0], args[0])
 			return nil
 		},
 	}
@@ -309,13 +312,24 @@ breaker again on the next stumble.`,
   krk objective reconcile-status obj_123
   krk objective resume obj_123`,
 		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Post("/objectives/"+args[0]+"/resume", map[string]any{})
+		RunE: func(c *cobra.Command, args []string) error {
+			data, status, err := api.Post("/objectives/"+args[0]+"/resume", map[string]any{})
 			if err != nil {
 				return err
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "objective %s is back in rotation; watch it with: krk objective reconcile-status %s", args[0], args[0])
 			return nil
 		},
+	}
+}
+
+// saySucceeded writes a line on stderr saying what a change did, in the pretty
+// format only and only when the server accepted it: a refusal the client does
+// not turn into an error must not read as success. Stdout is left alone, so a
+// pipe sees the same bytes in every format.
+func saySucceeded(c *cobra.Command, status int, format string, args ...any) {
+	if output == "pretty" && status < http.StatusBadRequest {
+		fmt.Fprintf(c.ErrOrStderr(), format+"\n", args...)
 	}
 }
