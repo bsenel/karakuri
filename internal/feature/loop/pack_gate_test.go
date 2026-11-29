@@ -100,6 +100,12 @@ func escalateAndAnswer(t *testing.T, choice string) (calls, issued, inProcess in
 	issuer := &countingIssuer{}
 	svc.gateway.WithCredentials(issuer, time.Minute)
 	ctx := context.Background()
+	// A twin's objective: a credential is scoped to a twin, and a call made
+	// for none carries no credential whatever the gate decides.
+	req.Objective.TwinID = "twin-gate"
+	if err := svc.store.SaveObjective(ctx, req.Objective); err != nil {
+		t.Fatalf("save the twin's objective: %v", err)
+	}
 
 	// No action on the agent's own authority: the decide step escalates the
 	// plan to a person.
