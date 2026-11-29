@@ -79,6 +79,9 @@ func twinCreateCmd() *cobra.Command {
 		Example: `  krk twin create --name "Platform team"
   krk twin create --name "Ada" --kind person`,
 		RunE: func(_ *cobra.Command, _ []string) error {
+			if strings.TrimSpace(name) == "" {
+				return fmt.Errorf(`--name is empty; give the twin a name, e.g. --name "Platform team"`)
+			}
 			data, _, err := api.Post("/twins", map[string]string{
 				"name": name, "kind": kind, "domain": domain,
 			})
