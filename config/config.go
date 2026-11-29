@@ -28,7 +28,31 @@ type Config struct {
 	OwnAuthors    OwnAuthorsConfig    `yaml:"own_authors"`
 	// ReviewRoundLimit is how many answered third-party comment rounds a stream
 	// pull request takes before the stream stops pushing (Phase 40 step 12).
-	ReviewRoundLimit int `yaml:"review_round_limit"`
+	ReviewRoundLimit int           `yaml:"review_round_limit"`
+	Gateway          GatewayConfig `yaml:"gateway"`
+}
+
+// defaultCallTimeoutSeconds is how long one pack call may run when the
+// configuration names no limit: an hour.
+const defaultCallTimeoutSeconds = 3600
+
+// GatewayConfig bounds the calls the gateway routes to a pack (Phase 39 step
+// 6).
+type GatewayConfig struct {
+	// CallTimeoutSeconds bounds one pack call and the life of its credential.
+	// Zero or negative means the default, 3600. It must be longer than any
+	// cli_agents instance's timeout_seconds, because the gateway's limit cuts
+	// the delegation the call runs too.
+	CallTimeoutSeconds int `yaml:"call_timeout_seconds"`
+}
+
+// CallTimeout is CallTimeoutSeconds as a duration, the default when it is zero
+// or negative.
+func (g GatewayConfig) CallTimeout() time.Duration {
+	if g.CallTimeoutSeconds <= 0 {
+		return defaultCallTimeoutSeconds * time.Second
+	}
+	return time.Duration(g.CallTimeoutSeconds) * time.Second
 }
 
 // OwnAuthorsConfig names the forge accounts that are this deployment's own
@@ -987,6 +1011,9 @@ func setDefaults(cfg *Config) {
 		// number this small is still a ceiling somebody notices before the
 		// bill does.
 		cfg.Reconcile.MaxConcurrent = 4
+	}
+	if cfg.Gateway.CallTimeoutSeconds <= 0 {
+		cfg.Gateway.CallTimeoutSeconds = defaultCallTimeoutSeconds
 	}
 	if cfg.Reconcile.BreakerFailures <= 0 {
 		cfg.Reconcile.BreakerFailures = 3
