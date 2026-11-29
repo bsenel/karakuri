@@ -35,6 +35,17 @@ type MCPServer struct {
 	bindings   Bindings
 	telemetry  telemetry.Reader
 	workspaces *Workspaces
+	// credentials checks the credential of an acting call (Phase 39 step 6).
+	credentials domain.CredentialVerifier
+}
+
+// WithCredentials hands the server the port it checks an acting call's
+// credential through, so no signing key reaches the pack (ADR 028 section b).
+//
+// Scaffold (Phase 39 step 6, slice S2): stored and not yet checked.
+func (s *MCPServer) WithCredentials(v domain.CredentialVerifier) *MCPServer {
+	s.credentials = v
+	return s
 }
 
 // MCPServer builds the pack's in-binary tool server over the bindings each

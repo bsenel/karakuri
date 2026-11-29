@@ -263,6 +263,11 @@ type Gateway struct {
 	// packs and no other (Phase 39 step 4).
 	calledInPass       map[string]map[string]domain.CallContract
 	calledForObjective map[string]map[string]domain.CallContract
+
+	// credentials mints the credential of each routed call, valid for
+	// callTimeout (Phase 39 step 6). Nil sends none.
+	credentials CallCredentials
+	callTimeout time.Duration
 }
 
 // New builds a gateway over the audit store, the quota dependencies and the
@@ -409,4 +414,21 @@ func (g *Gateway) save(ctx context.Context, call Call, row storage.ToolEvent, pa
 	payloadJSON, _ := json.Marshal(payload)
 	row.PayloadJSON = string(payloadJSON)
 	_ = g.store.SaveToolEvent(ctx, row)
+}
+
+// CallCredentials mints and revokes the credential of one pack call (Phase 39
+// step 6); delegation.Issuer implements it.
+type CallCredentials interface {
+	IssueCall(ctx context.Context, call domain.CallContract, tool capability.CapabilityID, timeout time.Duration) (domain.CallCredential, error)
+	RevokeCall(id string)
+}
+
+// WithCredentials hands the gateway the issuer of the credential it sends with
+// every call it routes to a pack's server, valid for timeout.
+//
+// Scaffold (Phase 39 step 6, slice S2): stored and not yet used.
+func (g *Gateway) WithCredentials(c CallCredentials, timeout time.Duration) *Gateway {
+	g.credentials = c
+	g.callTimeout = timeout
+	return g
 }
