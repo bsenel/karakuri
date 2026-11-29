@@ -160,7 +160,7 @@ func containerRenameCmd(kind, short string) *cobra.Command {
 		Short:   short,
 		Example: containerExample(kind, "rename %s --to new-name"),
 		Args:    cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
 			if strings.TrimSpace(name) == "" {
 				return fmt.Errorf("--to is empty; give the %s its new name, e.g. `%s`", kind, strings.TrimSpace(containerExample(kind, "rename %s --to new-name")))
 			}
@@ -168,11 +168,12 @@ func containerRenameCmd(kind, short string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			data, _, err := api.Post("/containers/"+id+"/name", map[string]any{"name": name})
+			data, status, err := api.Post("/containers/"+id+"/name", map[string]any{"name": name})
 			if err != nil {
 				return err
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "%s %s renamed to %s", containerNoun(kind), args[0], name)
 			return nil
 		},
 	}
@@ -207,11 +208,7 @@ func containerDeleteCmd(kind, short string) *cobra.Command {
 			// on stderr names it the way report delete does. Stdout is the same
 			// in every format, so a pipe sees what it saw before.
 			if output == "pretty" {
-				noun := kind
-				if kind == "org" {
-					noun = "organisation" // the word the help and the web UI use
-				}
-				fmt.Fprintf(c.ErrOrStderr(), "%s %s deleted\n", noun, args[0])
+				fmt.Fprintf(c.ErrOrStderr(), "%s %s deleted\n", containerNoun(kind), args[0])
 			}
 			return nil
 		},
@@ -220,6 +217,15 @@ func containerDeleteCmd(kind, short string) *cobra.Command {
 		cmd.Flags().StringVar(&org, "org", "", "Name of the organisation the team is in, from krk org list")
 	}
 	return cmd
+}
+
+// containerNoun is the word a line for a person uses for kind: "org" is
+// spelt out, the word the help and the web UI use.
+func containerNoun(kind string) string {
+	if kind == "org" {
+		return "organisation"
+	}
+	return kind
 }
 
 // containerExample fills in the Example shared by org, team and project. A
@@ -243,7 +249,7 @@ func teamMoveCmd() *cobra.Command {
 		Short:   "Move a team to another organisation",
 		Example: "  krk team move eng --org acme --to-org globex",
 		Args:    cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
 			id, err := resolveIn("team", args[0], fromOrg)
 			if err != nil {
 				return err
@@ -252,11 +258,12 @@ func teamMoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			data, _, err := api.Post("/containers/"+id+"/parent", map[string]any{"parent_id": parent})
+			data, status, err := api.Post("/containers/"+id+"/parent", map[string]any{"parent_id": parent})
 			if err != nil {
 				return err
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "team %s is now in organisation %s", args[0], toOrg)
 			return nil
 		},
 	}
