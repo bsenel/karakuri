@@ -480,3 +480,62 @@ func TestTheCredentialsTokenReachesNoParamsAuditRowOrLogLine(t *testing.T) {
 		t.Error("a log line carries the credential's token")
 	}
 }
+
+// A call made for no twin gets no credential: the issuer refuses an empty twin,
+// and a read must not fail for want of one. The gateway still calls the pack,
+// whose acting tools refuse a call with no credential on their own.
+func TestACallWithNoTwinIssuesNoCredentialAndStillReachesThePack(t *testing.T) {
+	for _, tool := range []capability.CapabilityID{credReadTool, credActTool} {
+		t.Run(string(tool), func(t *testing.T) {
+			h, issuer, server := credentialed(t, true)
+			call := contractCall()
+			call.TwinID = ""
+			call.Capability = string(tool)
+
+			if _, err := h.gw.Call(context.Background(), call, notInProcess(t)); err != nil {
+				t.Fatalf("call: %v", err)
+			}
+			issues, revokes := issuer.snapshot()
+			if len(issues) != 0 || len(revokes) != 0 {
+				t.Errorf("issued %d and revoked %d credentials for a call with no twin, want none", len(issues), len(revokes))
+			}
+			got := server.received()
+			if len(got) != 1 {
+				t.Fatalf("the pack received %d calls, want one", len(got))
+			}
+			if got[0].contract.Credential != "" {
+				t.Errorf("a call with no twin carried credential %q", got[0].contract.Credential)
+			}
+			rows := h.store.saved()
+			if len(rows) != 1 {
+				t.Fatalf("audit rows = %d, want exactly one", len(rows))
+			}
+			var payload map[string]any
+			if err := json.Unmarshal([]byte(rows[0].PayloadJSON), &payload); err != nil {
+				t.Fatalf("audit payload %s: %v", rows[0].PayloadJSON, err)
+			}
+			if _, ok := payload["credential"]; ok {
+				t.Errorf("the audit row %s names a credential for a call that had none", rows[0].PayloadJSON)
+			}
+		})
+	}
+}
+
+// The control: with a twin, an issue failure still fails the call before the
+// pack.
+func TestACallWithATwinWhoseCredentialCannotBeIssuedStillNeverReachesThePack(t *testing.T) {
+	h, issuer, server := credentialed(t, true)
+	issuer.err = errors.New("the keyring has no active key")
+	call := contractCall()
+	if call.TwinID == "" {
+		t.Fatal("the control needs a call with a twin")
+	}
+	call.Capability = string(credReadTool)
+
+	if _, err := h.gw.Call(context.Background(), call, notInProcess(t)); err == nil {
+		t.Error("a call whose credential could not be issued succeeded")
+	}
+	if got := server.received(); len(got) != 0 {
+		t.Errorf("the pack received %d calls though no credential could be issued", len(got))
+	}
+}

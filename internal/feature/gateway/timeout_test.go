@@ -40,7 +40,11 @@ const (
 // verifier whether its credential is still good, as a pack still running after
 // the timeout would.
 type timedServer struct {
-	honour   bool
+	honour bool
+	// linger, with honour, keeps the pack going after its context ended
+	// until release, as a coding agent cut by a stop still reports where
+	// its edits went.
+	linger   bool
 	panics   bool
 	release  chan struct{}
 	result   environment.ActionResult
@@ -51,6 +55,8 @@ type timedServer struct {
 	deadline    time.Time
 	hasDeadline bool
 	ctxErrAtEnd error
+	ctxEndedAt  time.Time
+	ctxEndErr   error
 	lateVerify  error
 	signalDL    time.Time
 	signalHasDL bool
@@ -99,6 +105,12 @@ func (s *timedServer) CallTool(ctx context.Context, c domain.CallContract, tool 
 		// release is only the stub's own cap, for a context that never ends.
 		select {
 		case <-ctx.Done():
+			s.mu.Lock()
+			s.ctxEndedAt, s.ctxEndErr = time.Now(), ctx.Err()
+			s.mu.Unlock()
+			if s.linger {
+				<-s.release
+			}
 		case <-s.release:
 		}
 	} else {
@@ -329,6 +341,8 @@ func TestAPackCallAfterTheTimeoutIsRefusedBecauseItsCredentialWasRevoked(t *test
 
 func TestACancelledCallerStillGetsThePacksAnswerUntilTheTimeout(t *testing.T) {
 	server := newTimedServer()
+	server.honour = true
+	server.linger = true
 	server.result = environment.ActionResult{
 		Success:    false,
 		Error:      "stopped",
@@ -352,6 +366,18 @@ func TestACancelledCallerStillGetsThePacksAnswerUntilTheTimeout(t *testing.T) {
 	elapsed := time.Since(start)
 	waitDone(t, server)
 
+	server.mu.Lock()
+	endedAt, endErr := server.ctxEndedAt, server.ctxEndErr
+	server.mu.Unlock()
+	if endedAt.IsZero() {
+		t.Fatal("the pack's context never ended; the caller's stop must reach the pack")
+	}
+	if !errors.Is(endErr, context.Canceled) {
+		t.Errorf("the pack's context ended with %v, want context.Canceled: the stop, not the deadline, must end it", endErr)
+	}
+	if at := endedAt.Sub(start); at > stopAt+slack {
+		t.Errorf("the pack's context ended %s after the call, want promptly at the stop (%s), well before its %s deadline", at, stopAt, packDeadline)
+	}
 	if elapsed < answerAt-slack/3 {
 		t.Errorf("the call returned after %s, before the pack answered at %s; a stop must still wait for the pack's answer", elapsed, answerAt)
 	}
@@ -361,8 +387,30 @@ func TestACancelledCallerStillGetsThePacksAnswerUntilTheTimeout(t *testing.T) {
 	if result.StateDelta["process_group_exited"] != true {
 		t.Errorf("result = %+v; the pack's answer, saying whether the agent's process group exited, must reach the caller", result)
 	}
-	if _, _, ctxErr, _ := server.seen(); ctxErr != nil {
-		t.Errorf("the pack's context ended with %v when the caller stopped; only the timeout ends it", ctxErr)
+}
+
+func TestACancelledCallToAPackThatIgnoresTheCancelFailsAtTheTimeoutNotBefore(t *testing.T) {
+	server := newTimedServer()
+	server.result = environment.ActionResult{Success: true}
+	h, _ := timed(t, server)
+	defer func() {
+		server.free()
+		waitDone(t, server)
+	}()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, cancel)
+	defer cancel()
+
+	start := time.Now()
+	result, err := h.gw.Call(ctx, actingCall(), notInProcess(t))
+	elapsed := time.Since(start)
+
+	if elapsed < callTimeout-slack || elapsed > callTimeout+slack {
+		t.Errorf("the call returned after %s, want at the %s timeout: the cancel alone does not end the wait", elapsed, callTimeout)
+	}
+	if result.Success || err == nil {
+		t.Errorf("result = %+v, err = %v; a call that outlived its timeout must fail", result, err)
 	}
 }
 
