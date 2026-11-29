@@ -878,20 +878,36 @@ func resolveEnvRefs(cfg *Config) {
 			if inst.Options == nil {
 				continue
 			}
-			for k, v := range inst.Options {
-				envName, isRef := strings.CutSuffix(k, "_env")
-				if !isRef {
-					continue
-				}
-				envKey, ok := v.(string)
-				if !ok || envKey == "" {
-					continue
-				}
-				if val := os.Getenv(envKey); val != "" {
-					inst.Options[envName] = val
+			resolveOptionEnvRefs(inst.Options)
+			// Each tenant's options carry their own references (Phase 39
+			// step 5), resolved the same way; nothing of the instance's is
+			// copied into them.
+			if tenants, ok := inst.Options["tenants"].(map[string]any); ok {
+				for _, t := range tenants {
+					if opts, ok := t.(map[string]any); ok {
+						resolveOptionEnvRefs(opts)
+					}
 				}
 			}
 			slot.Instances[name] = inst
+		}
+	}
+}
+
+// resolveOptionEnvRefs copies, for every `<key>_env` in opts naming a set env
+// var, that var's value into `<key>`.
+func resolveOptionEnvRefs(opts map[string]any) {
+	for k, v := range opts {
+		envName, isRef := strings.CutSuffix(k, "_env")
+		if !isRef {
+			continue
+		}
+		envKey, ok := v.(string)
+		if !ok || envKey == "" {
+			continue
+		}
+		if val := os.Getenv(envKey); val != "" {
+			opts[envName] = val
 		}
 	}
 }

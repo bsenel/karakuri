@@ -13,7 +13,11 @@ import (
 // twin-bound adapter instances at construction time; extensible without
 // breaking callers (add fields, keep existing zero-value behavior).
 type BuildContext struct {
-	TwinID          string
+	TwinID string
+	// TenantID is the orchestrator's identifier of the tenant the call is
+	// for, like TwinID; a pack resolves that tenant's secrets from it (Phase
+	// 39 step 5). Empty when the caller names no tenant.
+	TenantID        string
 	AdapterBindings map[string]string // slot name → instance name
 
 	// Telemetry lets a pack observe this deployment's own behaviour — how

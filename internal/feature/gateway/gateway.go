@@ -74,6 +74,12 @@ type Call struct {
 	Pass     int
 	ActionID string
 	Bounds   agent.AuthorityBounds
+
+	// TenantErr is set when the caller could not tell the call's tenant. The
+	// call then goes nowhere, neither to a pack's server nor to perform: the
+	// empty tenant is served with the deployment's own secret, so the call
+	// fails with this error, audited and charged like any failed action.
+	TenantErr error
 }
 
 // ServePack routes calls for the tools a pack's server lists to that server,
@@ -134,9 +140,12 @@ func (g *Gateway) servedBy(call Call, perform Perform) Perform {
 const signalTimeout = 10 * time.Second
 
 // objectiveKey and passKey name what a lifecycle signal ends, from the
-// orchestrator's own identifiers.
+// orchestrator's own identifiers. They leave the tenant out: an objective ID
+// is unique in the deployment, and a signal is sent with the contract its
+// calls carried, so it reaches the pack under the tenant the call named even
+// when the twin's membership changed or became unreadable since.
 func objectiveKey(c domain.CallContract) string {
-	return c.TenantID + "|" + c.TwinID + "|" + c.ObjectiveID
+	return c.TwinID + "|" + c.ObjectiveID
 }
 
 func passKey(c domain.CallContract) string {
@@ -150,7 +159,7 @@ func (g *Gateway) calledBy(c domain.CallContract, packID string) {
 	defer g.mu.Unlock()
 	if g.calledInPass == nil {
 		g.calledInPass = make(map[string]map[string]domain.CallContract)
-		g.calledForObjective = make(map[string]map[string]bool)
+		g.calledForObjective = make(map[string]map[string]domain.CallContract)
 	}
 	pk := passKey(c)
 	if g.calledInPass[pk] == nil {
@@ -162,9 +171,13 @@ func (g *Gateway) calledBy(c domain.CallContract, packID string) {
 	}
 	ok := objectiveKey(c)
 	if g.calledForObjective[ok] == nil {
-		g.calledForObjective[ok] = make(map[string]bool)
+		g.calledForObjective[ok] = make(map[string]domain.CallContract)
 	}
-	g.calledForObjective[ok][packID] = true
+	// An objective called under two tenants is signalled with the last one;
+	// the pack's expiry by age releases what it kept under the other.
+	g.calledForObjective[ok][packID] = domain.CallContract{
+		TenantID: c.TenantID, TwinID: c.TwinID, ObjectiveID: c.ObjectiveID,
+	}
 }
 
 // PassEnded tells every pack called during the pass that pass names (its
@@ -198,8 +211,7 @@ func (g *Gateway) ObjectiveEnded(ctx context.Context, objective domain.CallContr
 		}
 	}
 	g.mu.Unlock()
-	contract := domain.CallContract{TenantID: objective.TenantID, TwinID: objective.TwinID, ObjectiveID: objective.ObjectiveID}
-	for packID := range called {
+	for packID, contract := range called {
 		g.signal(ctx, packID, contract, domain.ToolObjectiveEnded)
 	}
 }
@@ -250,7 +262,7 @@ type Gateway struct {
 	// objective called, by passKey and objectiveKey, so their ends reach those
 	// packs and no other (Phase 39 step 4).
 	calledInPass       map[string]map[string]domain.CallContract
-	calledForObjective map[string]map[string]bool
+	calledForObjective map[string]map[string]domain.CallContract
 }
 
 // New builds a gateway over the audit store, the quota dependencies and the
@@ -274,7 +286,13 @@ func (g *Gateway) Call(ctx context.Context, call Call, perform Perform) (environ
 		return environment.ActionResult{Success: false, Error: quotaExhausted}, &QuotaRefusal{Decision: dec}
 	}
 
-	result, err := g.servedBy(call, perform)(ctx)
+	var result environment.ActionResult
+	var err error
+	if call.TenantErr != nil {
+		err = call.TenantErr
+	} else {
+		result, err = g.servedBy(call, perform)(ctx)
+	}
 	if err != nil {
 		// What the call reported beside its error stays: a coding agent
 		// refused for quota still names the salvage branch its edits went to

@@ -26,6 +26,31 @@ type Pack struct {
 	// store is the audit log the record of Karakuri's own comments is read
 	// from (Phase 40 step 12a); nil until WithStorage.
 	store storage.StorageAdapter
+	// secrets resolves each tenant's adapters from the tools configuration
+	// (Phase 39 step 5); nil until WithToolsConfig, when every tenant shares
+	// tools.
+	secrets *tenantResolver
+	// redact takes every configured secret out of what the pack hands back
+	// (Phase 39 step 5, slice S3); nil until WithToolsConfig.
+	redact *redactor
+}
+
+// WithToolsConfig gives the pack the tools configuration it resolves each
+// tenant's secrets from (Phase 39 step 5). It takes the place of a registry
+// handed to NewWithTools.
+func (p *Pack) WithToolsConfig(cfg config.ToolsConfig) *Pack {
+	p.secrets = newTenantResolver(cfg)
+	p.redact = newRedactor(cfg)
+	return p
+}
+
+// toolsFor is the tools of the tenant ctx is built for: its own when the pack
+// resolves secrets per tenant, the shared registry otherwise.
+func (p *Pack) toolsFor(ctx environment.BuildContext) tenantTools {
+	if p.secrets != nil {
+		return p.secrets.forTenant(ctx.TenantID)
+	}
+	return tenantTools{reg: p.tools}
 }
 
 // WithStorage gives the git environment the audit log it reads the comments
@@ -80,7 +105,7 @@ func (p *Pack) Capabilities() []capability.Capability {
 }
 
 func (p *Pack) EnvironmentFactories() []environment.Factory {
-	factories := softwareEnvironmentFactories(p.tools, p.ownAuthors, p.reviewRoundLimit)
+	factories := softwareEnvironmentFactories(p.toolsFor, p.ownAuthors, p.reviewRoundLimit)
 	for i, f := range factories {
 		if f.EnvID == EnvGit && p.store != nil {
 			build := f.Build
@@ -129,7 +154,9 @@ func (p *Pack) EnvironmentFactories() []environment.Factory {
 			return env, err
 		}
 	}
-	return append(factories, platformTelemetryFactory(), p.handedBlockersFactory())
+	// The redactor wraps last, outside every assertion above, so it is the
+	// outermost wrapper of each environment.
+	return redactFactories(append(factories, platformTelemetryFactory(), p.handedBlockersFactory()), p.redact)
 }
 
 // handedBlockersFactory builds the environment the engineering_backlog stream
@@ -143,7 +170,10 @@ func (p *Pack) handedBlockersFactory() environment.Factory {
 		Domain:      "software",
 		Description: "The blockers the streams handed to the engineering backlog, one per kind, with their evidence",
 		Build: func(ctx environment.BuildContext) (environment.Environment, error) {
-			vc := boundVC(p.tools, ctx)
+			vc, err := boundVC(p.toolsFor(ctx), ctx)
+			if err != nil {
+				return &blindTenantEnv{id: EnvHandedBlockers, err: err}, nil
+			}
 			if p.store == nil {
 				return NewHandedBlockersEnvironment(EnvHandedBlockers, nil, vc), nil
 			}

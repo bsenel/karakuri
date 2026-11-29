@@ -198,8 +198,9 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 		_ = capReg.Register(cap)
 	}
 
-	// Register domain packs (software pack uses the tool registry; others are stubs)
-	swPack := domainsw.NewWithTools(toolReg).WithOwnAuthors(cfg.OwnAuthors).WithReviewRoundLimit(cfg.ReviewRoundLimit).WithStorage(store)
+	// Register domain packs. toolReg stays the orchestrator's own, for MCP
+	// instances, health and reports; the software pack resolves its own.
+	swPack := newSoftwarePack(cfg, store)
 	allPacks := []domain.Pack{
 		swPack,
 		domainagri.New(),
@@ -408,6 +409,13 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	apiApp.Reports.Start(ctx)
 
 	return &Bootstrap{Config: cfg, App: apiApp, Store: store, tools: toolReg}, nil
+}
+
+// newSoftwarePack builds the software pack from the configuration. It resolves
+// its adapters per tenant from cfg.Tools through its own resolver (Phase 39
+// step 5), never through the orchestrator's tools.Registry.
+func newSoftwarePack(cfg *config.Config, store storage.StorageAdapter) *domainsw.Pack {
+	return domainsw.New().WithToolsConfig(cfg.Tools).WithOwnAuthors(cfg.OwnAuthors).WithReviewRoundLimit(cfg.ReviewRoundLimit).WithStorage(store)
 }
 
 // startCostRetention prunes raw cost events on a daily tick.

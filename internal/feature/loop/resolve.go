@@ -172,7 +172,14 @@ func BuildEnvironments(
 			adapterBindings = t.AdapterBindings
 		}
 	}
+	// A twin whose tenant cannot be told gets no factory built: built with the
+	// empty tenant, an environment would see with the deployment's own secret.
+	// Each one is there blind instead, under its own ID, because reconcile
+	// reads an environment that disappeared as drift. An MCP source the twin
+	// is not bound to is blind here too, while the tenant cannot be told.
+	tenant, tenantErr := tenantOfTwin(ctx, store, obj.TwinID)
 	buildCtx := environment.BuildContext{
+		TenantID:        tenant,
 		TwinID:          obj.TwinID,
 		AdapterBindings: adapterBindings,
 		// Nil unless bootstrap wired it, which is the ordinary case for every
@@ -188,6 +195,10 @@ func BuildEnvironments(
 			return
 		}
 		seen[key] = true
+		if tenantErr != nil {
+			envs = append(envs, &blindEnv{id: fac.EnvID, domain: fac.Domain, err: tenantErr})
+			return
+		}
 		env, err := fac.Build(buildCtx)
 		if err != nil {
 			if hub != nil {

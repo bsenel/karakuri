@@ -70,7 +70,16 @@ func (s *MCPServer) ListTools(context.Context) ([]capability.CapabilityID, error
 // holds (AGENTS.md rule 9); a tool no environment of the pack runs, or whose
 // environment cannot be built, is an error rather than an empty answer
 // (rule 10).
+//
+// The final result and error are cleaned of every configured secret, so build
+// errors, workspace and salvage text and lifecycle errors are too (Phase 39
+// step 5, slice S3).
 func (s *MCPServer) CallTool(ctx context.Context, call domain.CallContract, tool capability.CapabilityID, params map[string]any) (environment.ActionResult, error) {
+	res, err := s.callTool(ctx, call, tool, params)
+	return s.pack.redact.result(res), s.pack.redact.err(err)
+}
+
+func (s *MCPServer) callTool(ctx context.Context, call domain.CallContract, tool capability.CapabilityID, params map[string]any) (environment.ActionResult, error) {
 	if tool == domain.ToolPassEnded || tool == domain.ToolObjectiveEnded {
 		return s.lifecycle(ctx, call, string(tool))
 	}
@@ -85,7 +94,7 @@ func (s *MCPServer) CallTool(ctx context.Context, call domain.CallContract, tool
 	if s.bindings != nil {
 		bound = s.bindings(ctx, call)
 	}
-	env, err := fac.Build(environment.BuildContext{TwinID: call.TwinID, AdapterBindings: bound, Telemetry: s.telemetry})
+	env, err := fac.Build(environment.BuildContext{TwinID: call.TwinID, TenantID: call.TenantID, AdapterBindings: bound, Telemetry: s.telemetry})
 	if err != nil {
 		return environment.ActionResult{}, fmt.Errorf("software: build %s for %s: %w", fac.EnvID, tool, err)
 	}
