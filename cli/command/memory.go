@@ -11,8 +11,14 @@ import (
 
 func memoryCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "memory",
-		Short:   "Query and manage agent memory",
+		Use:   "memory",
+		Short: "Search agent memory",
+		Long: `Search agent memory.
+
+Memory is what an agent stored from its loop runs to use in later runs. Each
+entry belongs to one agent and sits in one tier: working, episodic, semantic
+or procedural. The CLI can only read it: recall searches one agent's entries
+in one tier (episodic unless --tier says otherwise) for text matching a query.`,
 		Example: `  krk memory recall --agent agent_42 --query "login test flakiness"`,
 	}
 	cmd.AddCommand(memoryRecallCmd())
