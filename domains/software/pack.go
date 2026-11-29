@@ -26,6 +26,16 @@ type Pack struct {
 	// store is the audit log the record of Karakuri's own comments is read
 	// from (Phase 40 step 12a); nil until WithStorage.
 	store storage.StorageAdapter
+	// toolsConfig is the tools configuration the pack resolves each
+	// tenant's adapters from (Phase 39 step 5); unused until slice S1's code.
+	toolsConfig config.ToolsConfig
+}
+
+// WithToolsConfig gives the pack the tools configuration it resolves each
+// tenant's secrets from (Phase 39 step 5).
+func (p *Pack) WithToolsConfig(cfg config.ToolsConfig) *Pack {
+	p.toolsConfig = cfg
+	return p
 }
 
 // WithStorage gives the git environment the audit log it reads the comments
