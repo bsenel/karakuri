@@ -383,6 +383,9 @@ func (s *GORMStorage) QuerySemantic(ctx context.Context, q memory.Query) ([]memo
 	if q.TwinID != "" {
 		db = db.Where("twin_id = ?", q.TwinID)
 	}
+	if q.Domain != "" {
+		db = db.Where("domain = ?", q.Domain)
+	}
 	if q.TopK > 0 {
 		db = db.Limit(q.TopK)
 	}
@@ -744,6 +747,9 @@ func (s *GORMStorage) SaveLoopState(ctx context.Context, st coreloop.State) erro
 		StopReason:   st.StopReason,
 		RetryAfterMS: st.RetryAfter.Milliseconds(),
 		RequestJSON:  st.RequestJSON,
+
+		PlanRefusedReason: st.PlanRefusedReason,
+		Remedy:            st.Remedy,
 	}
 	if m.RequestJSON == "" {
 		m.RequestJSON = "{}"
@@ -810,27 +816,29 @@ func loopStateFromModel(m schema.LoopStateModel) coreloop.State {
 		}
 	}
 	return coreloop.State{
-		BoundsViolation: violation,
-		Outcome:         coreloop.RunOutcome(m.Outcome),
-		Criteria:        criteria,
-		LoopID:          m.LoopID,
-		ObjectiveID:     objective.ObjectiveID(m.ObjectiveID),
-		TwinID:          m.TwinID,
-		AgentID:         m.AgentID,
-		Iteration:       m.Iteration,
-		Paused:          m.Paused,
-		Completed:       m.Completed,
-		LastStep:        coreloop.Step(m.LastStep),
-		Status:          objective.ObjectiveStatus(m.Status),
-		CriteriaMet:     m.CriteriaMet,
-		CheckpointID:    m.CheckpointID,
-		Error:           m.Error,
-		StoppedBy:       m.StoppedBy,
-		StopReason:      m.StopReason,
-		RetryAfter:      time.Duration(m.RetryAfterMS) * time.Millisecond,
-		RequestJSON:     m.RequestJSON,
-		CreatedAt:       m.CreatedAt,
-		UpdatedAt:       m.UpdatedAt,
+		PlanRefusedReason: m.PlanRefusedReason,
+		Remedy:            m.Remedy,
+		BoundsViolation:   violation,
+		Outcome:           coreloop.RunOutcome(m.Outcome),
+		Criteria:          criteria,
+		LoopID:            m.LoopID,
+		ObjectiveID:       objective.ObjectiveID(m.ObjectiveID),
+		TwinID:            m.TwinID,
+		AgentID:           m.AgentID,
+		Iteration:         m.Iteration,
+		Paused:            m.Paused,
+		Completed:         m.Completed,
+		LastStep:          coreloop.Step(m.LastStep),
+		Status:            objective.ObjectiveStatus(m.Status),
+		CriteriaMet:       m.CriteriaMet,
+		CheckpointID:      m.CheckpointID,
+		Error:             m.Error,
+		StoppedBy:         m.StoppedBy,
+		StopReason:        m.StopReason,
+		RetryAfter:        time.Duration(m.RetryAfterMS) * time.Millisecond,
+		RequestJSON:       m.RequestJSON,
+		CreatedAt:         m.CreatedAt,
+		UpdatedAt:         m.UpdatedAt,
 	}
 }
 
