@@ -80,7 +80,7 @@ func writeOn(branch string) map[string]any {
 // unless it succeeded.
 func mustWrite(t *testing.T, f packActingFixture, call domain.CallContract, branch string) environment.ActionResult {
 	t.Helper()
-	res, err := f.srv.CallTool(context.Background(), call, "software.act.write_code", writeOn(branch))
+	res, err := f.act(call, "software.act.write_code", writeOn(branch))
 	if err != nil {
 		t.Fatalf("write_code on %q through the pack's server: %v", branch, err)
 	}
@@ -431,7 +431,7 @@ func TestPackPlannedBranchOutsideKarakuriOrMainFailsBeforeTheAgentRuns(t *testin
 	for _, branch := range []string{"main", "feature/other", packBranchPrefix + "/obj-1/someone-elses"} {
 		t.Run(branch, func(t *testing.T) {
 			f := scriptedPackFixture(t)
-			res, err := f.srv.CallTool(context.Background(), passCall("obj-1", 1, "write-code"), "software.act.write_code", writeOn(branch))
+			res, err := f.act(passCall("obj-1", 1, "write-code"), "software.act.write_code", writeOn(branch))
 			if err == nil && res.Success {
 				t.Fatalf("a write planned on %q succeeded", branch)
 			}
@@ -495,13 +495,14 @@ func TestPackPlannedBranchCreatePROpensFromThePlannedBranchAndItsTree(t *testing
 	reg.VC.Set("forge", "stub", forge)
 	srv := NewWithTools(reg).MCPServer(func(context.Context, domain.CallContract) map[string]string {
 		return map[string]string{"cli_agents": "agent", "versioncontrol": "forge"}
-	}).WithWorkspaces(f.ws)
+	}).WithWorkspaces(f.ws).WithCredentials(f.creds)
+	f.srv = srv
 
-	write, err := srv.CallTool(context.Background(), passCall("obj-1", 1, "write-code"), "software.act.write_code", writeOn(plannedOne))
+	write, err := f.act(passCall("obj-1", 1, "write-code"), "software.act.write_code", writeOn(plannedOne))
 	if err != nil || !write.Success {
 		t.Fatalf("write_code on %s: err %v, result %+v", plannedOne, err, write)
 	}
-	res, err := srv.CallTool(context.Background(), passCall("obj-1", 1, "open-pr"), "software.act.create_pr",
+	res, err := f.act(passCall("obj-1", 1, "open-pr"), "software.act.create_pr",
 		map[string]any{"title": "feat(software): a step", "body": "the step", "branch": plannedOne})
 	if err != nil || !res.Success {
 		t.Fatalf("create_pr on %s: err %v, result %+v", plannedOne, err, res)

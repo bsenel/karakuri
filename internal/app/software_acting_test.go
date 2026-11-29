@@ -99,9 +99,9 @@ func TestAWriteCodeActionThroughTheGatewayReachesTheSoftwarePackAndTheLoopProvis
 		return map[string]string{"cli_agents": "agent"}
 	}
 	workspaces := software.NewWorkspaces(repo, time.Hour, time.Now)
-	server := software.NewWithTools(reg).MCPServer(bindings).WithWorkspaces(workspaces)
-
 	gw := gateway.New(&rowStore{}, karakuriquota.Deps{}, &karakuriquota.Recorder{})
+	server := credentialedServer(t, gw, software.NewWithTools(reg).MCPServer(bindings).WithWorkspaces(workspaces))
+
 	if err := gw.ServePack(context.Background(), "software", server); err != nil {
 		t.Fatalf("serve the software pack: %v", err)
 	}
