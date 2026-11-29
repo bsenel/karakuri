@@ -86,8 +86,6 @@ func (o *OTel) exportSpans(ctx context.Context, e Exporter, spans []SpanRecord) 
 	}
 }
 
-func (o *OTel) IncWorktreeCreated() { o.RecordMetric("worktree_created", 1, nil) }
-func (o *OTel) IncWorktreeRemoved() { o.RecordMetric("worktree_removed", 1, nil) }
 func (o *OTel) IncAgentInvocation(role string) {
 	o.RecordMetric("agent_invocation", 1, agentLabels(role))
 }

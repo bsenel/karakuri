@@ -31,7 +31,7 @@ Application services: orchestrate **core** types and **platform** ports to fulfi
 ## Orchestrator specifics
 
 - Workflow definitions live in `workflows/*.yaml`; planner reads hints, does not hardcode role lists in Go when YAML can express them.
-- Delivery tasks that need isolated repos use `git.WorktreeManager` from platform, not raw `os/exec git` in feature code.
+- Feature code provisions no workspace: a tool that writes files runs in a workspace its pack keeps behind its own server ([ADR 028](../../docs/adr/028-packs-are-autonomous-behind-one-gateway.md)), and feature code neither creates a worktree nor imports `internal/platform/git`.
 
 ## Tests
 

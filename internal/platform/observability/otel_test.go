@@ -83,8 +83,6 @@ func TestOTel_LegacyMetricNamesStillEmitted(t *testing.T) {
 		labels map[string]string
 		value  float64
 	}{
-		{"worktree created", func(o *OTel) { o.IncWorktreeCreated() }, "worktree_created", nil, 1},
-		{"worktree removed", func(o *OTel) { o.IncWorktreeRemoved() }, "worktree_removed", nil, 1},
 		{"agent invocation", func(o *OTel) { o.IncAgentInvocation("planner") }, "agent_invocation", map[string]string{"role": "planner"}, 1},
 		{"agent latency", func(o *OTel) { o.ObserveAgentLatency("planner", 250*time.Millisecond) }, "agent_latency_ms", map[string]string{"role": "planner"}, 250},
 		{"tokens", func(o *OTel) { o.RecordTokens("planner", 42) }, "tokens_used", map[string]string{"role": "planner"}, 42},

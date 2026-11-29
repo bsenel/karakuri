@@ -293,11 +293,10 @@ type StorageAdapter interface {
 	// every checkpoint a human has decided, oldest decision first.
 	ListResolvedCheckpoints(ctx context.Context, f ResolvedCheckpointFilter) ([]checkpoint.Checkpoint, error)
 
-	// Worktrees
-	SaveWorktree(ctx context.Context, w Worktree) error
-	GetWorktree(ctx context.Context, taskID string) (Worktree, error)
+	// Worktrees: the rows the loop's own provisioning wrote before Phase 39
+	// step 4. Nothing writes one now (the software pack keeps its worktrees
+	// itself); the read stays for the rows already stored.
 	ListWorktrees(ctx context.Context, objectiveID objective.ObjectiveID) ([]Worktree, error)
-	DeleteWorktree(ctx context.Context, taskID string) error
 
 	// Tool events
 	SaveToolEvent(ctx context.Context, e ToolEvent) error

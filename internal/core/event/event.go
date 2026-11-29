@@ -23,8 +23,6 @@ const (
 	TypeEnvironmentChanged = "environment_changed"
 	TypeMemoryRecalled     = "memory_recalled"
 	TypeMemoryLearned      = "memory_learned"
-	TypeWorktreeCreated    = "worktree_created"
-	TypeWorktreeRemoved    = "worktree_removed"
 	TypeArtifactWritten    = "artifact_written"
 	TypeAdapterSkipped     = "adapter_skipped"
 	TypeTwinStateUpdated   = "twin_state_updated"
