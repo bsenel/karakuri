@@ -7323,28 +7323,39 @@ quoted); one primary source. **What would prove it wrong:** no provider
 reroutes a pinned model id within the next two discovery cycles, or the audit
 row already stores the response's model id.
 
-**Goal:** the audit row's `Model` is the model id the provider's response
-names, and a mismatch with the requested id is visible.
+**Goal:** the audit row's `Model`, empty today on every shipped adapter, is
+the model id the provider's response names, and a mismatch with the requested
+id is visible.
 
-**Why.** Observed by part 6 F6: the audit row carries `Model`
-(`internal/platform/storage/adapter.go:124-131`, Phase 31), but whether it is
-the requested id or the returned one was not traced. Inferred: Phase 30's
-baselines compare runs by model, and a silent reroute would break that
-comparison (report part 5 C3).
+**Why.** Read at main ee81792 (docs/research/discovery-2026-11-29.md,
+'Verification of Phases 50 to 52'): the audit row's `Model`
+(`internal/platform/storage/adapter.go:129-130`) is written from
+`Output.Model` (`internal/feature/loop/reason.go:168`, `runner.go:86`), which
+`internal/platform/agent/factory.go:111` and `:176-181` fill only from an
+optional `Model() string` method that no adapter in `internal/platform/llm`
+defines. On every shipped adapter the row's `Model` is therefore empty:
+neither the requested id (hard-coded at `claude.go:50`, `gemini.go:32`) nor
+the answered one, and no `CompletionResponse` carries the answered one
+(`provider.go:32-40`; `claude.go:99-106` uses `GenerateFromSinglePrompt`,
+which returns text only). Inferred: Phase 30's baselines compare runs by
+model, and an empty model cannot be compared (report part 5 C3).
 
 **Steps.**
-1. **Find out, time-boxed to one session.** Trace where `Model` is written,
-   from the LLM adapters (`internal/platform/llm/*`) to
-   `internal/platform/storage/adapter.go`. **Kill criterion:** if it is
-   already the id from the provider's response, close the phase as built and
-   record the path:line.
-2. **Store the answered id.** Take the model id from each provider response in
-   `internal/platform/llm/*` and write it to the audit row, keeping the
-   requested id beside it (`internal/platform/storage/adapter.go`, tests).
+1. **Report the requested id.** Each adapter that wraps one configured model
+   answers `Model() string` with it (`internal/platform/llm/*.go`), so the
+   row stops being empty.
+2. **Store the answered id.** Add the response's model id to
+   `CompletionResponse` where the provider returns one (the API paths would
+   need a call that returns the response, not `GenerateFromSinglePrompt`;
+   whether langchaingo exposes the id was not read), and write it to the
+   audit row beside the requested id (`internal/platform/storage/adapter.go`,
+   tests).
 
 **Acceptance.**
+- A test with the real `ClaudeProvider` type writes a non-empty `Model` to
+  the audit row.
 - A test with a fake provider that answers with a different model id writes
-  that id to the audit row.
+  that id to the audit row beside the requested one.
 - `go test ./...` passes, including `test/integration/openapi_schemas_test.go`
   if an exported field changes.
 

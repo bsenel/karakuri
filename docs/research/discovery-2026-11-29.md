@@ -155,6 +155,40 @@ Counts are of reports that named the spot as thin, read from each report's users
 
 <!-- p6:start -->
 ## Part 6: Governance and buying criteria; feasibility
+
+### Verification of Phases 50 to 52 (read at ee81792)
+
+Read with `git show ee81792:PATH` and `git grep`; origin/main was
+ee81792ec6c87405259b9ba912c9d384fed85d88 when read. No test was run.
+
+**Phase 52: NARROWED.** The audit row's `Model` holds neither the requested
+nor the answered model id on any shipped adapter: it holds an empty string.
+
+Observed:
+- `internal/platform/agent/factory.go:111` sets `Output.Model` to
+  `modelOf(a.provider)`; `factory.go:176-181` returns `Model()` only when the
+  adapter has that optional method, and `""` otherwise.
+- `git grep -n 'Model() string' ee81792 -- internal/` finds the method only
+  on test fakes (`internal/api/telemetry_acceptance_test.go:47`,
+  `internal/feature/loop/reason_model_test.go:100`,
+  `internal/platform/agent/factory_test.go:147`). `ProviderAdapter`
+  (`internal/platform/llm/provider.go:47-55`) has no such method, and none of
+  claude.go, claude_cli.go, gemini.go, gemini_cli.go, cursor.go, copilot.go
+  defines one.
+- `internal/feature/loop/reason.go:168` copies `output.Model` into the plan;
+  `runner.go:86` writes `p.model` to the row
+  (`internal/platform/storage/adapter.go:129-130`).
+- The requested id is hard-coded and not exposed: `claude.go:50`
+  (`claude-sonnet-4-6`), `gemini.go:32` (`gemini-1.5-pro`).
+- No adapter's response carries the answered id: `CompletionResponse`
+  (`provider.go:32-40`) has no model field; `claude.go:99-106` calls
+  `llms.GenerateFromSinglePrompt`, which returns only text; the Claude CLI
+  reply struct (`claude_cli.go:47-55`) reads `result` and `usage` only.
+
+Inferred: the span's `gen_ai.request.model` attribute (`factory.go:65-73`)
+and `RecordChat`'s model label are empty on the same path. Not read: whether
+langchaingo's `GenerateContent` response exposes the provider's model id;
+step 2 depends on it.
 <!-- p6:end -->
 
 <!-- p7:start -->
