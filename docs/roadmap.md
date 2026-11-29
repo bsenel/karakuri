@@ -7226,38 +7226,48 @@ long-running workflows (https://community.temporal.io/t/19610, read
 2026-11-27, title only). The demand is partial: the wait itself has one clean
 source (t/19610); the bind-to-action neighbour has two organisations.
 
-**Goal:** a loop that acts on an approved checkpoint observes the world again
-and re-runs the authority decision against the current bounds before it acts;
-if the verdict narrows, it does not act, and the audit log says why.
+**Goal:** between an approval and the act, a loop re-checks the approved
+actions against the bounds as they are then, on both approve paths; a check
+that would now refuse them stops the act and the audit log says why, and an
+escalation the human already answered does not ask again.
 
-**Why.** Observed by part 6 F1 (path:line from the report, not re-read for
-this phase): a restored loop whose checkpoint was approved acts on
-`approved.observed, approved.plan`, the world state from checkpoint time,
-without observing again (`internal/feature/loop/runner.go:240-251`;
-`approvedPlan` at `internal/feature/loop/service.go:200-215`). That authority
-is checked before an action is Karakuri's core claim, and on this path the
-check is as old as the checkpoint. Not verified: the in-process (no restart)
-approve path may already re-check.
+**Why.** Read at main ee81792 (docs/research/discovery-2026-11-29.md,
+'Verification of Phases 50 to 52'). Both approve paths act on the plan as
+decided: the restored one on `approved.observed, approved.plan`
+(`internal/feature/loop/runner.go:250-261`), deliberately, by Phase 40 step
+5; the in-process one falls through from the decision
+(`runner.go:333-378`) to `stepAct` (`:415`) with neither `stepObserve` nor
+`stepDecide` again. The bounds are read once per run start
+(`runner.go:121`, `:158`; `decide.go:92`). Nothing after the decision
+enforces them: the gateway charges quota, audits and passes `Bounds` to a
+pack's server (`internal/feature/gateway/gateway.go:113-121`, `:268-308`),
+and the software pack's server never reads them
+(`domains/software/mcp_server.go:73-95`); its act-time checks
+(`domains/software/environments.go:1032-1038`) catch a push to an undeclared
+branch or path after the fact. Re-running `DecideActions`
+(`internal/core/agent/limits.go:127`) on unchanged inputs would return the
+same escalation the human just answered, so the re-check must act on a
+refusal only. Not read: whether a running twin's bounds can change between
+approval and act; if they cannot, the re-check matters only for a restored
+loop, whose restart re-reads them.
 
 **Steps.**
-1. **Read both approve paths.** Trace the restored path
-   (`internal/feature/loop/runner.go`, `service.go`) and the in-process one;
-   record in this phase which one acts on checkpoint-time state. If neither
-   does, close the phase as already built.
-2. **Observe again, decide again.** Before acting on `takeApproved()`, call
-   `Observe` and re-run `DecideActions` against the run's current
-   `AuthorityBounds` (`internal/feature/loop/runner.go`, `decide.go`). An
-   environment that cannot observe returns an error (ADR 026); the loop then
-   does not act.
-3. **Refuse with a reason.** A narrower verdict writes an audit row naming
-   the action and the bound that changed, and the run ends with a distinct
-   outcome instead of acting (`internal/feature/loop/runner.go`, tests).
+1. **Re-check before act, refusals only.** On both approve paths, run the
+   bounds as `SelectAgent` returns them now against the approved actions
+   (`DecideActions` in `internal/core/agent/limits.go`); act only if the
+   verdict does not refuse, and treat an escalation as already answered
+   (`internal/feature/loop/runner.go`, tests). Do not observe or reason
+   again: that would put a plan nobody saw in front of the approval (Phase 40
+   step 5).
+2. **Refuse with a reason.** A refusal writes an audit row naming the action
+   and the bound, and the run ends with a distinct outcome instead of acting
+   (`internal/feature/loop/runner.go`, tests).
 
 **Acceptance.**
 - `go test ./internal/feature/loop/...` holds a case where the bounds narrow
-  between approval and action and the action is not taken, and one where
-  nothing changes and it is.
-- An environment whose `Observe` fails after approval yields no action.
+  between approval and action and the action is not taken, one where nothing
+  changes and it is, and one where an approved escalation is not escalated
+  again.
 - `go test ./...` passes.
 
 **What this is not.** It does not change what an approval after third-party

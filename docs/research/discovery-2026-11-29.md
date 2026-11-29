@@ -222,6 +222,58 @@ Observed:
 Inferred: a provider that accepts the connection and never answers holds a
 loop until somebody stops it. Not opened: the googleai client behind
 `gemini.go`, and `cursor.go` and `copilot.go` beyond their `AsLLM` lines.
+
+**Phase 50: NARROWED.** Both approve paths act without observing or deciding
+again, but the phase's step 2 as written would escalate the approved action a
+second time. Its gap is narrower: nothing re-checks the bounds after an
+approval, and nothing between the loop and the action enforces them.
+
+Observed:
+- (a) Restored path: `internal/feature/loop/runner.go:250-261` acts on
+  `approved.observed, approved.plan` (`takeApproved`,
+  `service.go:248-250`), deliberately, citing Phase 40 step 5 in the comment
+  at `:251-255`.
+- (b) In-process path: after `stepDecide` pauses (`runner.go:317-318`) the
+  loop waits on `state.decisionCh` (`:333-340`); on approve it falls through
+  (`:378`) to the stop check, the `refused` check (`:391-406`) and
+  `stepAct` (`:415`) with the same `p`. No `stepObserve` and no
+  `stepDecide` after the decision. Only "modify" decides again, through
+  `applyModification` (`:352-355`).
+- (c) Bounds are fixed when the run starts: `agentDef :=
+  SelectAgent(...)` (`runner.go:121`) goes into `stepContext`
+  (`:158`); `decide.go:92` and `act.go:281` both read
+  `sc.agentDef.Authority`. A restored loop goes through the same start, so
+  a restart re-reads them. Not read: whether anything can change a
+  running twin's bounds between approval and act.
+- (d) The gateway does not enforce `Bounds`. `Gateway.Call`
+  (`internal/feature/gateway/gateway.go:268-308`) charges the capability
+  quota (`:273`, `allowCapability` `:317-321`), runs the call, audits it
+  (`:288`) and records cost (`:298`); `servedBy` copies `call.Bounds` into
+  the `CallContract` (`:113-121`) for the pack's server. The software
+  pack's server, `MCPServer.CallTool` (`domains/software/mcp_server.go:73-95`),
+  never reads `call.Bounds`; `git grep` finds no reader of
+  `CallContract.Bounds` outside `internal/core/domain/call.go:22`.
+- (e) The software pack's act-time checks are after the fact and do not read
+  the bounds: after a delegated run, `checkPushedRefs` and
+  `checkPushedPaths` (`domains/software/environments.go:1032-1038`,
+  `pushed_refs.go:44`, `:80`) fail the result with a `BoundsViolation` for a
+  push to an undeclared branch or outside the action's path globs. The
+  stream limits (`stream_limits.go:85-210`) are `ActionLimit`s, checked only
+  by `AuthorityBounds.DecideActions` (`internal/core/agent/limits.go:127-142`)
+  from `decide.go:135`, at decide time.
+- (f) `DecideActions` is a pure function of confidence, threshold, actions,
+  writes and evidence (`limits.go:127`); `stepDecide` is called with no
+  approval in its inputs (`runner.go:317`). Re-running it on the approved
+  plan with unchanged inputs would return the same escalation, so step 2 as
+  written asks the same human again. Observing again on the restored path
+  without reasoning again does not by itself contradict Phase 40 step 5, but
+  re-deciding on a fresh observation changes the evidence the approval
+  covered.
+
+Inferred: the re-check that the code lacks is "may the approved actions
+still run under the bounds as they are now": a refusal (`Verdict.Refuse`,
+`limits.go:142`) should stop the action; an escalation the human already
+answered should not ask again.
 <!-- p6:end -->
 
 <!-- p7:start -->
