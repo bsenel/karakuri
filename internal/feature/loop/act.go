@@ -125,6 +125,11 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 	outcomes := make([]actionOutcome, 0, len(p.Actions))
 	successCount := 0
 
+	// Once per pass: every action of the pass is the same twin's. When the
+	// tenant cannot be told, each call fails in the gateway rather than run
+	// with the empty tenant, which is served with the deployment's secret.
+	tenant, tenantErr := tenantOfTwin(ctx, sc.svc.store, sc.twinID)
+
 	for i, action := range p.Actions {
 		// a. Find the environment that runs this action.
 		targetEnv, routedBy := sc.svc.resolveEnv(sc.envs, action)
@@ -274,8 +279,10 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			Params:      params,
 			LoopID:      sc.loopID,
 			// The rest of the call contract a pack's server receives (ADR
-			// 028 section b). The deployment has no tenant yet, so TenantID
-			// stays empty; the action is named by its place in this pass.
+			// 028 section b). The tenant is the twin's nearest org (Phase 39
+			// step 5); the action is named by its place in this pass.
+			TenantID:   tenant,
+			TenantErr:  tenantErr,
 			Pass:       sc.iteration,
 			ActionID:   fmt.Sprintf("%s-%d-%d", sc.loopID, sc.iteration, i),
 			Bounds:     sc.agentDef.Authority,
