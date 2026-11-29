@@ -41,8 +41,7 @@ type MCPServer struct {
 
 // WithCredentials hands the server the port it checks an acting call's
 // credential through, so no signing key reaches the pack (ADR 028 section b).
-//
-// Scaffold (Phase 39 step 6, slice S2): stored and not yet checked.
+// A server with none refuses every acting call.
 func (s *MCPServer) WithCredentials(v domain.CredentialVerifier) *MCPServer {
 	s.credentials = v
 	return s
@@ -97,6 +96,9 @@ func (s *MCPServer) callTool(ctx context.Context, call domain.CallContract, tool
 	if !s.serves(ctx, tool) {
 		return environment.ActionResult{}, fmt.Errorf("software: %s is not a tool this server serves", tool)
 	}
+	if err := s.checkCredential(ctx, call, tool); err != nil {
+		return environment.ActionResult{}, err
+	}
 	fac, ok := s.factoryFor(tool)
 	if !ok {
 		return environment.ActionResult{}, fmt.Errorf("software: no environment of the pack runs %s", tool)
@@ -112,6 +114,24 @@ func (s *MCPServer) callTool(ctx context.Context, call domain.CallContract, tool
 	return s.inWorkspace(ctx, call, tool, fac.EnvID, params, func(p map[string]any) (environment.ActionResult, error) {
 		return env.Act(ctx, environment.Action{CapabilityID: tool, Params: p})
 	})
+}
+
+// checkCredential refuses an acting call unless the verifier accepts its
+// credential for the contract and tool (Phase 39 step 6). It runs before any
+// environment is built or worktree made, and fails closed with no verifier.
+// Observe tools and verifiers read and need none.
+func (s *MCPServer) checkCredential(ctx context.Context, call domain.CallContract, tool capability.CapabilityID) error {
+	if !strings.HasPrefix(string(tool), "software.act.") {
+		return nil
+	}
+	if s.credentials == nil {
+		return fmt.Errorf("software: %s acts, and this server has no verifier to check its credential", tool)
+	}
+	// The verifier's errors name what did not match, never the token.
+	if err := s.credentials.VerifyCall(ctx, call, tool); err != nil {
+		return fmt.Errorf("software: %s refused: %w", tool, err)
+	}
+	return nil
 }
 
 // serves reports whether tool is one ListTools names.
