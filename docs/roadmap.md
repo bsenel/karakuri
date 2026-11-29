@@ -7279,29 +7279,36 @@ not honoured end to end: claude-code #110211 and #112366
 docs/research/discovery-2026-11-15.md and not re-read this cycle. Counts are
 low: 2 and 1 comments.
 
-**Goal:** every model call on the provider path runs under one deadline that
-covers its retries, and a call that hits it fails with a timeout error the
-loop can see.
+**Goal:** each reason step's model calls, its rate-limit wait and retry and
+its parse retry included, run under one deadline, and a step that hits it
+ends with a timeout the loop's outcome names.
 
-**Why.** Observed by part 6 F4: delegation timeouts exist in config
-(`config/default.yaml:402`, `:421`), but a grep found no timeout in
-`internal/platform/llm/*.go` (only a comment at `claude.go:140`). A grep miss
-is not proof of absence; the retry code was not opened.
+**Why.** Read at main ee81792 (docs/research/discovery-2026-11-29.md,
+'Verification of Phases 50 to 52'): the retries live in the loop, not in
+`internal/platform/llm`: `internal/feature/loop/reason.go:100-116` calls the
+model, waits once on a rate limit (capped at 30 s, `:224-236`) and calls
+again, and `:135-150` calls a third time when the plan does not parse. None
+of these calls has a deadline: the loop runs on
+`s.track(context.Background(), id)` (`internal/feature/loop/service.go:453`),
+`internal/platform/agent/factory.go:80-85` passes that context unchanged,
+the CLI adapters end only with it (`claude_cli.go:73`, `gemini_cli.go:35`),
+and neither HTTP client Karakuri hands langchaingo (`customer.go:57-67`) nor
+langchaingo v0.1.15's own default (`httputil/transport.go:20-22`) sets a
+`Timeout`. Not read: the googleai client behind `gemini.go`.
 
 **Steps.**
-1. **Read the retry code** in `internal/platform/llm` and record whether a
-   whole-call deadline already exists. If it does, close the phase with the
-   path:line.
-2. **One deadline per call.** Wrap each provider call and its retries in one
-   deadline from a config value with a default in `config/default.yaml`
-   (`internal/platform/llm/*.go`, tests).
-3. **Name the failure.** A deadline hit surfaces as a timeout, not a generic
-   error, in the loop's outcome (`internal/platform/llm`, tests).
+1. **One deadline per reason step.** In `internal/feature/loop/reason.go`,
+   derive one context with a deadline from a config value (default in
+   `config/default.yaml`) and run all of the step's `sc.agent.Run` calls and
+   the rate-limit wait under it.
+2. **Name the failure.** A deadline hit ends the iteration with a reason
+   that names the timeout, the way `reason.go:111-115` names a rate limit,
+   instead of a placeholder plan (`internal/feature/loop`, tests).
 
 **Acceptance.**
-- `go test ./internal/platform/llm/...` holds a case where a provider that
-  keeps failing retryably is stopped at the deadline, not after the retry
-  count.
+- `go test ./internal/feature/loop/...` holds a case where a provider that
+  never answers is stopped at the deadline, and one where a rate-limited
+  call and its retry together exceed it.
 - `go test ./...` passes.
 
 **What this is not.** It does not add timeouts to tools, hooks or delegated

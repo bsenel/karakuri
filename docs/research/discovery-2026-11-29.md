@@ -189,6 +189,39 @@ Inferred: the span's `gen_ai.request.model` attribute (`factory.go:65-73`)
 and `RecordChat`'s model label are empty on the same path. Not read: whether
 langchaingo's `GenerateContent` response exposes the provider's model id;
 step 2 depends on it.
+
+**Phase 51: NARROWED.** The gap is real, but the retries are in the loop,
+not in `internal/platform/llm`, and there is no deadline on even one model
+call, let alone one covering its retries.
+
+Observed:
+- The retries: `internal/feature/loop/reason.go:100` calls `sc.agent.Run`;
+  `:106-116` waits once on `ErrProviderRateLimited` (capped at 30 s,
+  `:224-236`) and calls again; `:135-150` calls a third time when the plan
+  does not parse. One reason step can make three unbounded calls plus one
+  wait.
+- The context: the loop runs on `s.track(context.Background(), id)`
+  (`internal/feature/loop/service.go:453`); `git grep` for `WithTimeout`,
+  `WithDeadline` and `Timeout:` in non-test files under
+  `internal/feature/loop`, `internal/feature/reconcile`,
+  `internal/platform/agent`, `internal/platform/llm`, `internal/api` and
+  `cmd` finds only the HTTP server's own timeouts and shutdown grace
+  (`cmd/server/main.go:38-40`, `:60`).
+- `factory.go` `Run` passes its context unchanged to `provider.Complete`
+  (`internal/platform/agent/factory.go:80-85`); `claude.go:99` passes it to
+  langchaingo; `claude_cli.go:73` and `gemini_cli.go:35` use
+  `exec.CommandContext(ctx, ...)`, which ends the process only when that
+  context ends.
+- HTTP clients: `claude.go:49-61` gives langchaingo no client unless
+  `ANTHROPIC_BASE_URL` is set, and then `WithCustomerAttribution(nil, ...)`,
+  which builds `&http.Client{}` with no `Timeout` (`customer.go:57-67`).
+  langchaingo v0.1.15 (`go.mod:58`), opened in the module cache: its
+  `httputil.DefaultClient` is `&http.Client{Transport: DefaultTransport}`,
+  with no `Timeout` (`httputil/transport.go:20-22`).
+
+Inferred: a provider that accepts the connection and never answers holds a
+loop until somebody stops it. Not opened: the googleai client behind
+`gemini.go`, and `cursor.go` and `copilot.go` beyond their `AsLLM` lines.
 <!-- p6:end -->
 
 <!-- p7:start -->
