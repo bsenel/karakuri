@@ -61,13 +61,15 @@ func worktreeCount(t *testing.T, repo string) int {
 
 func TestReadsWithNoTwinAnswerAsWithATwin(t *testing.T) {
 	s := newNoTwinSetup(t)
+	// One bundle for both calls, so the two answers can be compared whole.
+	bundle := bundleDir(t)
 	reads := map[string]func() gateway.Call{
 		"observe": fetchPRsCall,
 		"verify": func() gateway.Call {
 			call := fetchPRsCall()
 			call.Capability = "software.verify.web_bundle_bytes"
 			call.EnvID = "software.env.verify"
-			call.Params = map[string]any{"workdir": bundleDir(t), "dir": "dist"}
+			call.Params = map[string]any{"workdir": bundle, "dir": "dist"}
 			return call
 		},
 	}
