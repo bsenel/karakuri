@@ -22,6 +22,7 @@ import (
 	"github.com/bsenel/karakuri/internal/core/telemetry"
 	featureart "github.com/bsenel/karakuri/internal/feature/artifact"
 	featurecp "github.com/bsenel/karakuri/internal/feature/checkpoint"
+	"github.com/bsenel/karakuri/internal/feature/gateway"
 	featurememory "github.com/bsenel/karakuri/internal/feature/memory"
 	platformagent "github.com/bsenel/karakuri/internal/platform/agent"
 	"github.com/bsenel/karakuri/internal/platform/git"
@@ -88,6 +89,12 @@ type loopState struct {
 	// carried (Phase 40 step 3), persisted so reconcile blocks the stream on
 	// it.
 	violation *environment.BoundsViolation
+	// planRefused is the reason the bounds refused the run's first refused
+	// plan (Phase 40 step 14a), persisted so reconcile can raise plan_refused.
+	planRefused string
+	// remedy is the fix the run's planner named for its blocker (Phase 40
+	// step 14b), persisted so reconcile can keep it once the blocker clears.
+	remedy string
 	// ended is set when finalizeLoop takes the run's own ending, and stoppedBy
 	// and stopReason when Stop takes it instead (Phase 37 step 3). Whichever
 	// is set first under mu is the ending; the other then changes nothing.
@@ -114,6 +121,28 @@ func (ls *loopState) recordViolation(v *environment.BoundsViolation) {
 	if ls.violation == nil {
 		ls.violation = v
 	}
+}
+
+// recordPlanRefusal keeps the reason of the run's first refused plan.
+func (ls *loopState) recordPlanRefusal(reason string) {
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	if ls.planRefused == "" {
+		ls.planRefused = reason
+	}
+}
+
+// recordRemedy keeps the remedy a plan of the run named (Phase 40 step 14b);
+// a later plan that names one replaces it, because that is the fix the run
+// applied last, and a plan that names none leaves it as it was. Text kept for
+// recall only: nothing in the loop reads it to decide.
+func (ls *loopState) recordRemedy(remedy string) {
+	if remedy == "" {
+		return
+	}
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	ls.remedy = remedy
 }
 
 // stopped reports whether a stop has taken this loop's ending.
@@ -260,6 +289,10 @@ type serviceImpl struct {
 	quota karakuriquota.Deps
 	costs *karakuriquota.Recorder
 
+	// gateway is the one path a tool call takes (Phase 39 step 1, ADR 028):
+	// stepAct hands it every routed action. Read it through gate().
+	gateway *gateway.Gateway
+
 	// tracer opens the invoke_agent and execute_tool spans. Nil means no
 	// tracing; read it through tracing() rather than directly.
 	tracer telemetry.Tracer
@@ -326,6 +359,7 @@ func NewService(
 	otel *observability.OTel,
 	domReg *domain.Registry,
 	quotaDeps karakuriquota.Deps,
+	gw *gateway.Gateway,
 	tracer telemetry.Tracer,
 	checkpointTTL time.Duration,
 ) Service {
@@ -347,6 +381,7 @@ func NewService(
 		budget:  quotaDeps.TokenBudget,
 		quota:   quotaDeps,
 		costs:   quotaDeps.Costs,
+		gateway: gw,
 		tracer:  tracer,
 		states:  make(map[string]*loopState),
 		cancels: make(map[string]context.CancelCauseFunc),
@@ -598,6 +633,8 @@ func (s *serviceImpl) persistState(ctx context.Context, state *loopState, comple
 	runErr := state.runErr
 	retryAfter := state.retryAfter
 	violation := state.violation
+	planRefused := state.planRefused
+	remedy := state.remedy
 	stoppedBy, stopReason := state.stoppedBy, state.stopReason
 	state.mu.RUnlock()
 	if stoppedBy != "" {
@@ -630,6 +667,9 @@ func (s *serviceImpl) persistState(ctx context.Context, state *loopState, comple
 		RequestJSON:  string(reqJSON),
 
 		BoundsViolation: violation,
+
+		PlanRefusedReason: planRefused,
+		Remedy:            remedy,
 	}
 	return s.store.SaveLoopState(ctx, persisted)
 }
