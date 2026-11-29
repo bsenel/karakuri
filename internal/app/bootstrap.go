@@ -198,8 +198,10 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 		_ = capReg.Register(cap)
 	}
 
-	// Register domain packs (software pack uses the tool registry; others are stubs)
-	swPack := domainsw.NewWithTools(toolReg).WithOwnAuthors(cfg.OwnAuthors).WithReviewRoundLimit(cfg.ReviewRoundLimit).WithStorage(store)
+	// Register domain packs. The software pack resolves its adapters per tenant
+	// from the tools configuration (Phase 39 step 5); toolReg stays the
+	// orchestrator's own, for MCP instances, health and reports.
+	swPack := domainsw.New().WithToolsConfig(cfg.Tools).WithOwnAuthors(cfg.OwnAuthors).WithReviewRoundLimit(cfg.ReviewRoundLimit).WithStorage(store)
 	allPacks := []domain.Pack{
 		swPack,
 		domainagri.New(),

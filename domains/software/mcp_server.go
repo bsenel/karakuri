@@ -85,7 +85,7 @@ func (s *MCPServer) CallTool(ctx context.Context, call domain.CallContract, tool
 	if s.bindings != nil {
 		bound = s.bindings(ctx, call)
 	}
-	env, err := fac.Build(environment.BuildContext{TwinID: call.TwinID, AdapterBindings: bound, Telemetry: s.telemetry})
+	env, err := fac.Build(environment.BuildContext{TwinID: call.TwinID, TenantID: call.TenantID, AdapterBindings: bound, Telemetry: s.telemetry})
 	if err != nil {
 		return environment.ActionResult{}, fmt.Errorf("software: build %s for %s: %w", fac.EnvID, tool, err)
 	}
