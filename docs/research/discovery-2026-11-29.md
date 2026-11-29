@@ -140,6 +140,42 @@ Counts are of reports that named the spot as thin, read from each report's users
 
 <!-- p2:start -->
 ## Part 2: What they ask for and complain about
+
+Part 2 status: truncated, not reached: items 3 to 5 (in progress).
+
+Extends part 2 of [discovery-2026-11-22](discovery-2026-11-22.md) and the verification in part 6 above without repeating them. Pages were read through a fetch tool that returns a model-written report; a sentence in quotation marks is one the tool returned as verbatim and is graded [Q] on that basis, not checked byte for byte (a direct `curl` was not permitted in this session). Nothing was built, run or tested.
+
+### Item 1: Phase 50's demand (approval bound to the run; re-check authority at resume)
+
+**Temporal forum t/19610**, https://community.temporal.io/raw/19610, read 2026-11-29, full text (4,532 characters, three posts).
+- Observed: three posts. `Stan` opened it on 2026-06-05; `capitaharlock` replied on 2026-09-10; `Stan` replied the same day. No organisation is named by anyone. [E]
+- Observed: the opener asks for "the best architectural patterns to handle execution context validity at the moment of resume", and asks "how do you recommend ensuring that the execution step re-validates the initial authorization context?" [Q] The framing is a time-of-check to time-of-use gap after a human-approval wait, not a request for an approval feature. [E]
+- Counts: 2 replies; 439 views as carried from 2026-11-15 (not re-read). Reactions not shown by /raw.
+
+**openai/openai-agents-python #5413**, https://api.github.com/repos/openai/openai-agents-python/issues/5413 and /comments?per_page=30, read 2026-11-29, full text.
+- Observed: title "Approval decision transfers across runs when call ID is reused"; open; opened 2026-10-24 by `Tardfyou`; no labels; 0 reactions; 12 comments, every one with author_association NONE, so no maintainer has answered in five weeks. [Q] for the title, [E] for the rest.
+- Observed: the body says "an approval decision issued in one run can authorize a protected tool call in a different run when the same `call_id` is used with identical arguments." [Q]
+- Observed: five commenters reproduced it independently (sun04222 on 0dc4cf1, pavancharak, insuffer on cd26bbb, mhatipog on 0.24.0, lucafranco1994pot-cloud on 0.26.0 and main 6afdd47, the last on 2026-11-27). Four commenters disclose AI assistance or are AI (tonydzi says it is an AI; pavancharak and lucafranco1994pot-cloud disclose assistance; mhatipog's comment was posted through the "ChatGPT Codex Connector" app). Two (sattyamjjain, LoopGlitch26) propose app-side guards; LoopGlitch26 discloses it maintains Tracekit. [E]
+- Observed: insuffer reports that an object-identity check broke 302 tests, so the fix is not trivial. [E]
+
+Inferred: the demand does NOT rest on two clean organisations. t/19610 is one individual with no organisation, 2 replies, asking a design question; #5413 is a correctness bug report in one vendor's SDK, with zero reactions, active only among reproducers (several AI-assisted), and no maintainer reply. Both concern the same mechanism (an approval must bind to the run and action it was given for, and be re-checked at execution), so they are on topic, but the strength is "low-medium, two individuals" and not "two organisations asking". The 2026-11-22 row counting "3 partial" orgs should read 2 individuals plus one closed-not-planned thread (langgraph #8102).
+
+### Item 2: Phase 51's demand (a deadline on provider calls including their retries)
+
+**BerriAI/litellm #49751**, https://api.github.com/repos/BerriAI/litellm/issues/49751 and /comments, read 2026-11-29, full text.
+- Observed: title "[Bug]: Router retries and Retry-After sleeps ignore the caller's request timeout (x-litellm-timeout / x-stainless-timeout)"; opened 2026-11-03 by `thibault-linktree`; closed as completed 2026-11-08; label "llm translation"; 0 reactions; 2 comments, both from one contributor (author_association NONE) giving the root cause and then PR #50013. [Q] title, [E] rest.
+- Observed: "On the proxy, `x-litellm-timeout` (or `timeout` in the body) only bounds each upstream attempt." [Q]
+- PROVIDER call: yes. The timeout wraps the proxy's upstream provider requests and its retry loop, including Retry-After sleeps on provider 503s. [E]
+
+**anthropics/claude-code #110211**, https://api.github.com/repos/anthropics/claude-code/issues/110211 and /comments, read 2026-11-29, full text.
+- Observed: title "[BUG] PostToolBatch SDK callback timeout crashes the session with empty AbortError despite onFailure: continue"; open; opened 2026-11-15 by `Alb11747`; labels bug, has repro, platform:windows, area:hooks, area:agent-sdk; 0 reactions; 2 comments (one CONTRIBUTOR reproduced it on macOS). [Q] title, [E] rest.
+- PROVIDER call: no. The body says the deadline that expires "is the hook deadline, not an API timeout" (as relayed by the fetch tool) and that `API_TIMEOUT_MS` is 3600000 throughout. [E]
+
+**anthropics/claude-code #112366**, https://api.github.com/repos/anthropics/claude-code/issues/112366 and /comments, read 2026-11-29, full text.
+- Observed: title "[BUG] macOS: timeouts count time the Mac was asleep (MCP idle timeout, hook timeout, Bash limits)"; open, Backlog; opened 2026-11-26 by `Conchylicultor`; labels bug, has repro, platform:macos, area:mcp, area:bash, area:hooks; 0 reactions; 1 comment (tonydzi, an AI). [Q] title, [E] rest.
+- PROVIDER call: no. The timers are the MCP tool-call idle timeout, the hook timeout and the Bash limits. [E]
+
+Inferred: of the three threads carried as Phase 51's demand, only litellm #49751 concerns a provider call, and it is closed as fixed by the vendor. The two claude-code threads are about hooks, MCP and Bash timers, so they support "a configured timeout is honoured" in general, not "a deadline over provider calls and their retries". Phase 51's provider-call demand rests on one organisation, one thread, zero reactions. The engineering gap found in part 6 (no deadline on one model call) stands on Karakuri's own code, not on user demand.
 <!-- p2:end -->
 
 <!-- p3:start -->
