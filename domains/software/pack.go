@@ -30,6 +30,9 @@ type Pack struct {
 	// (Phase 39 step 5); nil until WithToolsConfig, when every tenant shares
 	// tools.
 	secrets *tenantResolver
+	// redact takes every configured secret out of what the pack hands back
+	// (Phase 39 step 5, slice S3); nil until WithToolsConfig.
+	redact *redactor
 }
 
 // WithToolsConfig gives the pack the tools configuration it resolves each
@@ -37,6 +40,7 @@ type Pack struct {
 // handed to NewWithTools.
 func (p *Pack) WithToolsConfig(cfg config.ToolsConfig) *Pack {
 	p.secrets = newTenantResolver(cfg)
+	p.redact = newRedactor(cfg)
 	return p
 }
 
@@ -150,7 +154,9 @@ func (p *Pack) EnvironmentFactories() []environment.Factory {
 			return env, err
 		}
 	}
-	return append(factories, platformTelemetryFactory(), p.handedBlockersFactory())
+	// The redactor wraps last, outside every assertion above, so it is the
+	// outermost wrapper of each environment.
+	return redactFactories(append(factories, platformTelemetryFactory(), p.handedBlockersFactory()), p.redact)
 }
 
 // handedBlockersFactory builds the environment the engineering_backlog stream
