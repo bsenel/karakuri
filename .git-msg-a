@@ -1,0 +1,19 @@
+fix(cli): say a container's old and new name and where a moved team is now (ux 2026-11-29)
+
+krk org|team|project rename and krk team move printed only the server's
+record, by ID. In the pretty format a line on stderr now names the
+change by the names typed, as container delete does, and only when the
+response status is a success. Stdout is the server's body in every
+format, as before; json and quiet print nothing on stderr. The
+"organisation" spelling delete used moves into containerNoun so the
+three lines agree.
+
+Before (pretty):
+  stdout: the server's body
+  stderr: (nothing)
+After (pretty):
+  stdout: unchanged
+  stderr: organisation acme renamed to acme-corp
+          team eng is now in organisation globex
+
+Co-Authored-By: Karakuri <noreply@karakuri.dev>
