@@ -8,6 +8,7 @@ import (
 
 	"github.com/bsenel/karakuri/auth"
 	"github.com/bsenel/karakuri/auth/jwt"
+	"github.com/bsenel/karakuri/config"
 	"github.com/bsenel/karakuri/domains/software"
 	"github.com/bsenel/karakuri/internal/core/capability"
 	"github.com/bsenel/karakuri/internal/core/domain"
@@ -46,7 +47,7 @@ func callIssuer(t *testing.T) *delegation.Issuer {
 // its server with it.
 func credentialedServer(t *testing.T, gw *gateway.Gateway, server *software.MCPServer) *software.MCPServer {
 	t.Helper()
-	return withCallCredentials(gw, server, callIssuer(t))
+	return withCallCredentials(gw, server, callIssuer(t), config.Default().Gateway.CallTimeout())
 }
 
 // contractRecorder is a pack's server that hands every call to the real one

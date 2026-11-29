@@ -356,8 +356,9 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 		workspaces := domainsw.NewWorkspaces(cfg.Git.RepoPath, packWorkspaceMaxAge, time.Now)
 		server := swPack.MCPServer(twinBindings(store)).WithTelemetry(envReg.Telemetry()).WithWorkspaces(workspaces)
 		// Every call the gateway routes carries a credential the server
-		// checks before it acts (Phase 39 step 6).
-		server = withCallCredentials(gw, server, issuer)
+		// checks before it acts (Phase 39 step 6), valid for the configured
+		// call timeout.
+		server = withCallCredentials(gw, server, issuer, cfg.Gateway.CallTimeout())
 		if err := gw.ServePack(ctx, pack.ID(), server); err != nil {
 			return nil, err
 		}
@@ -642,14 +643,12 @@ func BuildAuth(ctx context.Context, gormDB *gorm.DB, store storage.StorageAdapte
 }
 
 // withCallCredentials sets both sides of the credential of a pack call (Phase
-// 39 step 6): the gateway signs every call it routes with issuer, and the
-// pack's server verifies an acting call through issuer. It returns the server
-// to serve.
-//
-// Scaffold (Phase 39 step 6, slice S2): wires nothing yet.
-func withCallCredentials(gw *gateway.Gateway, server *domainsw.MCPServer, issuer *delegation.Issuer) *domainsw.MCPServer {
-	_, _ = gw, issuer
-	return server
+// 39 step 6): the gateway signs every call it routes with issuer, each
+// credential valid for timeout, and the pack's server verifies an acting call
+// through issuer. It returns the server to serve.
+func withCallCredentials(gw *gateway.Gateway, server *domainsw.MCPServer, issuer *delegation.Issuer, timeout time.Duration) *domainsw.MCPServer {
+	gw.WithCredentials(issuer, timeout)
+	return server.WithCredentials(issuer)
 }
 
 // delegationIssuer adapts delegation.Issuer to the credential type the
