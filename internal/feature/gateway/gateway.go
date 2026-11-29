@@ -108,7 +108,12 @@ func (g *Gateway) ServePack(ctx context.Context, packID string, server domain.Pa
 // that server with the call contract. A result that states no trust is third
 // party: the gateway cannot tell who wrote a pack's text, and taking it as the
 // operator's would let it steer the loop (AGENTS.md rule 9).
-func (g *Gateway) servedBy(call Call, perform Perform) Perform {
+//
+// With an issuer set, each call gets its own credential for its contract, tool
+// and the gateway's timeout, on the contract's Credential, revoked when the
+// call ends however it ends (Phase 39 step 6). An issue failure fails the call
+// and the pack is not called. issued receives the credential for the audit row.
+func (g *Gateway) servedBy(call Call, perform Perform, issued *domain.CallCredential) Perform {
 	g.mu.RLock()
 	packID, ok := g.packs[call.Capability]
 	server := g.servers[packID]
@@ -125,9 +130,21 @@ func (g *Gateway) servedBy(call Call, perform Perform) Perform {
 		ActionID:    call.ActionID,
 		Bounds:      call.Bounds,
 	}
+	tool := capability.CapabilityID(call.Capability)
 	return func(ctx context.Context) (environment.ActionResult, error) {
+		// calledBy keeps the contract without the credential: a lifecycle
+		// signal acts on nothing and carries none.
 		g.calledBy(contract, packID)
-		result, err := server.CallTool(ctx, contract, capability.CapabilityID(call.Capability), call.Params)
+		if g.credentials != nil {
+			cred, err := g.credentials.IssueCall(ctx, contract, tool, g.callTimeout)
+			if err != nil {
+				return environment.ActionResult{}, fmt.Errorf("gateway: issue the credential of a call to pack %s: %w", packID, err)
+			}
+			defer g.credentials.RevokeCall(cred.ID)
+			*issued = cred
+			contract.Credential = cred.Token
+		}
+		result, err := server.CallTool(ctx, contract, tool, call.Params)
 		if result.Trust == "" {
 			result.Trust = environment.TrustThirdParty
 		}
@@ -293,10 +310,11 @@ func (g *Gateway) Call(ctx context.Context, call Call, perform Perform) (environ
 
 	var result environment.ActionResult
 	var err error
+	var cred domain.CallCredential
 	if call.TenantErr != nil {
 		err = call.TenantErr
 	} else {
-		result, err = g.servedBy(call, perform)(ctx)
+		result, err = g.servedBy(call, perform, &cred)(ctx)
 	}
 	if err != nil {
 		// What the call reported beside its error stays: a coding agent
@@ -308,7 +326,7 @@ func (g *Gateway) Call(ctx context.Context, call Call, perform Perform) (environ
 		}
 	}
 
-	g.audit(ctx, call, result)
+	g.audit(ctx, call, result, cred)
 
 	// Attributed to the objective rather than the twin, because "which piece
 	// of work spent this" is the question a bill prompts; the twin is still
@@ -357,8 +375,9 @@ func (g *Gateway) allowCapability(ctx context.Context, call Call) (quota.Decisio
 }
 
 // audit writes the call's row and, when the result carries one, its bounds
-// violation row of the refusal kind (Phase 40 step 3).
-func (g *Gateway) audit(ctx context.Context, call Call, result environment.ActionResult) {
+// violation row of the refusal kind (Phase 40 step 3). A call sent with a
+// credential names it by ID and expiry, never by token (Phase 39 step 6).
+func (g *Gateway) audit(ctx context.Context, call Call, result environment.ActionResult, cred domain.CallCredential) {
 	// routed_by records which rule picked the environment, because "the pack
 	// said so" and "the model said so" are different claims about the same
 	// successful action.
@@ -369,6 +388,9 @@ func (g *Gateway) audit(ctx context.Context, call Call, result environment.Actio
 	}
 	if call.RoutedBy != "" {
 		payload["routed_by"] = call.RoutedBy
+	}
+	if cred.ID != "" {
+		payload["credential"] = map[string]any{"id": cred.ID, "expires_at": cred.ExpiresAt}
 	}
 	row := storage.ToolEvent{
 		ID:          fmt.Sprintf("te-%d-%d", time.Now().UnixNano(), call.Index),
@@ -425,8 +447,6 @@ type CallCredentials interface {
 
 // WithCredentials hands the gateway the issuer of the credential it sends with
 // every call it routes to a pack's server, valid for timeout.
-//
-// Scaffold (Phase 39 step 6, slice S2): stored and not yet used.
 func (g *Gateway) WithCredentials(c CallCredentials, timeout time.Duration) *Gateway {
 	g.credentials = c
 	g.callTimeout = timeout
