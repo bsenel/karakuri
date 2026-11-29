@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -275,8 +276,8 @@ func projectAddCmd() *cobra.Command {
 		Use:     "add-twin",
 		Short:   "Share a twin into a project",
 		Example: "  krk project add-twin --project launch --twin <twin-id>",
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return setTwinContainers(project, twin, true)
+		RunE: func(c *cobra.Command, _ []string) error {
+			return setTwinContainers(c, project, twin, true)
 		},
 	}
 	cmd.Flags().StringVar(&project, "project", "", "Name of the project to share the twin into, from krk project list")
@@ -292,8 +293,8 @@ func projectRemoveCmd() *cobra.Command {
 		Use:     "remove-twin",
 		Short:   "Stop sharing a twin into a project",
 		Example: "  krk project remove-twin --project launch --twin <twin-id>",
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return setTwinContainers(project, twin, false)
+		RunE: func(c *cobra.Command, _ []string) error {
+			return setTwinContainers(c, project, twin, false)
 		},
 	}
 	cmd.Flags().StringVar(&project, "project", "", "Name of the project to stop sharing the twin into, from krk project list")
@@ -308,7 +309,7 @@ func projectRemoveCmd() *cobra.Command {
 // The API replaces the whole set rather than patching it, because a closure has
 // to be recomputed either way — so the current membership is read first and the
 // change applied to it here.
-func setTwinContainers(project, twin string, add bool) error {
+func setTwinContainers(c *cobra.Command, project, twin string, add bool) error {
 	projectID, err := resolveContainer("project", project, "")
 	if err != nil {
 		return err
@@ -328,7 +329,7 @@ func setTwinContainers(project, twin string, add bool) error {
 		next = append(next, projectID)
 	}
 
-	data, _, err := api.Post("/containers/resources", map[string]any{
+	data, status, err := api.Post("/containers/resources", map[string]any{
 		"resource_type": "twin",
 		"resource_id":   twin,
 		"container_ids": next,
@@ -337,6 +338,17 @@ func setTwinContainers(project, twin string, add bool) error {
 		return err
 	}
 	client.PrintOutput(data, output)
+	// The body lists the twin's scopes by ID; in the pretty format a line on
+	// stderr says, by the names typed, what changed. A refusal the client does
+	// not turn into an error must not read as success, so the status is
+	// checked first. Stdout is the same in every format.
+	if output == "pretty" && status < http.StatusBadRequest {
+		state := "now"
+		if !add {
+			state = "no longer"
+		}
+		fmt.Fprintf(c.ErrOrStderr(), "twin %s is %s shared into project %s\n", twin, state, project)
+	}
 	return nil
 }
 
