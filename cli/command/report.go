@@ -165,6 +165,18 @@ func reportOversightCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "oversight",
 		Short: "List each stream's passes, waiting pull requests, refusals and blocks",
+		Long: `List each stream's passes, waiting pull requests, refusals and blocks.
+
+Each stream gets a header line with its status and a count of its reconcile
+passes, senses, convergences, escalations and failures in the window. Under it:
+
+  waiting:  an open pull request of the stream waiting for a merge, with its
+            latest review: approved, changes_requested, commented or none
+  refused:  a plan or action its authority bounds refused, with the capability
+            and the reason
+  blocked:  what the stream cannot get past at the end of the window, such as
+            waiting_for_quota (with when it clears), bounds_violation or
+            remote_unreadable`,
 		Example: `  # Every stream's last day.
   krk report oversight --twin twin_1
 
@@ -188,7 +200,7 @@ func reportOversightCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&twinID, "twin", "", "Twin to report on (required)")
+	cmd.Flags().StringVar(&twinID, "twin", "", "Twin to report on, by twin ID from 'krk twin list' (required)")
 	cmd.Flags().StringVar(&window, "window", "24h", "How far back to look, e.g. 24h or 168h for a week")
 	_ = cmd.MarkFlagRequired("twin")
 	return cmd
