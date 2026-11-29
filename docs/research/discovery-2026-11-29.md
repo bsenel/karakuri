@@ -6,7 +6,7 @@ This report continues [discovery-2026-11-22.md](discovery-2026-11-22.md) (writte
 
 | Part | Scope | Status |
 |------|-------|--------|
-| 1 | State of earlier reports; users and jobs | in progress (steps 1 to 3 written) |
+| 1 | State of earlier reports; users and jobs | complete |
 | 2 | What they ask for and complain about | not started |
 | 3 | Competitive teardown, first three products | not started |
 | 4 | Competitive teardown, other products; capability matrix | not started |
@@ -28,7 +28,7 @@ Each source gives its URL and "read 2026-11-29". "Observed:" (what a source or c
 <!-- p1:start -->
 ## Part 1: State of earlier reports; who the users are and what they are trying to do
 
-Part 1 status: in progress (started 09:51:56 UTC); steps 1 to 3 written, users and jobs follow.
+Part 1 status: complete (`date` 09:51:56 to 09:57 UTC, about 5 minutes; every item (a) to (d) reached its three searches; (a) found no first-hand source).
 
 ### Merge of main (step 1)
 
@@ -81,6 +81,60 @@ New: yes (2026-10-04 read n8n issue titles only, and 2026-11-15 named community.
   - The sentence that carries the point (post 1): "If you run an AI Agent node with tools, the agent can finish "green" even when one of its tools failed." The answers that follow escalate: Ahmad_Shakir, "The pattern I trust is a receipt before the downstream step runs." (post 2); dima_automation, "no receipt, no downstream. that beats green vs red by a mile." (post 4) and "make the wrapper output replace the raw tool output, not sit next to it." (post 8); after a new tool slipped through as a pass, "Now an unknown tool_id routes to failure by default" (post 10); cadence_flows, "the trigger can stop firing entirely while the workflow stays perfectly quiet." (post 11), and the reply, "a dead webhook and a genuinely quiet Sunday both read as zero." (post 12); Ricart_Juncadella, "a receipt created inside the same run is still self-reported provenance" (post 13); levelbrook, flagging unguarded agents in 67 of 400 templates (their own count, [E]), "A linter can tell you the gap is there, it can't tell you it's closed." (post 16).
   - Inferred for Karakuri: these operators arrive, unprompted and by trial, at three rules Karakuri already holds or has proposed. (1) A tool failure must fail the step, not turn into confident prose. That is ADR 026 ("blind, not quiet") applied to a tool result rather than to an environment. (2) Zero events must be told apart from a dead trigger: a quiet Sunday and a dead webhook "both read as zero". That is the same ADR at the trigger level, and a candidate check for reconcile (a standing objective whose signal source has gone silent). (3) A record of a tool call written inside the run being judged is "self-reported provenance". That argues for keeping the evidence record and action results outside the agent's reach, which Karakuri does by writing them from the server and not from the model. Whether every Karakuri tool adapter turns a failure into an error the loop sees, rather than text, was not checked by this part; part 6's feasibility could. Unknown tools defaulting to failure (post 10) is the same rule as an unknown action being refused under `agent.AuthorityBounds`.
   - What would make this segment NOT want Karakuri: Inferred, every fix in the thread is built inside n8n (a Code node, a sub-workflow, a linter) by people who sell n8n work, so their answer is a pattern inside the platform they already run, not a second platform.
+
+#### (d) A regulated organisation whose agent acts on its own authority
+
+New: partly (a first-hand release from a financial company, not read before; it does not settle the question). Three searches: a gov.uk ATRS record of an agent that acts without human review; a bank's own engineering post on agents in production (Nubank, Monzo, ING, Capital One); Klarna's assistant.
+- Observed: the ATRS search returned the standard's guidance and hub pages and no record of a tool that acts without review (none opened, none cited). The bank search returned consultancies, a vendor and summaries of regulators (McKinsey, Lyzr, a Cloud Security Alliance note on an OCC bulletin), with no post by a bank about its own agent. None was opened, and nothing from them is claimed.
+- **Klarna, "From returns to restaurant bookings: Klarna’s AI assistant finds the best product & price, buys it for you, and you don’t pay until it arrives"**, press release via Business Wire, 17 November 2026 (https://via.tt.se/pressmeddelande/4646081/from-returns-to-restaurant-bookings-klarnas-ai-assistant-finds-the-best-product-and-price-buys-it-for-you-and-you-dont-pay-until-it-arrives?publisherId=259167, read 2026-11-29). The fetch tool reported the quotations as raw page text [Q]. Who speaks: Klarna, in a press release, which is marketing. The release calls Klarna "the everyday finance network" and does not call it a bank or mention a licence. That Klarna is a regulated firm comes from outside this source and was not checked here.
+  - Job: a consumer assistant "that handles shopping, returns, bookings, and everyday admin", "handling tasks on each customer’s behalf while keeping them firmly in control".
+  - What it may do alone: the headline says it "buys it for you", and it "books anything from a table for two, to a babysitter". The only explicit approval step: "It drafts email replies for approval". Per the fetch tool [E], the release states no spending cap, no confirmation per purchase and no liability terms, and does not say whether a purchase needs the customer's approval. It is "Currently live with a small group of early users".
+  - Inferred for Karakuri: this is the first source in this thin spot where a financial company says its agent acts (buys, books) rather than drafts. Yet the one boundary it writes down is approval for outgoing messages, and on whether a purchase needs approval it is silent. Read as a buyer's document, the authority bounds are exactly what is missing from the public account. Karakuri's `agent.AuthorityBounds` and evidence record are what such a release would need in order to say "firmly in control" with evidence. This is one press release about a consumer product, not an engineering account; thin.
+- What would make this segment NOT want Karakuri: Inferred, a consumer-finance firm builds its assistant into its own app and payment rails; what it might buy is governance evidence, not an orchestrator.
+
+### Segments (part 1)
+
+| Segment | Added this cycle | Still thin? |
+|---|---|---|
+| (a) Team that ran an AI agent in an incident or on call | Nothing first-hand; PocketOS coverage found, article unreadable [N] | Yes |
+| (b) Who reviews and merges agent PRs | gh-aw #22483, #14367, #54649 [Q]: a maintainer merges; the agent review lands after the merge; two of three agent PRs closed silently | Less thin; one repository, one workflow family |
+| (c) Operators of a self-hostable agent platform | n8n topic 300885, 16 posts [Q]: tool failure reads as success; receipts; dead trigger reads as zero | Less thin; self-hosting not stated by any poster |
+| (d) Regulated organisation, agent on its own authority | Klarna release 2026-11-17 [Q]: "buys it for you"; only email replies need approval; no bounds stated | Yes: marketing, not an engineering account |
+| Product teams, enterprises | Not attempted | Yes |
+
+### Still thin (part 1)
+
+- (a) Still no postmortem by the team that ran the agent. Next: the PocketOS founder's own post (named in the coverage, not located); a SREcon26 recording of Redick's talk.
+- (b) Who closed #14367 and #54649, and why: needs the issue events API, refused here. A second repository with agent PRs and human review comments (for example one that runs gh-aw from `githubnext/agentics`).
+- (c) An operator who states that they self-host and describes running unattended agents (n8n's forum or a LangGraph discussion).
+- (d) A regulated organisation's own engineering or risk account of an agent that acts; Klarna's assistant FAQ or terms, which may state the purchase approval and cap.
+
+### Earlier thin spots in this area
+
+Counts are of reports that named the spot as thin, read from each report's users-and-jobs section on 2026-11-29.
+- Agent in an incident, by the team that ran it: named 2026-10-04 (segment 4), 10-08, 10-25, 11-01, 11-08, 11-15, 11-22; not filled this cycle. Open eight cycles.
+- Who merges agent PRs in gh-aw: named 2026-11-08, 11-15, 11-22; partly filled this cycle (b). Open four cycles.
+- Self-hosters in their own words: named 2026-10-04, 10-08 (one thread), 10-25 (one tracker), 11-01, 11-15, 11-22; partly filled (c), self-hosting unconfirmed. Open seven cycles.
+- Regulated organisation, agent on its own authority: named 2026-10-08, 10-25, 11-01, 11-08, 11-15, 11-22; partly (d). Open seven cycles.
+- Product teams and enterprises: named 2026-10-25, 11-01, 11-08, 11-15, 11-22; not attempted. Open six cycles.
+- Talk with a transcript: named 2026-10-25, 11-01; not attempted since. Open three cycles.
+- Inferred: these counts are higher than the 2026-11-22 report's ("six", "three", "three", "two") because this pass read every users-and-jobs section in full and counted earlier wordings of the same gap.
+
+### Sources (part 1)
+
+| Source | Read | Primary or secondary | Full text or extract | Grade |
+|---|---|---|---|---|
+| `gh pr list --state all --label karakuri:discovery`; `gh pr view 285 --json state,isDraft,comments,reviews,latestReviews,headRefOid` | 2026-11-29 | Primary (repository) | Full | [Q] |
+| docs/research/discovery-2026-10-04.md to -11-22.md, users-and-jobs sections | 2026-11-29 | Primary (repository) | Full | [Q] |
+| https://github.com/github/gh-aw/pull/22483 (`gh pr view`) | 2026-11-29 | Primary | Full JSON; inline review comments unreadable | [Q] |
+| https://github.com/github/gh-aw/pull/14367 (`gh pr view`) | 2026-11-29 | Primary | Full JSON | [Q] |
+| https://github.com/github/gh-aw/pull/54649 (`gh pr view`, comments and reviews) | 2026-11-29 | Primary | Comments and reviews only | [Q] |
+| `gh pr list -R github/gh-aw --search "CI Doctor in:title" --state all` | 2026-11-29 | Primary | Full listing | [Q] |
+| `gh api repos/github/gh-aw/issues/{14367,54649,22483}/events` | 2026-11-29 | n/a | Refused by session permissions | [N] |
+| https://community.n8n.io/t/ai-agent-node-finishes-green-even-when-its-tool-failed-how-i-catch-it-now/300885 (via /raw/300885) | 2026-11-29 | Primary | Full raw text through a fetch tool; quotations as the tool returned them | [Q] |
+| https://community.n8n.io/tag/self-hosted-ai/366.md | 2026-11-29 | Primary (index) | Extract | [E] |
+| https://via.tt.se/pressmeddelande/4646081/from-returns-to-restaurant-bookings-klarnas-ai-assistant-finds-the-best-product-and-price-buys-it-for-you-and-you-dont-pay-until-it-arrives?publisherId=259167 | 2026-11-29 | Primary (issuer's press release) | Raw text through a fetch tool | [Q] |
+| https://www.tomshardware.com/tech-industry/artificial-intelligence/claude-powered-ai-coding-agent-deletes-entire-company-database-in-9-seconds-backups-zapped-after-cursor-tool-powered-by-anthropics-claude-goes-rogue | 2026-11-29 | Secondary | Navigation only, no article text | [N] |
 <!-- p1:end -->
 
 <!-- p2:start -->
