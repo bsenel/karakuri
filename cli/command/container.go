@@ -80,6 +80,9 @@ func containerCreateCmd(kind, short string, needsOrg bool) *cobra.Command {
 		Short:   short,
 		Example: containerExample(kind, "create --name %s"),
 		RunE: func(_ *cobra.Command, _ []string) error {
+			if strings.TrimSpace(name) == "" {
+				return fmt.Errorf("--name is empty; give the %s a name, e.g. `%s`", kind, strings.TrimSpace(containerExample(kind, "create --name %s")))
+			}
 			body := map[string]any{"kind": kind, "name": name}
 			if needsOrg {
 				if org == "" {
@@ -157,6 +160,9 @@ func containerRenameCmd(kind, short string) *cobra.Command {
 		Example: containerExample(kind, "rename %s --to new-name"),
 		Args:    cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
+			if strings.TrimSpace(name) == "" {
+				return fmt.Errorf("--to is empty; give the %s its new name, e.g. `%s`", kind, strings.TrimSpace(containerExample(kind, "rename %s --to new-name")))
+			}
 			id, err := resolveIn(kind, args[0], org)
 			if err != nil {
 				return err
