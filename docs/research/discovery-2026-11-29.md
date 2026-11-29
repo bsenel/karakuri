@@ -7,7 +7,7 @@ This report continues [discovery-2026-11-22.md](discovery-2026-11-22.md) (writte
 | Part | Scope | Status |
 |------|-------|--------|
 | 1 | State of earlier reports; users and jobs | complete |
-| 2 | What they ask for and complain about | not started |
+| 2 | What they ask for and complain about | complete: Phase 50's demand comes from individuals, not two clean orgs; Phase 51's provider-call demand is one thread (litellm #49751) |
 | 3 | Competitive teardown, first three products | not started |
 | 4 | Competitive teardown, other products; capability matrix | not started |
 | 5 | Technical frontier | not started |
@@ -141,7 +141,7 @@ Counts are of reports that named the spot as thin, read from each report's users
 <!-- p2:start -->
 ## Part 2: What they ask for and complain about
 
-Part 2 status: truncated, not reached: items 3 to 5 (in progress).
+Part 2 status: complete. All five items tried; microsoft/agent-framework not swept (adk-python chosen); #21460 read for its body only.
 
 Extends part 2 of [discovery-2026-11-22](discovery-2026-11-22.md) and the verification in part 6 above without repeating them. Pages were read through a fetch tool that returns a model-written report; a sentence in quotation marks is one the tool returned as verbatim and is graded [Q] on that basis, not checked byte for byte (a direct `curl` was not permitted in this session). Nothing was built, run or tested.
 
@@ -176,6 +176,100 @@ Inferred: the demand does NOT rest on two clean organisations. t/19610 is one in
 - PROVIDER call: no. The timers are the MCP tool-call idle timeout, the hook timeout and the Bash limits. [E]
 
 Inferred: of the three threads carried as Phase 51's demand, only litellm #49751 concerns a provider call, and it is closed as fixed by the vendor. The two claude-code threads are about hooks, MCP and Bash timers, so they support "a configured timeout is honoured" in general, not "a deadline over provider calls and their retries". Phase 51's provider-call demand rests on one organisation, one thread, zero reactions. The engineering gap found in part 6 (no deadline on one model call) stands on Karakuri's own code, not on user demand.
+
+**Search in another organisation's tracker:** https://api.github.com/search/issues?q=repo:langchain-ai/langchain+timeout+retries+is:issue&sort=reactions&order=desc&per_page=5, read 2026-11-29: 177 results; four of the top five are SSL, Azure configuration or validation errors (off topic). The one near hit, **langchain #3512** "Timeout Error OpenAI" (https://api.github.com/repos/langchain-ai/langchain/issues/3512, read 2026-11-29), opened 2023-04-25 by `shreyabhadwal`, 10 👍, 33 comments, closed not planned by a bot. Observed: "It just keeps retrying. How do I get around this?" [Q] PROVIDER call: yes (OpenAI read timeouts retried without end), but it asks to stop endless retries, not for one deadline over them, and it is two and a half years old. [E]
+
+Inferred: a second organisation complained about provider retries that never stop (LangChain users, 2023), which is the same pain from the other side; the precise demand Phase 51 claims (a total deadline across a provider call and its retries) has one recent source, litellm #49751.
+
+### Item 3: tool failure read as success; a dead trigger told apart from a quiet day
+
+**Tool failure read as success.** Search https://api.github.com/search/issues?q=repo:langchain-ai/langgraph+%22tool%22+%22error%22+%22success%22+is:issue&sort=reactions&order=desc&per_page=5 (read 2026-11-29): 148 results, none of the top five on topic. The second organisation came from the item 4 sweep instead:
+- **google/adk-python #8210**, https://api.github.com/repos/google/adk-python/issues/8210 and /comments, read 2026-11-29, full text. Title "ContainerCodeExecutor reports silent nonzero exits as successful execution" [Q]; opened 2026-11-18 by `sumedh-aerram` (NONE); label tools; 0 reactions; 3 comments. Observed: "`ContainerCodeExecutor` returns `exit_code=7` with empty stderr for a program such as `import os; os._exit(7)`." [Q] A COLLABORATOR (`surajksharma07`) reproduced it on 2.14.1 and 1.27.2 and confirmed it on v2.15.0 on 2026-11-24; the reporter's Docker test shows main returning OUTCOME_OK where PR #8212 returns OUTCOME_FAILED, and the retry counter resetting on main. [E]
+- Inferred: a second organisation (Google's ADK users, maintainer-confirmed) now has the pattern n8n 300885 showed: a tool whose failure carries no error text is recorded as success. Strength is low (0 reactions), but it is confirmed by a maintainer, which n8n's was not as far as part 1 read.
+
+**Dead trigger versus quiet day.** Search https://api.github.com/search/issues?q=repo:activepieces/activepieces+trigger+stopped+silently+is:issue (read 2026-11-29): 0 results. Broader search `"not triggering"` (https://api.github.com/search/issues?q=repo:activepieces/activepieces+trigger+is:issue+%22not+triggering%22&sort=reactions&order=desc&per_page=5, read 2026-11-29): 8 results, all 0 reactions. Nearest: **activepieces #5173** "[BUG]: Google drive - New file not triggering in all cases." (https://api.github.com/repos/activepieces/activepieces/issues/5173, read 2026-11-29), opened 2024-07-25 by `MindTheMonkey`, 0 reactions, 2 comments, closed not planned. Observed: "It just wont ever activate the trigger." [Q]
+- Inferred: a trigger that does not fire recurs at Activepieces, but nobody there asks to tell it apart from a day with no events; the thread is a polling bug, not a monitoring request. Still one organisation (n8n) for the request itself.
+
+### Item 4: sweep of google/adk-python (issues created since 2026-09-28, by reactions)
+
+https://api.github.com/search/issues?q=repo:google/adk-python+is:issue+created:%3E%3D2026-09-28&sort=reactions&order=desc&per_page=10, read 2026-11-29. 413 issues; the most reacted has 2. Rows 6 to 10 came from the fetch tool's summary, not verbatim. [E]
+
+| # | Title | State | Comments | Reactions |
+|---|---|---|---|---|
+| 7341 | google-adk[db] is missing greenlet | closed | 1 | 2 |
+| 7696 | McpToolset: opt-in support for MCP server instructions | open | 2 | 2 |
+| 7384 | A task-mode root agent loses its task input once it asks the user a question | open | 20 | 2 |
+| 8186 | LiteLlm does not pass the ADK session to a LiteLLM proxy: every call gets its own session_id | open | 1 | 2 |
+| 7997 | A tool confirmation resumes the sub-agent without its dispatcher, so the re-stamp from #6496 never runs | open | 7 | 2 |
+| 7721 | Please support openai compatiblity natively for adk python | closed | 3 | 1 |
+| 8199 | format_skills_as_xml escapes quotes in skill description, corrupting the prompt text | open | 1 | 1 |
+| 8106 | Repeated cancellation can interrupt root cleanup and leave HTTP connections in use | open | 4 | 1 |
+| 8326 | Docs: production deployment guide covering eval gates, human-in-the-loop approval, and guardrail exit handling | open | 0 | 0 |
+| 8210 | ContainerCodeExecutor reports silent nonzero exits as successful execution | open | 3 | 0 |
+
+**Top thread, #7341** (https://api.github.com/repos/google/adk-python/issues/7341 and /comments, read 2026-11-29, full text): a packaging bug (`google-adk[db]` does not pull in greenlet under SQLAlchemy 2.1); opened by `aseelmannfuzzy`, fixed on main by COLLABORATOR `GWeale` in two days. Not relevant to Karakuri. [E]
+
+**The on-topic thread, #7997** (https://api.github.com/repos/google/adk-python/issues/7997 and /comments, read 2026-11-29, full text): opened 2026-11-05 by `iWhyDuck` (NONE); 2 👍; 7 comments. Observed: "The re-stamp depends on the dispatcher being on the path when the answer is produced." [Q] A COLLABORATOR reproduced it on 2.14.1 and 2.15.0, called the plugin workaround a stopgap and is taking the design options to another maintainer (2026-11-23). [E]
+- Inferred: this is a resume-after-approval correctness bug in a third vendor's SDK (after LangGraph and OpenAI): when a human answers a tool confirmation, the run resumes on a path that skips a step it should re-run. It supports Phase 50's mechanism (approval and resume must land on the exact action and context) from Google, maintainer-confirmed, with 2 reactions. #7384 (a task loses its input after asking the user, 20 comments) is a neighbour not opened in full.
+
+Inferred, sweep as a whole: reaction counts in this tracker are tiny (2 at most in two months), so ADK's tracker ranks nothing by strength; what it does give is recurrence of two patterns across a new organisation.
+
+### Item 5: claude-code #21460 (subagent inheritance)
+
+https://api.github.com/repos/anthropics/claude-code/issues/21460, read 2026-11-29, body only (comments not read). Title "[SECURITY] PreToolUse hooks not enforced on subagent tool calls, allowing security bypass" [Q]; opened 2026-01-28; closed as completed 2026-05-29 and locked as resolved; 15 👍; 16 comments; labels bug, has repro, area:tools, area:core, area:security. Observed: "Any security boundary enforced via hooks can be trivially bypassed by using the Task tool." [Q]
+- Inferred: the hook half of subagent inheritance was fixed by Anthropic in May; the permission-rule half (#18950, 72 👍, open per 2026-11-22) remains. Still one organisation.
+
+**Ranking (part 2).** Orgs are independent organisations whose users raised it. "Carried" rows were not re-read this pass. "Karakuri has it" is from part 6 where it says so; otherwise not checked in code this pass.
+
+| Requirement | Independent orgs | Sources | Counts | Strength | New or recurring | Does Karakuri have it |
+|---|---|---|---|---|---|---|
+| Approval prompts safe by default and few | 1 | claude-code #97854, #103832, #102136, #98159 | 39/22/22/29 👍 | high | carried | not checked this pass |
+| Subagents inherit the parent's permission rules and hooks | 1 | #18950 (carried); #21460 (read) | 72 👍; 15 👍, hooks half fixed 2026-05-29 | high, narrowing | recurring | not checked this pass |
+| Approval binds to the exact run and action; resume lands on the right path (Phase 50) | 3 vendors' SDKs, but individuals, not orgs asking | agents-python #5413; adk-python #7997; t/19610; langgraph #8102 (carried) | 0 👍 and 12 comments; 2 👍 and 7; 2 replies; closed not planned | low-medium | recurring, Google new | not checked this pass |
+| Tool failure with no error text is recorded as success | 2 (n8n; Google ADK) | n8n 300885 (part 1); adk-python #8210 | 0 👍, 3 comments, maintainer-confirmed | low-medium | recurring, 2nd org new | not checked this pass |
+| A total deadline over a provider call and its retries (Phase 51) | 1 recent (LiteLLM users); LangChain 2023 is a neighbour | litellm #49751; langchain #3512 | 0 👍 (fixed); 10 👍, 33 comments | low | recurring | no, per part 6 (no deadline on one model call) |
+| A configured hook, MCP or Bash timeout is honoured | 1 | claude-code #110211, #112366 | 0 👍; 2 and 1 comments | low | recurring | out of scope (not provider calls) |
+| A trigger that stops firing is told apart from a quiet day | 1 for the request (n8n); Activepieces has silent trigger bugs only | n8n 300885; activepieces #5173 | 0 👍, closed not planned | low | recurring | not checked this pass |
+| Resume and interrupt correct | 2 | langgraph #9706, #9491, #9480, #9277; agents-python #5413 | 3 to 4 comments each | medium | carried | not checked this pass |
+| Spending cap that holds | 1 | claude-code #112086, #110655 | 2 comments each | low-medium | carried | not checked this pass |
+| Sandbox setup that works on Windows | 1 | codex #51601, #51634 | 31 and 16 👍 | medium | carried | out of scope |
+
+**Still thin (part 2).**
+- Phase 50 rests on individuals, not organisations, and no thread has more than 2 reactions; next: adk-python #7384 in full and the temporalio SDK trackers.
+- Phase 51's provider-call demand has one recent thread, closed as fixed; next: openai-python and anthropic-sdk-python issues on `max_retries` with timeouts.
+- Dead trigger versus quiet day: still one organisation asking; next: Zapier community or Make community "zap stopped running" threads.
+- #21460's comments not read; #18950's state not re-read this pass.
+- No code check this pass of whether Karakuri records a tool's nonzero exit as failure or binds approval to the run; part 6 should carry it.
+
+**Earlier thin spots in this area.** Cycles counted with this one included.
+- Re-validate authority after a wait (2026-11-15): partly filled; a Google thread (#7997) joins, all individuals, low reactions. Open 3 cycles.
+- Subagent inheritance #21460 (2026-11-15): filled for #21460 (hooks half fixed); #18950 still open. Open 3 cycles.
+- Durable state across a cancelled run, second organisation (2026-11-15): still thin, not searched; adk-python #8106 (repeated cancellation) is a candidate. Open 3 cycles.
+- "Nobody can read all these outputs" (2026-11-15): still thin, not searched. Open 3 cycles.
+- Tracker sweep (2026-11-15): partly filled; adk-python swept this pass; microsoft/agent-framework and others not swept. Open 3 cycles.
+- opencode undo #5474, crewAI #6043 comments, two unverified figures: still thin, not attempted. Open 3 cycles.
+- Per-run money budget asked by users (2026-11-22): still thin, codex #62694 unread. Open 2 cycles.
+
+**Sources (part 2).** All read 2026-11-29 through a fetch tool.
+
+| URL | Date | Primary or secondary | Full text or extract | Grade |
+|---|---|---|---|---|
+| https://community.temporal.io/raw/19610 | 2026-11-29 | primary | full text | [Q] |
+| https://api.github.com/repos/openai/openai-agents-python/issues/5413 (+ /comments) | 2026-11-29 | primary | full text | [Q] |
+| https://api.github.com/repos/BerriAI/litellm/issues/49751 (+ /comments) | 2026-11-29 | primary | full text | [Q] |
+| https://api.github.com/repos/anthropics/claude-code/issues/110211 (+ /comments) | 2026-11-29 | primary | full text | [Q] |
+| https://api.github.com/repos/anthropics/claude-code/issues/112366 (+ /comments) | 2026-11-29 | primary | full text | [Q] |
+| https://api.github.com/search/issues?q=repo:langchain-ai/langchain+timeout+retries+is:issue&sort=reactions&order=desc&per_page=5 | 2026-11-29 | primary | listing | [E] |
+| https://api.github.com/repos/langchain-ai/langchain/issues/3512 | 2026-11-29 | primary | body only | [Q] |
+| https://api.github.com/search/issues?q=repo:langchain-ai/langgraph+%22tool%22+%22error%22+%22success%22+is:issue&sort=reactions&order=desc&per_page=5 | 2026-11-29 | primary | listing, nothing on topic | [E] |
+| https://api.github.com/search/issues?q=repo:activepieces/activepieces+trigger+stopped+silently+is:issue | 2026-11-29 | primary | 0 results | [E] |
+| https://api.github.com/search/issues?q=repo:activepieces/activepieces+trigger+is:issue+%22not+triggering%22&sort=reactions&order=desc&per_page=5 | 2026-11-29 | primary | listing | [E] |
+| https://api.github.com/repos/activepieces/activepieces/issues/5173 | 2026-11-29 | primary | body only | [Q] |
+| https://api.github.com/search/issues?q=repo:google/adk-python+is:issue+created:%3E%3D2026-09-28&sort=reactions&order=desc&per_page=10 | 2026-11-29 | primary | listing, rows 6 to 10 from extract | [E] |
+| https://api.github.com/repos/google/adk-python/issues/7341 (+ /comments) | 2026-11-29 | primary | full text | [E] |
+| https://api.github.com/repos/google/adk-python/issues/7997 (+ /comments) | 2026-11-29 | primary | full text | [Q] |
+| https://api.github.com/repos/google/adk-python/issues/8210 (+ /comments) | 2026-11-29 | primary | full text | [Q] |
+| https://api.github.com/repos/anthropics/claude-code/issues/21460 | 2026-11-29 | primary | body only | [Q] |
 <!-- p2:end -->
 
 <!-- p3:start -->
