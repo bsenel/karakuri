@@ -81,6 +81,11 @@ type Call struct {
 	// empty tenant is served with the deployment's own secret, so the call
 	// fails with this error, audited and charged like any failed action.
 	TenantErr error
+
+	// AroundPack, when set, wraps a call the gateway routes to a pack's
+	// server, so the caller traces it and names it for a stop as it does the
+	// work perform runs itself. Nil wraps nothing.
+	AroundPack func(ctx context.Context, run Perform) (environment.ActionResult, error)
 }
 
 // ServePack routes calls for the tools a pack's server lists to that server,
@@ -103,6 +108,24 @@ func (g *Gateway) ServePack(ctx context.Context, packID string, server domain.Pa
 		g.packs[string(tool)] = packID
 	}
 	return nil
+}
+
+// Serves reports whether a server is registered for the pack packID. A pack
+// with one has no in-process path left (ADR 028 section b): the loop asks with
+// the domain of the environment an action resolved to and runs none of that
+// pack's environments' Act itself.
+func (g *Gateway) Serves(packID string) bool {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	_, ok := g.servers[packID]
+	return ok
+}
+
+// packOf names the pack whose server serves tool, empty when none does.
+func (g *Gateway) packOf(tool string) string {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	return g.packs[tool]
 }
 
 // servedBy wraps perform so a call for a tool a pack's server serves goes to
@@ -149,7 +172,16 @@ func (g *Gateway) servedBy(call Call, perform Perform, issued *domain.CallCreden
 			*issued = cred
 			contract.Credential = cred.Token
 		}
-		result, err := g.bounded(ctx, server, packID, contract, tool, call.Params)
+		run := func(ctx context.Context) (environment.ActionResult, error) {
+			return g.bounded(ctx, server, packID, contract, tool, call.Params)
+		}
+		var result environment.ActionResult
+		var err error
+		if call.AroundPack != nil {
+			result, err = call.AroundPack(ctx, run)
+		} else {
+			result, err = run(ctx)
+		}
 		if result.Trust == "" {
 			result.Trust = environment.TrustThirdParty
 		}
@@ -361,6 +393,8 @@ func New(store storage.StorageAdapter, quota karakuriquota.Deps, costs *karakuri
 
 // Call runs one tool call through the gateway.
 //
+// A call on the served MCP surface for a tool a pack's server serves runs
+// nothing and gets no credential: it fails, audited like any failed call.
 // A call the capability quota refuses never runs, writes no row and records
 // no cost; its result says why and its error is a *QuotaRefusal. Every other
 // call, including one perform reports as failed, writes exactly one audit row
@@ -377,9 +411,15 @@ func (g *Gateway) Call(ctx context.Context, call Call, perform Perform) (environ
 	var result environment.ActionResult
 	var err error
 	var cred domain.CallCredential
-	if call.TenantErr != nil {
+	switch {
+	case call.TenantErr != nil:
 		err = call.TenantErr
-	} else {
+	case call.Caller == CallerMCP && g.packOf(call.Capability) != "":
+		// A delegated agent does not reach a pack's tools (ADR 028 section
+		// b): the reasoning loop is their one caller, so the call goes
+		// nowhere and no credential is issued for it.
+		err = fmt.Errorf("gateway: %s is a pack's tool, which the served MCP surface does not reach; only the reasoning loop calls it", call.Capability)
+	default:
 		result, err = g.servedBy(call, perform, &cred)(ctx)
 	}
 	if err != nil {
