@@ -568,18 +568,22 @@ func (e *gitEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	// still draft a roadmap phase for a human to read. Checking the adapter
 	// first would route these to noopAct and report a draft that never
 	// happened.
+	// A draft records the plan's own text, so it is the operator's.
 	switch a.CapabilityID {
 	case CapProposeRoadmap:
-		return recordDraft(a, "problem")
+		res, err := recordDraft(a, "problem")
+		return statedOperator(res), err
 	case CapDraftADR:
-		return recordDraft(a, "decision")
+		res, err := recordDraft(a, "decision")
+		return statedOperator(res), err
 	case "software.act.write_design_doc":
 		// Declared in Phase 2, on two agents' capability lists, and required
 		// by a priority-9 hint before any write_code action — and served by
 		// nothing until Phase 26, so every plan that obeyed the hint got "no
 		// active adapter" for the step the hint made mandatory. It is a draft
 		// like the two above and is recorded the same way.
-		return recordDraft(a, "design")
+		res, err := recordDraft(a, "design")
+		return statedOperator(res), err
 	}
 	// The stream verifiers settle inconclusive, not noopAct's failure, when no
 	// forge is bound, so they check the adapter themselves.
@@ -588,11 +592,13 @@ func (e *gitEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	}
 	// mark_ready names what is missing when no forge is bound, so it also
 	// checks the adapter itself.
+	// Each marks third party a result holding the text of a pull request a
+	// stranger opened; anything else it returns is the forge's own record.
 	if a.CapabilityID == CapMarkReady {
-		return e.markReady(ctx, a), nil
+		return statedOperator(e.markReady(ctx, a)), nil
 	}
 	if a.CapabilityID == CapPostReview {
-		return e.postReview(ctx, a), nil
+		return statedOperator(e.postReview(ctx, a)), nil
 	}
 
 	adapter := e.vc
@@ -696,7 +702,14 @@ func (e *ticketEnv) Observe(ctx context.Context, q environment.ObservationQuery)
 	}, nil
 }
 
+// Act files a ticket. Its result holds the tracker's ticket ID and the
+// adapter's name, never a ticket somebody else wrote, so it is the operator's.
 func (e *ticketEnv) Act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
+	res, err := e.act(ctx, a)
+	return statedOperator(res), err
+}
+
+func (e *ticketEnv) act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
 	adapter := e.pm
 	if adapter == nil || !adapter.Active() {
 		return noopAct(a), nil
@@ -768,7 +781,14 @@ func (e *commsEnv) Observe(ctx context.Context, q environment.ObservationQuery) 
 	}, nil
 }
 
+// Act posts a message. Its result holds the adapter's name and the channel the
+// plan named, never a message read back, so it is the operator's.
 func (e *commsEnv) Act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
+	res, err := e.act(ctx, a)
+	return statedOperator(res), err
+}
+
+func (e *commsEnv) act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
 	adapter := e.msg
 	if adapter == nil || !adapter.Active() {
 		return noopAct(a), nil
@@ -1210,6 +1230,18 @@ func noopObservation(id environment.EnvironmentID) environment.Observation {
 // targeted env Y with a capability Y doesn't handle". Callers (gitEnv,
 // ticketEnv, commsEnv, cliEnv) reach this when their adapter is nil/
 // inactive or when the agent routes an unknown capability.
+// statedOperator states the operator's trust on a result its environment left
+// operator, for the tools the pack's server serves since Phase 39 step 6. The
+// gateway reads a result stating no trust as third party (ADR 028 section b),
+// so a result holding only what the pack or the plan wrote says so out loud;
+// a result the environment marked third party stays third party.
+func statedOperator(res environment.ActionResult) environment.ActionResult {
+	if !res.Trust.IsThirdParty() {
+		res.Trust = environment.TrustOperatorStated
+	}
+	return res
+}
+
 func noopAct(a environment.Action) environment.ActionResult {
 	return environment.ActionResult{
 		Success: false,

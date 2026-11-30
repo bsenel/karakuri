@@ -38,10 +38,14 @@ func (e *remediationEnv) Observe(_ context.Context, _ environment.ObservationQue
 
 // Act runs the command once it names its alert and its reason. Whether it may
 // run at all is not decided here: that is the agent's AuthorityBounds (ADR 015).
+//
+// A refusal before the command runs holds only the pack's words and is the
+// operator's. Once it ran, the result holds what the running system printed,
+// and who wrote that cannot be told, so it is third party (AGENTS.md rule 9).
 func (e *remediationEnv) Act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
 	if string(a.CapabilityID) != CapRunRemediation {
-		return failureResult(e.id, a.CapabilityID,
-			fmt.Sprintf("remediationEnv does not handle capability %q (only %s)", a.CapabilityID, CapRunRemediation), nil), nil
+		return statedOperator(failureResult(e.id, a.CapabilityID,
+			fmt.Sprintf("remediationEnv does not handle capability %q (only %s)", a.CapabilityID, CapRunRemediation), nil)), nil
 	}
 	alertID, rationale := asString(a.Params, "alert_id"), asString(a.Params, "rationale")
 	for _, p := range []struct{ name, value, what string }{
@@ -50,8 +54,8 @@ func (e *remediationEnv) Act(ctx context.Context, a environment.Action) (environ
 		{"cmd", asString(a.Params, "cmd"), "the command to run"},
 	} {
 		if strings.TrimSpace(p.value) == "" {
-			return failureResult(e.id, a.CapabilityID,
-				fmt.Sprintf("%s needs params.%s: %s", CapRunRemediation, p.name, p.what), nil), nil
+			return statedOperator(failureResult(e.id, a.CapabilityID,
+				fmt.Sprintf("%s needs params.%s: %s", CapRunRemediation, p.name, p.what), nil)), nil
 		}
 	}
 	// Reuse the shell executor wholesale, as verifyEnv does: the denylist, the
@@ -60,6 +64,7 @@ func (e *remediationEnv) Act(ctx context.Context, a environment.Action) (environ
 		CapabilityID: "software.act.shell_exec",
 		Params:       a.Params,
 	})
+	res.Trust = environment.TrustThirdParty
 	if err != nil {
 		return res, err
 	}

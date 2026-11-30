@@ -344,8 +344,10 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	// row and the cost entry of every action, applied in one place (Phase 39
 	// step 1).
 	gw := gateway.New(store, quotaDeps, quotaDeps.Costs)
-	// The software pack's reads and verifiers answer through its in-binary
-	// server (Phase 39 step 3), only when a domains: entry enabled the pack.
+	// The software pack's tools answer through its in-binary server, only
+	// when a domains: entry enabled the pack: its reads and verifiers (Phase
+	// 39 step 3), its tools that write files (step 4) and every other
+	// capability one of its environments serves (step 6).
 	for _, pack := range activePacks {
 		if pack.ID() != swPack.ID() {
 			continue

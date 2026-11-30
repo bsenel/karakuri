@@ -294,10 +294,13 @@ func TestANewlyServedActingToolAnswersThroughTheServerAsItsEnvironmentDoesInProc
 		t.Run(string(tool), func(t *testing.T) {
 			prs := []versioncontrol.PRSummary{draftPR(groupBody)}
 			f := newServedFixture(t, prs)
-			params := servedParams(filepath.Join(t.TempDir(), "acted"))
+			// One marker for both runs: write_design_doc records every param
+			// it is handed, so two paths would differ in the recorded draft.
+			marker := filepath.Join(t.TempDir(), "acted")
+			params := servedParams(marker)
 			call := boundsCall()
 
-			want := inProcessResult(t, prs, call, tool, servedParams(filepath.Join(t.TempDir(), "acted")))
+			want := inProcessResult(t, prs, call, tool, servedParams(marker))
 			if !want.Success {
 				t.Fatalf("in process %s failed: %s", tool, want.Error)
 			}
