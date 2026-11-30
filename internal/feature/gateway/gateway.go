@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -108,7 +109,16 @@ func (g *Gateway) ServePack(ctx context.Context, packID string, server domain.Pa
 // that server with the call contract. A result that states no trust is third
 // party: the gateway cannot tell who wrote a pack's text, and taking it as the
 // operator's would let it steer the loop (AGENTS.md rule 9).
-func (g *Gateway) servedBy(call Call, perform Perform) Perform {
+//
+// With an issuer set, each call made for a twin gets its own credential for its
+// contract, tool and the gateway's timeout, on the contract's Credential,
+// revoked when the call ends however it ends (Phase 39 step 6). An issue
+// failure fails the call and the pack is not called. A call with no twin
+// carries no credential, since one is scoped to a twin; the pack is still
+// called, its reads answer and its acting tools refuse the call themselves.
+// issued receives the credential for the audit row. The same timeout bounds
+// the call itself; see bounded.
+func (g *Gateway) servedBy(call Call, perform Perform, issued *domain.CallCredential) Perform {
 	g.mu.RLock()
 	packID, ok := g.packs[call.Capability]
 	server := g.servers[packID]
@@ -125,13 +135,86 @@ func (g *Gateway) servedBy(call Call, perform Perform) Perform {
 		ActionID:    call.ActionID,
 		Bounds:      call.Bounds,
 	}
+	tool := capability.CapabilityID(call.Capability)
 	return func(ctx context.Context) (environment.ActionResult, error) {
+		// calledBy keeps the contract without the credential: a lifecycle
+		// signal acts on nothing and carries none.
 		g.calledBy(contract, packID)
-		result, err := server.CallTool(ctx, contract, capability.CapabilityID(call.Capability), call.Params)
+		if g.credentials != nil && contract.TwinID != "" {
+			cred, err := g.credentials.IssueCall(ctx, contract, tool, g.callTimeout)
+			if err != nil {
+				return environment.ActionResult{}, fmt.Errorf("gateway: issue the credential of a call to pack %s: %w", packID, err)
+			}
+			defer g.credentials.RevokeCall(cred.ID)
+			*issued = cred
+			contract.Credential = cred.Token
+		}
+		result, err := g.bounded(ctx, server, packID, contract, tool, call.Params)
 		if result.Trust == "" {
 			result.Trust = environment.TrustThirdParty
 		}
 		return result, err
+	}
+}
+
+// packAnswer is what a pack's server returned for one call.
+type packAnswer struct {
+	result environment.ActionResult
+	err    error
+}
+
+// packGrace caps how long before the call timeout the pack's own deadline
+// falls: a tenth of the timeout, at most packGrace, is left for the pack's
+// answer to come back once its context ended.
+const packGrace = 30 * time.Second
+
+// bounded calls the pack within the gateway's call timeout (Phase 39 step 6).
+//
+// The pack runs in its own goroutine on a copy of params, with a deadline the
+// smaller of a tenth of the timeout and packGrace before it, so a pack that
+// honours its context answers in time with its own result. The pack's context
+// derives from the caller's, so a stop, a pause or a stop-all reaches a running
+// coding agent at once (Phase 37). The caller's cancellation does not end the
+// wait: a coding agent cut by a stop still reports whether its process group
+// exited and where its edits went, and only the timeout ends the call. At the timeout
+// the call fails; the pack's late answer goes to a buffered channel nobody
+// reads, so its goroutine does not block for ever. With no timeout set the
+// pack gets the caller's context and the wait is unbounded.
+func (g *Gateway) bounded(ctx context.Context, server domain.PackServer, packID string, contract domain.CallContract, tool capability.CapabilityID, params map[string]any) (environment.ActionResult, error) {
+	timeout := g.callTimeout
+	packCtx := ctx
+	cancel := context.CancelFunc(func() {})
+	var expired <-chan time.Time
+	if timeout > 0 {
+		packCtx, cancel = context.WithTimeout(ctx, timeout-min(timeout/10, packGrace))
+		timer := time.NewTimer(timeout)
+		defer timer.Stop()
+		expired = timer.C
+	}
+	// A copy, because a pack still running after the timeout would otherwise
+	// write into the caller's map, which concurrent calls may share. What a
+	// pack adds to it stays with the pack.
+	sent := maps.Clone(params)
+	answers := make(chan packAnswer, 1)
+	go func() {
+		defer cancel()
+		var a packAnswer
+		defer func() {
+			if p := recover(); p != nil {
+				a = packAnswer{err: fmt.Errorf("gateway: pack %s panicked on %s: %v", packID, tool, p)}
+			}
+			answers <- a
+		}()
+		a.result, a.err = server.CallTool(packCtx, contract, tool, sent)
+	}()
+
+	select {
+	case a := <-answers:
+		return a.result, a.err
+	case <-expired:
+		err := fmt.Errorf("gateway: pack %s did not answer %s within the %s call timeout", packID, tool, timeout)
+		slog.Warn("gateway: pack call timed out", "pack", packID, "tool", string(tool), "timeout", timeout.String())
+		return environment.ActionResult{Success: false, Error: err.Error()}, err
 	}
 }
 
@@ -263,6 +346,11 @@ type Gateway struct {
 	// packs and no other (Phase 39 step 4).
 	calledInPass       map[string]map[string]domain.CallContract
 	calledForObjective map[string]map[string]domain.CallContract
+
+	// credentials mints the credential of each routed call, valid for
+	// callTimeout (Phase 39 step 6). Nil sends none.
+	credentials CallCredentials
+	callTimeout time.Duration
 }
 
 // New builds a gateway over the audit store, the quota dependencies and the
@@ -288,10 +376,11 @@ func (g *Gateway) Call(ctx context.Context, call Call, perform Perform) (environ
 
 	var result environment.ActionResult
 	var err error
+	var cred domain.CallCredential
 	if call.TenantErr != nil {
 		err = call.TenantErr
 	} else {
-		result, err = g.servedBy(call, perform)(ctx)
+		result, err = g.servedBy(call, perform, &cred)(ctx)
 	}
 	if err != nil {
 		// What the call reported beside its error stays: a coding agent
@@ -303,7 +392,7 @@ func (g *Gateway) Call(ctx context.Context, call Call, perform Perform) (environ
 		}
 	}
 
-	g.audit(ctx, call, result)
+	g.audit(ctx, call, result, cred)
 
 	// Attributed to the objective rather than the twin, because "which piece
 	// of work spent this" is the question a bill prompts; the twin is still
@@ -352,8 +441,9 @@ func (g *Gateway) allowCapability(ctx context.Context, call Call) (quota.Decisio
 }
 
 // audit writes the call's row and, when the result carries one, its bounds
-// violation row of the refusal kind (Phase 40 step 3).
-func (g *Gateway) audit(ctx context.Context, call Call, result environment.ActionResult) {
+// violation row of the refusal kind (Phase 40 step 3). A call sent with a
+// credential names it by ID and expiry, never by token (Phase 39 step 6).
+func (g *Gateway) audit(ctx context.Context, call Call, result environment.ActionResult, cred domain.CallCredential) {
 	// routed_by records which rule picked the environment, because "the pack
 	// said so" and "the model said so" are different claims about the same
 	// successful action.
@@ -364,6 +454,9 @@ func (g *Gateway) audit(ctx context.Context, call Call, result environment.Actio
 	}
 	if call.RoutedBy != "" {
 		payload["routed_by"] = call.RoutedBy
+	}
+	if cred.ID != "" {
+		payload["credential"] = map[string]any{"id": cred.ID, "expires_at": cred.ExpiresAt}
 	}
 	row := storage.ToolEvent{
 		ID:          fmt.Sprintf("te-%d-%d", time.Now().UnixNano(), call.Index),
@@ -409,4 +502,19 @@ func (g *Gateway) save(ctx context.Context, call Call, row storage.ToolEvent, pa
 	payloadJSON, _ := json.Marshal(payload)
 	row.PayloadJSON = string(payloadJSON)
 	_ = g.store.SaveToolEvent(ctx, row)
+}
+
+// CallCredentials mints and revokes the credential of one pack call (Phase 39
+// step 6); delegation.Issuer implements it.
+type CallCredentials interface {
+	IssueCall(ctx context.Context, call domain.CallContract, tool capability.CapabilityID, timeout time.Duration) (domain.CallCredential, error)
+	RevokeCall(id string)
+}
+
+// WithCredentials hands the gateway the issuer of the credential it sends with
+// every call it routes to a pack's server, valid for timeout.
+func (g *Gateway) WithCredentials(c CallCredentials, timeout time.Duration) *Gateway {
+	g.credentials = c
+	g.callTimeout = timeout
+	return g
 }
