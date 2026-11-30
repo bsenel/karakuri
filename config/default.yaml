@@ -331,6 +331,13 @@ own_authors:
 # Rounds (a third-party comment answered by a later commit) a stream pull request takes before the stream stops pushing and waits for the owner (Phase 40 step 12).
 review_round_limit: 3
 
+gateway:
+  # How long one call the gateway routes to a pack may run, and how long its
+  # credential lives (Phase 39 step 6). Zero or negative means the default,
+  # 3600. Keep it longer than any tools.cli_agents instance's timeout_seconds:
+  # the gateway's limit cuts the delegation the call runs too.
+  call_timeout_seconds: 3600
+
 domains:
   - id: software
     enabled: true

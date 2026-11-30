@@ -21,7 +21,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bsenel/karakuri/internal/core/capability"
 	"github.com/bsenel/karakuri/internal/core/domain"
+	"github.com/bsenel/karakuri/internal/core/environment"
 	"github.com/bsenel/karakuri/internal/platform/tools"
 	"github.com/bsenel/karakuri/internal/platform/tools/cliagent"
 )
@@ -78,13 +80,21 @@ func (a *actingAgent) delegations() []cliagent.DelegateInput {
 
 // packActingFixture is the software pack's server over a clone of a bare
 // origin, with the pack's keeper of worktrees on the clone and the fake agent
-// bound as the twin's cli_agents instance.
+// bound as the twin's cli_agents instance. The server checks acting calls
+// against creds (Phase 39 step 6), and act sends one with a credential.
 type packActingFixture struct {
 	srv    *MCPServer
 	ws     *Workspaces
 	agent  *actingAgent
+	creds  *packCredentials
 	origin string
 	repo   string
+}
+
+// act runs an acting tool through the fixture's server with a credential
+// issued for that call and tool, as the gateway sends one (Phase 39 step 6).
+func (f packActingFixture) act(call domain.CallContract, tool capability.CapabilityID, params map[string]any) (environment.ActionResult, error) {
+	return f.srv.CallTool(context.Background(), f.creds.issue(call, tool), tool, params)
 }
 
 func newPackActingFixture(t *testing.T, run func(t *testing.T, worktree string)) packActingFixture {
@@ -109,10 +119,12 @@ func newPackActingFixture(t *testing.T, run func(t *testing.T, worktree string))
 	}
 	clock := &packClock{t: time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)}
 	ws := NewWorkspaces(repo, workspaceAgeBound, clock.now)
+	creds := newPackCredentials()
 	return packActingFixture{
-		srv:    NewWithTools(reg).MCPServer(bindings).WithWorkspaces(ws),
+		srv:    NewWithTools(reg).MCPServer(bindings).WithWorkspaces(ws).WithCredentials(creds),
 		ws:     ws,
 		agent:  agent,
+		creds:  creds,
 		origin: origin,
 		repo:   repo,
 	}
@@ -197,7 +209,7 @@ func TestAWriteThroughThePacksServerRunsInThePassesWorktreeAndAVerifierOfThatPas
 	})
 	call := passCall("obj-1", 1, "write-code")
 
-	res, err := f.srv.CallTool(context.Background(), call, "software.act.write_code", writeCodeParams())
+	res, err := f.act(call, "software.act.write_code", writeCodeParams())
 	if err != nil {
 		t.Fatalf("write_code through the pack's server: %v", err)
 	}
@@ -235,7 +247,7 @@ func TestAWriteThroughThePacksServerDeclaresThePlansBranchForThePushedRefsCheck(
 		gitIn(t, wt, "push", "origin", "HEAD:refs/heads/"+packPlannedBranch)
 	})
 
-	res, err := f.srv.CallTool(context.Background(), passCall("obj-1", 1, "write-code"), "software.act.write_code", writeCodeParams())
+	res, err := f.act(passCall("obj-1", 1, "write-code"), "software.act.write_code", writeCodeParams())
 	if err != nil {
 		t.Fatalf("write_code through the pack's server: %v", err)
 	}
@@ -253,7 +265,7 @@ func TestAWriteThroughThePacksServerReturnsNoPathOfThePacks(t *testing.T) {
 	})
 	call := passCall("obj-1", 1, "write-code")
 
-	res, err := f.srv.CallTool(context.Background(), call, "software.act.write_code", writeCodeParams())
+	res, err := f.act(call, "software.act.write_code", writeCodeParams())
 	if err != nil {
 		t.Fatalf("write_code through the pack's server: %v", err)
 	}
