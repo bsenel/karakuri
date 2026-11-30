@@ -140,7 +140,11 @@ func writeCodeParams() map[string]any {
 	}
 }
 
-func TestTheSoftwarePacksServerListsItsFileWritingActingToolsAndNoOtherActingTool(t *testing.T) {
+// The server lists every capability the pack declares that one of its
+// environments' Serves names, besides every observe capability and every
+// verifier (Phase 39 step 6, slice S4). The list is computed from the Serves
+// declarations, so a capability added to one later is listed too.
+func TestTheSoftwarePacksServerListsEveryCapabilityAnEnvironmentOfThePackServes(t *testing.T) {
 	pack := packWithForge(&vcStub{})
 	served, err := pack.MCPServer(boundTo).ListTools(context.Background())
 	if err != nil {
@@ -169,9 +173,15 @@ func TestTheSoftwarePacksServerListsItsFileWritingActingToolsAndNoOtherActingToo
 		t.Errorf("fileWritingTools names %d tools, %d of them declared by the pack", len(fileWritingTools), inServer)
 	}
 
+	servedByAnEnv := map[capability.CapabilityID]bool{}
+	for _, f := range pack.EnvironmentFactories() {
+		for _, id := range f.Serves {
+			servedByAnEnv[id] = true
+		}
+	}
 	var want []string
 	for _, c := range pack.Capabilities() {
-		if strings.HasPrefix(string(c.ID), "software.observe.") || c.Verifiable || writing[string(c.ID)] {
+		if strings.HasPrefix(string(c.ID), "software.observe.") || c.Verifiable || servedByAnEnv[c.ID] {
 			want = append(want, string(c.ID))
 		}
 	}
@@ -182,7 +192,7 @@ func TestTheSoftwarePacksServerListsItsFileWritingActingToolsAndNoOtherActingToo
 	sort.Strings(want)
 	sort.Strings(got)
 	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Errorf("served tools = %v, want the observe capabilities, the verifiers and the file-writing acting tools %v", got, want)
+		t.Errorf("served tools = %v, want the observe capabilities, the verifiers and every capability an environment serves %v", got, want)
 	}
 
 	listed := map[string]bool{}
@@ -194,12 +204,23 @@ func TestTheSoftwarePacksServerListsItsFileWritingActingToolsAndNoOtherActingToo
 			t.Errorf("the server does not serve %s, an acting capability that writes files", id)
 		}
 	}
+	// Named as well as computed, so a Serves list that lost one of them fails
+	// here and not only in the agreement above.
+	for _, id := range packNewlyServedActingTools {
+		if !listed[string(id)] {
+			t.Errorf("the server does not serve %s, an acting capability an environment of the pack serves", id)
+		}
+	}
+	// A capability the pack declares that no environment serves, and that is
+	// neither an observe capability nor a verifier, has nothing to run it.
 	for _, c := range pack.Capabilities() {
 		id := string(c.ID)
-		acting := !strings.HasPrefix(id, "software.observe.") && !c.Verifiable
-		if acting && listed[id] && !writing[id] {
-			t.Errorf("the server serves the acting capability %s, which writes no files", id)
+		if listed[id] && !strings.HasPrefix(id, "software.observe.") && !c.Verifiable && !servedByAnEnv[c.ID] {
+			t.Errorf("the server lists %s, which no environment of the pack serves", id)
 		}
+	}
+	if listed["software.learn.extract_patterns"] {
+		t.Error("the server lists software.learn.extract_patterns, which no environment of the pack serves")
 	}
 }
 

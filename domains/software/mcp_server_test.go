@@ -29,8 +29,8 @@ func packWithForge(forge versioncontrol.VersionControlAdapter) *Pack {
 	return NewWithTools(reg)
 }
 
-// Which acting tools it serves besides is pinned by step 4's
-// TestTheSoftwarePacksServerListsItsFileWritingActingToolsAndNoOtherActingTool.
+// Which acting tools it serves besides is pinned by step 6's
+// TestTheSoftwarePacksServerListsEveryCapabilityAnEnvironmentOfThePackServes.
 func TestTheSoftwarePacksServerServesItsObserveCapabilitiesAndItsVerifiers(t *testing.T) {
 	pack := packWithForge(&vcStub{})
 	served, err := pack.MCPServer(boundTo).ListTools(context.Background())
