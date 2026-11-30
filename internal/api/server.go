@@ -23,6 +23,7 @@ import (
 	"github.com/bsenel/karakuri/internal/feature/checkpoint"
 	"github.com/bsenel/karakuri/internal/feature/container"
 	"github.com/bsenel/karakuri/internal/feature/eval"
+	"github.com/bsenel/karakuri/internal/feature/gateway"
 	featureloop "github.com/bsenel/karakuri/internal/feature/loop"
 	"github.com/bsenel/karakuri/internal/feature/memory"
 	"github.com/bsenel/karakuri/internal/feature/objective"
@@ -31,11 +32,11 @@ import (
 	"github.com/bsenel/karakuri/internal/feature/research"
 	"github.com/bsenel/karakuri/internal/feature/twin"
 	platformagent "github.com/bsenel/karakuri/internal/platform/agent"
-	"github.com/bsenel/karakuri/internal/platform/git"
 	"github.com/bsenel/karakuri/internal/platform/llm"
 	"github.com/bsenel/karakuri/internal/platform/observability"
 	"github.com/bsenel/karakuri/internal/platform/storage"
 	"github.com/bsenel/karakuri/internal/platform/tools"
+	"github.com/bsenel/karakuri/internal/platform/tools/versioncontrol"
 	karakuriquota "github.com/bsenel/karakuri/internal/quota"
 	karakuriweb "github.com/bsenel/karakuri/web"
 	"github.com/go-chi/chi/v5"
@@ -98,7 +99,6 @@ func NewApp(
 	providers *llm.Registry,
 	toolReg *tools.Registry,
 	exporters *observability.ExporterRegistry,
-	wt git.WorktreeManager,
 	hub *event.Hub,
 	otel *observability.OTel,
 	capReg *capability.Registry,
@@ -110,6 +110,8 @@ func NewApp(
 	prometheusHandler http.Handler, // optional; mounted at /metrics outside auth when non-nil
 	authDeps AuthDeps,
 	quotaDeps karakuriquota.Deps,
+	gw *gateway.Gateway, // the one path the loop's tool calls take (Phase 39 step 1)
+	reportOpts ...featurereport.Option, // how the digest reaches the forge; none leaves it blind
 ) *App {
 	var memSvc *memory.Service
 	if semanticBackend != nil {
@@ -140,7 +142,7 @@ func NewApp(
 		tracer = otel
 	}
 	agentFactory := platformagent.NewFactory(providers, hub, otel, tracer)
-	loopSvc := featureloop.NewService(store, agentFactory, capReg, envReg, memSvc, cpSvc, artSvc, wt, hub, otel, domReg, quotaDeps, tracer, cfg.Reconcile.CheckpointTTLDuration())
+	loopSvc := featureloop.NewService(store, agentFactory, capReg, envReg, memSvc, cpSvc, artSvc, hub, otel, domReg, quotaDeps, gw, tracer, cfg.Reconcile.CheckpointTTLDuration())
 	// Closes the cycle: the loop raises checkpoints, and resolving one has to
 	// reach back into the loop that is blocked on it. Constructor injection
 	// cannot express that in either direction, so the second edge is wired
@@ -160,12 +162,24 @@ func NewApp(
 	if cfg.Reconcile.CheckpointTTLDuration() > 0 {
 		reconcileSvc.WithCheckpointSweeper(cpSvc)
 	}
+	// A resumed pass reads its stream's branch from the forge bound to the twin.
+	reconcileSvc.WithBranchCommits(featurereconcile.NewBranchCommitsReader(store,
+		func(ctx context.Context, obj coreobjective.Objective) versioncontrol.VersionControlAdapter {
+			if obj.TwinID != "" && toolReg != nil {
+				if t, err := store.GetTwin(ctx, obj.TwinID); err == nil {
+					if a, ok := toolReg.VC.Resolve(t.AdapterBindings["versioncontrol"]); ok {
+						return a
+					}
+				}
+			}
+			return versioncontrol.NewNoOp()
+		}))
 
 	reportSvc := featurereport.NewService(store, toolReg, agentFactory, quotaDeps, featurereport.Config{
 		Enabled:  cfg.Reports.Enabled,
 		Tick:     cfg.Reports.TickDuration(),
 		LeaseTTL: cfg.Reports.LeaseTTLDuration(),
-	})
+	}, reportOpts...)
 
 	r := chi.NewRouter()
 	r.Use(chimw.Recoverer)
@@ -234,7 +248,7 @@ func NewApp(
 		karakuriauth.ActionCostRead, karakuriauth.CollectionResource("cost"))
 	containerRes := karakuriauth.ContainerResource(containerSvc)
 
-	healthH := &handler.HealthHandler{Providers: providers, Tools: toolReg, Exporters: exporters, Worktrees: wt, RepoPath: cfg.Git.RepoPath}
+	healthH := &handler.HealthHandler{Providers: providers, Tools: toolReg, Exporters: exporters, RepoPath: cfg.Git.RepoPath}
 	twinH := &handler.TwinHandler{Twins: twinSvc, Scopes: authDeps.Authorizer}
 	objH := &handler.ObjectiveHandler{Objectives: objSvc, Scopes: authDeps.Authorizer}
 	loopH := &handler.LoopHandler{
@@ -287,6 +301,8 @@ func NewApp(
 		Enforcer:    authDeps.Enforcer,
 		Scopes:      authDeps.Authorizer,
 		Containers:  containerSvc,
+		// The same gateway the loop's actions take (Phase 39 step 1).
+		Gateway: gw,
 	}
 	contH := &handler.ContainerHandler{Containers: containerSvc, Authorizer: authDeps.Authorizer}
 	quotaH := &handler.QuotaHandler{

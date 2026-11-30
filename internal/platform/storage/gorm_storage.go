@@ -383,6 +383,9 @@ func (s *GORMStorage) QuerySemantic(ctx context.Context, q memory.Query) ([]memo
 	if q.TwinID != "" {
 		db = db.Where("twin_id = ?", q.TwinID)
 	}
+	if q.Domain != "" {
+		db = db.Where("domain = ?", q.Domain)
+	}
 	if q.TopK > 0 {
 		db = db.Limit(q.TopK)
 	}
@@ -585,20 +588,6 @@ func checkpointFromModel(m schema.CheckpointModel) checkpoint.Checkpoint {
 
 // ── Worktrees ─────────────────────────────────────────────────────────────
 
-func (s *GORMStorage) SaveWorktree(ctx context.Context, w Worktree) error {
-	return s.db.WithContext(ctx).Save(&schema.WorktreeModel{
-		TaskID: w.TaskID, ObjectiveID: w.ObjectiveID, Path: w.Path, Branch: w.Branch,
-	}).Error
-}
-
-func (s *GORMStorage) GetWorktree(ctx context.Context, taskID string) (Worktree, error) {
-	var m schema.WorktreeModel
-	if err := s.db.WithContext(ctx).First(&m, "task_id = ?", taskID).Error; err != nil {
-		return Worktree{}, coreerrors.ErrNotFound
-	}
-	return Worktree{TaskID: m.TaskID, ObjectiveID: m.ObjectiveID, Path: m.Path, Branch: m.Branch, CreatedAt: m.CreatedAt}, nil
-}
-
 func (s *GORMStorage) ListWorktrees(ctx context.Context, objectiveID objective.ObjectiveID) ([]Worktree, error) {
 	var models []schema.WorktreeModel
 	if err := s.db.WithContext(ctx).Where("objective_id = ?", string(objectiveID)).Find(&models).Error; err != nil {
@@ -609,10 +598,6 @@ func (s *GORMStorage) ListWorktrees(ctx context.Context, objectiveID objective.O
 		out[i] = Worktree{TaskID: m.TaskID, ObjectiveID: m.ObjectiveID, Path: m.Path, Branch: m.Branch, CreatedAt: m.CreatedAt}
 	}
 	return out, nil
-}
-
-func (s *GORMStorage) DeleteWorktree(ctx context.Context, taskID string) error {
-	return s.db.WithContext(ctx).Delete(&schema.WorktreeModel{}, "task_id = ?", taskID).Error
 }
 
 // ── Tool events ───────────────────────────────────────────────────────────
@@ -633,6 +618,7 @@ func (s *GORMStorage) SaveToolEvent(ctx context.Context, e ToolEvent) error {
 		Model:            e.Model,
 		TemplateID:       e.TemplateID,
 		AutonomyRung:     e.AutonomyRung,
+		CreatedAt:        e.CreatedAt,
 	}).Error
 }
 
@@ -759,7 +745,12 @@ func (s *GORMStorage) SaveLoopState(ctx context.Context, st coreloop.State) erro
 		Error:        st.Error,
 		StoppedBy:    st.StoppedBy,
 		StopReason:   st.StopReason,
+		RetryAfterMS: st.RetryAfter.Milliseconds(),
 		RequestJSON:  st.RequestJSON,
+
+		PlanRefusedReason: st.PlanRefusedReason,
+		Remedy:            st.Remedy,
+		Diagnosis:         st.Diagnosis,
 	}
 	if m.RequestJSON == "" {
 		m.RequestJSON = "{}"
@@ -826,26 +817,30 @@ func loopStateFromModel(m schema.LoopStateModel) coreloop.State {
 		}
 	}
 	return coreloop.State{
-		BoundsViolation: violation,
-		Outcome:         coreloop.RunOutcome(m.Outcome),
-		Criteria:        criteria,
-		LoopID:          m.LoopID,
-		ObjectiveID:     objective.ObjectiveID(m.ObjectiveID),
-		TwinID:          m.TwinID,
-		AgentID:         m.AgentID,
-		Iteration:       m.Iteration,
-		Paused:          m.Paused,
-		Completed:       m.Completed,
-		LastStep:        coreloop.Step(m.LastStep),
-		Status:          objective.ObjectiveStatus(m.Status),
-		CriteriaMet:     m.CriteriaMet,
-		CheckpointID:    m.CheckpointID,
-		Error:           m.Error,
-		StoppedBy:       m.StoppedBy,
-		StopReason:      m.StopReason,
-		RequestJSON:     m.RequestJSON,
-		CreatedAt:       m.CreatedAt,
-		UpdatedAt:       m.UpdatedAt,
+		PlanRefusedReason: m.PlanRefusedReason,
+		Remedy:            m.Remedy,
+		Diagnosis:         m.Diagnosis,
+		BoundsViolation:   violation,
+		Outcome:           coreloop.RunOutcome(m.Outcome),
+		Criteria:          criteria,
+		LoopID:            m.LoopID,
+		ObjectiveID:       objective.ObjectiveID(m.ObjectiveID),
+		TwinID:            m.TwinID,
+		AgentID:           m.AgentID,
+		Iteration:         m.Iteration,
+		Paused:            m.Paused,
+		Completed:         m.Completed,
+		LastStep:          coreloop.Step(m.LastStep),
+		Status:            objective.ObjectiveStatus(m.Status),
+		CriteriaMet:       m.CriteriaMet,
+		CheckpointID:      m.CheckpointID,
+		Error:             m.Error,
+		StoppedBy:         m.StoppedBy,
+		StopReason:        m.StopReason,
+		RetryAfter:        time.Duration(m.RetryAfterMS) * time.Millisecond,
+		RequestJSON:       m.RequestJSON,
+		CreatedAt:         m.CreatedAt,
+		UpdatedAt:         m.UpdatedAt,
 	}
 }
 

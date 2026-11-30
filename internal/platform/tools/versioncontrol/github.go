@@ -3,6 +3,7 @@ package versioncontrol
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -368,6 +369,78 @@ func (g *GitHub) MarkReady(ctx context.Context, repo, prID string) error {
 	return nil
 }
 
+// PostReview posts one review that only comments: the event is always
+// COMMENT, so it never approves and never requests changes. A non-2xx answer
+// is an error, because a review the forge refused was not posted.
+func (g *GitHub) PostReview(ctx context.Context, repo, prID, body string, comments []ReviewComment) error {
+	if repo == "" {
+		repo = g.repo
+	}
+	if repo == "" {
+		return fmt.Errorf("github: no repo configured")
+	}
+	type lineComment struct {
+		Path string `json:"path"`
+		Line int    `json:"line"`
+		Body string `json:"body"`
+	}
+	review := struct {
+		Event    string        `json:"event"`
+		Body     string        `json:"body"`
+		Comments []lineComment `json:"comments,omitempty"`
+	}{Event: "COMMENT", Body: body}
+	for _, c := range comments {
+		review.Comments = append(review.Comments, lineComment(c))
+	}
+	path := fmt.Sprintf("/repos/%s/pulls/%s/reviews", repo, url.PathEscape(prID))
+	if err := g.do(ctx, "POST", path, review, nil); err != nil {
+		return fmt.Errorf("github: post review: %w", err)
+	}
+	return nil
+}
+
+// ReviewedCommits lists the commit id each review on a pull request was left
+// at, so a caller can tell whether the current head was ever reviewed. It reads
+// what ListReviews reads, so it shares its limit and its errors.
+func (g *GitHub) ReviewedCommits(ctx context.Context, repo, prID string) ([]string, error) {
+	reviews, err := g.ListReviews(ctx, repo, prID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(reviews))
+	for _, r := range reviews {
+		out = append(out, r.CommitID)
+	}
+	return out, nil
+}
+
+// ListReviews lists every review on a pull request, oldest first as GitHub
+// lists them, with its state and the commit it was left at. One page of up to
+// 100 reviews is read; a pull request with more has its newest reviews cut, so
+// a caller reading the latest one sees an older one. A non-2xx answer is an
+// error, since unreadable reviews are not "no reviews".
+func (g *GitHub) ListReviews(ctx context.Context, repo, prID string) ([]Review, error) {
+	if repo == "" {
+		repo = g.repo
+	}
+	if repo == "" {
+		return nil, fmt.Errorf("github: no repo configured")
+	}
+	var raw []struct {
+		State    string `json:"state"`
+		CommitID string `json:"commit_id"`
+	}
+	path := fmt.Sprintf("/repos/%s/pulls/%s/reviews?per_page=100", repo, url.PathEscape(prID))
+	if err := g.do(ctx, "GET", path, nil, &raw); err != nil {
+		return nil, fmt.Errorf("github: list reviews: %w", err)
+	}
+	out := make([]Review, 0, len(raw))
+	for _, r := range raw {
+		out = append(out, Review{State: strings.ToLower(r.State), CommitID: r.CommitID})
+	}
+	return out, nil
+}
+
 // CompareCommits reads the commits on head since base over one compare call,
 // oldest first as GitHub lists them. Without a page parameter GitHub lists at
 // most 250 commits; a branch further ahead than that is cut there.
@@ -449,6 +522,38 @@ func (g *GitHub) ListMergedPRs(ctx context.Context, repo string, limit int) ([]P
 	return out, nil
 }
 
+// ListClosedPRs reads up to limit of the most recently closed pull requests
+// that were not merged, newest first. It reads the same page as ListMergedPRs
+// and keeps the ones without a merge time.
+func (g *GitHub) ListClosedPRs(ctx context.Context, repo string, limit int) ([]PRSummary, error) {
+	if repo == "" {
+		repo = g.repo
+	}
+	if repo == "" {
+		return nil, fmt.Errorf("github: no repo configured")
+	}
+	var raw []ghPull
+	path := fmt.Sprintf("/repos/%s/pulls?state=closed&sort=updated&direction=desc&per_page=50", repo)
+	if err := g.do(ctx, "GET", path, nil, &raw); err != nil {
+		return nil, fmt.Errorf("github: closed pull requests: %w", err)
+	}
+	var closed []ghPull
+	for _, r := range raw {
+		if r.MergedAt == nil {
+			closed = append(closed, r)
+		}
+	}
+	sort.SliceStable(closed, func(i, j int) bool { return closed[i].UpdatedAt.After(closed[j].UpdatedAt) })
+	if limit > 0 && len(closed) > limit {
+		closed = closed[:limit]
+	}
+	out := make([]PRSummary, 0, len(closed))
+	for _, r := range closed {
+		out = append(out, g.summary(ctx, repo, r))
+	}
+	return out, nil
+}
+
 // EditPRBody replaces a pull request's description.
 func (g *GitHub) EditPRBody(ctx context.Context, repo, prID, body string) error {
 	if repo == "" {
@@ -462,6 +567,34 @@ func (g *GitHub) EditPRBody(ctx context.Context, repo, prID, body string) error 
 		return fmt.Errorf("github: edit pull request body: %w", err)
 	}
 	return nil
+}
+
+// MergeState reads a pull request's mergeable and mergeable_state. GitHub
+// computes mergeable in the background, so a null is "unknown" rather than
+// clean; a "dirty" state is a conflict even before mergeable is filled in.
+func (g *GitHub) MergeState(ctx context.Context, repo, prID string) (string, error) {
+	if repo == "" {
+		repo = g.repo
+	}
+	if repo == "" {
+		return "", fmt.Errorf("github: no repo configured")
+	}
+	var pr struct {
+		Mergeable      *bool  `json:"mergeable"`
+		MergeableState string `json:"mergeable_state"`
+	}
+	path := fmt.Sprintf("/repos/%s/pulls/%s", repo, url.PathEscape(prID))
+	if err := g.do(ctx, "GET", path, nil, &pr); err != nil {
+		return "", fmt.Errorf("github: merge state: %w", err)
+	}
+	switch {
+	case pr.MergeableState == "dirty", pr.Mergeable != nil && !*pr.Mergeable:
+		return "conflicting", nil
+	case pr.Mergeable != nil && *pr.Mergeable:
+		return "clean", nil
+	default:
+		return "unknown", nil
+	}
 }
 
 // BranchProtected reads the branch's own `protected` field with one GET of the
@@ -503,6 +636,35 @@ func (g *GitHub) HasPullRequestForHead(ctx context.Context, repo, branch string)
 		return false, fmt.Errorf("github: pull requests for head: %w", err)
 	}
 	return len(raw) > 0, nil
+}
+
+// FileAt reads one file's text at ref through the contents API. The API wraps
+// the base64 payload at 60 columns, so the decoder drops the newlines first.
+func (g *GitHub) FileAt(ctx context.Context, repo, ref, path string) (string, error) {
+	if repo == "" {
+		repo = g.repo
+	}
+	if repo == "" {
+		return "", fmt.Errorf("github: no repo configured")
+	}
+	var raw struct {
+		Type     string `json:"type"`
+		Encoding string `json:"encoding"`
+		Content  string `json:"content"`
+	}
+	q := url.Values{}
+	q.Set("ref", ref)
+	if err := g.do(ctx, "GET", fmt.Sprintf("/repos/%s/contents/%s?%s", repo, refPath(path), q.Encode()), nil, &raw); err != nil {
+		return "", fmt.Errorf("github: file at ref: %w", err)
+	}
+	if raw.Type != "file" || raw.Encoding != "base64" {
+		return "", fmt.Errorf("github: file at ref: %s is not a base64 file (type %q, encoding %q)", path, raw.Type, raw.Encoding)
+	}
+	text, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(raw.Content, "\n", ""))
+	if err != nil {
+		return "", fmt.Errorf("github: file at ref: decode %s: %w", path, err)
+	}
+	return string(text), nil
 }
 
 func (g *GitHub) do(ctx context.Context, method, path string, body any, out any) error {

@@ -22,9 +22,9 @@ import (
 	"github.com/bsenel/karakuri/internal/core/telemetry"
 	featureart "github.com/bsenel/karakuri/internal/feature/artifact"
 	featurecp "github.com/bsenel/karakuri/internal/feature/checkpoint"
+	"github.com/bsenel/karakuri/internal/feature/gateway"
 	featurememory "github.com/bsenel/karakuri/internal/feature/memory"
 	platformagent "github.com/bsenel/karakuri/internal/platform/agent"
-	"github.com/bsenel/karakuri/internal/platform/git"
 	"github.com/bsenel/karakuri/internal/platform/observability"
 	"github.com/bsenel/karakuri/internal/platform/storage"
 	karakuriquota "github.com/bsenel/karakuri/internal/quota"
@@ -71,6 +71,13 @@ type loopState struct {
 	// that iteration and finalizeLoop names it refused_by_bounds: nothing
 	// failed, so it is not an error.
 	refused bool
+	// outOfQuota is set when stepAct finds an action refused by its provider
+	// for quota (Phase 40 step 8); retryAfter is how long that provider asked
+	// to wait, zero when it did not say. The runner ends the run at that
+	// action and finalizeLoop names it waiting_for_quota: not an error,
+	// reconcile defers the pass until the quota returns.
+	outOfQuota bool
+	retryAfter time.Duration
 	// approved is the plan a restored loop's checkpoint showed, set when that
 	// checkpoint is approved after the restart. The runner takes it at its
 	// first iteration and acts on it without observing or reasoning, so the
@@ -81,6 +88,16 @@ type loopState struct {
 	// carried (Phase 40 step 3), persisted so reconcile blocks the stream on
 	// it.
 	violation *environment.BoundsViolation
+	// planRefused is the reason the bounds refused the run's first refused
+	// plan (Phase 40 step 14a), persisted so reconcile can raise plan_refused.
+	planRefused string
+	// remedy is the fix the run's planner named for its blocker (Phase 40
+	// step 14b), persisted so reconcile can keep it once the blocker clears.
+	remedy string
+	// diagnosis is the reasoning of the run's first plan when the request
+	// carried a blocker (Phase 40 step 14c), persisted so reconcile records
+	// what each attempt found.
+	diagnosis string
 	// ended is set when finalizeLoop takes the run's own ending, and stoppedBy
 	// and stopReason when Stop takes it instead (Phase 37 step 3). Whichever
 	// is set first under mu is the ending; the other then changes nothing.
@@ -106,6 +123,37 @@ func (ls *loopState) recordViolation(v *environment.BoundsViolation) {
 	defer ls.mu.Unlock()
 	if ls.violation == nil {
 		ls.violation = v
+	}
+}
+
+// recordPlanRefusal keeps the reason of the run's first refused plan.
+func (ls *loopState) recordPlanRefusal(reason string) {
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	if ls.planRefused == "" {
+		ls.planRefused = reason
+	}
+}
+
+// recordRemedy keeps the remedy a plan of the run named (Phase 40 step 14b);
+// a later plan that names one replaces it, because that is the fix the run
+// applied last, and a plan that names none leaves it as it was. Text kept for
+// recall only: nothing in the loop reads it to decide.
+func (ls *loopState) recordRemedy(remedy string) {
+	if remedy == "" {
+		return
+	}
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	ls.remedy = remedy
+}
+
+// recordDiagnosis keeps the reasoning of the run's first plan.
+func (ls *loopState) recordDiagnosis(reasoning string) {
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	if ls.diagnosis == "" {
+		ls.diagnosis = reasoning
 	}
 }
 
@@ -239,7 +287,6 @@ type serviceImpl struct {
 	memSvc  *featurememory.Service
 	cpSvc   *featurecp.Service
 	artSvc  *featureart.Service
-	wt      git.WorktreeManager
 	hub     *event.Hub
 	otel    *observability.OTel
 	domReg  *domain.Registry
@@ -252,6 +299,10 @@ type serviceImpl struct {
 	// the work spent. Both zero-valued on a caller that configured neither.
 	quota karakuriquota.Deps
 	costs *karakuriquota.Recorder
+
+	// gateway is the one path a tool call takes (Phase 39 step 1, ADR 028):
+	// stepAct hands it every routed action. Read it through gate().
+	gateway *gateway.Gateway
 
 	// tracer opens the invoke_agent and execute_tool spans. Nil means no
 	// tracing; read it through tracing() rather than directly.
@@ -314,11 +365,11 @@ func NewService(
 	memSvc *featurememory.Service,
 	cpSvc *featurecp.Service,
 	artSvc *featureart.Service,
-	wt git.WorktreeManager,
 	hub *event.Hub,
 	otel *observability.OTel,
 	domReg *domain.Registry,
 	quotaDeps karakuriquota.Deps,
+	gw *gateway.Gateway,
 	tracer telemetry.Tracer,
 	checkpointTTL time.Duration,
 ) Service {
@@ -333,13 +384,13 @@ func NewService(
 		memSvc:  memSvc,
 		cpSvc:   cpSvc,
 		artSvc:  artSvc,
-		wt:      wt,
 		hub:     hub,
 		otel:    otel,
 		domReg:  domReg,
 		budget:  quotaDeps.TokenBudget,
 		quota:   quotaDeps,
 		costs:   quotaDeps.Costs,
+		gateway: gw,
 		tracer:  tracer,
 		states:  make(map[string]*loopState),
 		cancels: make(map[string]context.CancelCauseFunc),
@@ -589,7 +640,11 @@ func (s *serviceImpl) persistState(ctx context.Context, state *loopState, comple
 	outcome := state.outcome
 	criteria := state.criteria
 	runErr := state.runErr
+	retryAfter := state.retryAfter
 	violation := state.violation
+	planRefused := state.planRefused
+	remedy := state.remedy
+	diagnosis := state.diagnosis
 	stoppedBy, stopReason := state.stoppedBy, state.stopReason
 	state.mu.RUnlock()
 	if stoppedBy != "" {
@@ -618,9 +673,14 @@ func (s *serviceImpl) persistState(ctx context.Context, state *loopState, comple
 		Error:        runErr,
 		StoppedBy:    stoppedBy,
 		StopReason:   stopReason,
+		RetryAfter:   retryAfter,
 		RequestJSON:  string(reqJSON),
 
 		BoundsViolation: violation,
+
+		PlanRefusedReason: planRefused,
+		Remedy:            remedy,
+		Diagnosis:         diagnosis,
 	}
 	return s.store.SaveLoopState(ctx, persisted)
 }
@@ -812,7 +872,7 @@ func (s *serviceImpl) endedByRestart(ctx context.Context, st loop.State, req loo
 	}
 	// The audit log's record that the run ended, beside the loop row (Phase 40
 	// step 7): the same run_end row finalizeLoop writes for a run that ran.
-	s.recordRunEnd(ctx, st.LoopID, obj, st.Status, st.Outcome, objective.AllRequiredMet(st.Criteria), st.Criteria, nil)
+	s.recordRunEnd(ctx, st.LoopID, obj, st.Status, st.Outcome, objective.AllRequiredMet(st.Criteria), st.Criteria, 0, nil)
 	slog.Info("ended a standing objective's loop interrupted by a restart; reconcile re-runs its pass",
 		"loop", st.LoopID, "objective", st.ObjectiveID)
 	return true

@@ -128,7 +128,7 @@ func stepDecide(ctx context.Context, sc *stepContext, p plan, mods *corecheckpoi
 	var writes []string
 	for _, action := range p.Actions {
 		planned = append(planned, environment.Action{CapabilityID: capability.CapabilityID(action.CapabilityID), Params: action.Params})
-		if prompt, ok := action.Params["prompt"].(string); ok && sc.svc.needsWorkspace(action.CapabilityID) {
+		if prompt, ok := action.Params["prompt"].(string); ok && sc.svc.writes(action.CapabilityID) {
 			writes = append(writes, prompt)
 		}
 	}
@@ -175,6 +175,7 @@ func stepDecide(ctx context.Context, sc *stepContext, p plan, mods *corecheckpoi
 		auditPayload, _ := json.Marshal(payload)
 		row.PayloadJSON = string(auditPayload)
 		_ = sc.svc.store.SaveToolEvent(ctx, row)
+		sc.state.recordPlanRefusal(verdict.Reason)
 		// The run ends here: planning again under the same bounds is refused
 		// again, and spending the iterations on that would name the run
 		// budget_spent (Phase 40 step 7).

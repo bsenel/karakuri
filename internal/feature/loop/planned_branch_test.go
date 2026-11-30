@@ -4,16 +4,24 @@ import (
 	"context"
 	"encoding/json"
 	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/bsenel/karakuri/internal/platform/storage"
 )
 
-// A write action's planned branch survives worktree provisioning as
-// planned_branch, beside the worktree's own branch in params.branch, so the
-// pushed-refs check (Phase 40 step 3) declares the branch the plan named.
-// Before, act replaced it and every push to the item branch read as a push
-// outside the action's declared refs.
+// Phase 39 step 4: a write action the plan names a karakuri/ branch for runs on
+// that branch, and the loop, which provisions no worktree, neither rewrites the
+// branch nor names a workspace. The audit row carries the plan's params.branch
+// as the plan wrote it, and no planned_branch or worktree_path, as
+// no_provisioning_test.go and pack_signals_test.go require of every row; the
+// pack's server checks its own worktree out on the branch and hands the agent
+// that tree.
+//
+// The old loop kept the plan's branch as planned_branch so the pushed-refs
+// check (Phase 40 step 3) declared it. That declaration now happens in the
+// pack, and stays covered there by domains/software/planned_branch_test.go and
+// TestAWriteThroughThePacksServerDeclaresThePlansBranchForThePushedRefsCheck.
 func TestWriteActionKeepsItsPlannedBranch(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
@@ -21,7 +29,8 @@ func TestWriteActionKeepsItsPlannedBranch(t *testing.T) {
 	const planned = "karakuri/phase-99-step-01-planned"
 
 	repo := scratchRepo(t)
-	sc := writePathContext(t, repo, &scriptedCLI{}, &recordingVC{})
+	cli := &scriptedCLI{}
+	sc := writePathContext(t, repo, cli, &recordingVC{})
 	results := stepAct(context.Background(), sc, plan{
 		Confidence: 0.9,
 		Actions: []plannedAction{{CapabilityID: "software.act.write_code", Params: map[string]any{
@@ -52,10 +61,27 @@ func TestWriteActionKeepsItsPlannedBranch(t *testing.T) {
 	if params == nil {
 		t.Fatal("no write_code audit row with params")
 	}
-	if got := params["planned_branch"]; got != planned {
-		t.Errorf("planned_branch = %v, want %q", got, planned)
+	if got := params["branch"]; got != planned {
+		t.Errorf("the audit row's params.branch = %v, want the plan's branch %q", got, planned)
 	}
-	if got, _ := params["branch"].(string); got == "" || got == planned {
-		t.Errorf("branch = %q, want the worktree's own branch", got)
+	for _, key := range []string{"planned_branch", "worktree_path"} {
+		if v, ok := params[key]; ok {
+			t.Errorf("the audit row carries %s = %v; no audit row names a workspace", key, v)
+		}
+	}
+
+	if len(cli.calls) != 1 {
+		t.Fatalf("the coding agent ran %d times, want once", len(cli.calls))
+	}
+	wt := cli.calls[0].WorktreePath
+	if wt == "" {
+		t.Fatal("the coding agent was handed no worktree")
+	}
+	out, err := exec.Command("git", "-C", wt, "rev-parse", "--abbrev-ref", "HEAD").CombinedOutput() // #nosec G204 -- fixed binary, test path
+	if err != nil {
+		t.Fatalf("read the branch of the agent's worktree %s: %v: %s", wt, err, out)
+	}
+	if got := strings.TrimSpace(string(out)); got != planned {
+		t.Errorf("the coding agent's worktree is on %q, want the plan's branch %q", got, planned)
 	}
 }

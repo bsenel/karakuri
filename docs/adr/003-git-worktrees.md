@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR 028](028-packs-are-autonomous-behind-one-gateway.md)
 
 ## Context
 

@@ -25,13 +25,13 @@ import (
 	"github.com/bsenel/karakuri/internal/core/environment"
 	"github.com/bsenel/karakuri/internal/core/event"
 	corememory "github.com/bsenel/karakuri/internal/core/memory"
-	objectivepkg "github.com/bsenel/karakuri/internal/core/objective"
 	"github.com/bsenel/karakuri/internal/feature/audit"
 	"github.com/bsenel/karakuri/internal/feature/container"
 	"github.com/bsenel/karakuri/internal/feature/delegation"
+	"github.com/bsenel/karakuri/internal/feature/gateway"
 	featurememory "github.com/bsenel/karakuri/internal/feature/memory"
+	featurereport "github.com/bsenel/karakuri/internal/feature/report"
 	"github.com/bsenel/karakuri/internal/platform/db"
-	"github.com/bsenel/karakuri/internal/platform/git"
 	"github.com/bsenel/karakuri/internal/platform/llm"
 	platmem "github.com/bsenel/karakuri/internal/platform/memory"
 	"github.com/bsenel/karakuri/internal/platform/observability"
@@ -42,11 +42,14 @@ import (
 	"gorm.io/gorm"
 )
 
+// packWorkspaceMaxAge is how long the software pack keeps a worktree no
+// "pass ended" or "objective ended" signal released, counted from its last use.
+const packWorkspaceMaxAge = 24 * time.Hour
+
 type Bootstrap struct {
-	Config    *config.Config
-	App       *api.App
-	Store     storage.StorageAdapter
-	Worktrees git.WorktreeManager
+	Config *config.Config
+	App    *api.App
+	Store  storage.StorageAdapter
 
 	tools *tools.Registry
 }
@@ -181,11 +184,6 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	}
 	otel := observability.NewOTel(exporters)
 
-	wt, err := git.NewGoGitWorktreeManager(cfg.Git)
-	if err != nil {
-		return nil, err
-	}
-
 	toolReg := tools.NewRegistryFromConfig(cfg.Tools)
 	hub := event.NewHub()
 
@@ -200,8 +198,9 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 		_ = capReg.Register(cap)
 	}
 
-	// Register domain packs (software pack uses the tool registry; others are stubs)
-	swPack := domainsw.NewWithTools(toolReg)
+	// Register domain packs. toolReg stays the orchestrator's own, for MCP
+	// instances, health and reports; the software pack resolves its own.
+	swPack := newSoftwarePack(cfg, store)
 	allPacks := []domain.Pack{
 		swPack,
 		domainagri.New(),
@@ -210,32 +209,22 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 		domainlegal.New(),
 		domainmech.New(),
 	}
-	enabledDomains := make(map[string]config.DomainConfig)
-	for _, dc := range cfg.Domains {
-		enabledDomains[dc.ID] = dc
-	}
-	var allTemplates []objectivepkg.Template
-	var activePacks []domain.Pack
-	for _, pack := range allPacks {
-		dc, ok := enabledDomains[pack.ID()]
-		if !ok || !dc.Enabled {
-			// Register stub packs as disabled
-			_ = domReg.Register(ctx, pack, domain.Config{})
-			continue
-		}
-		if err := domReg.Register(ctx, pack, domain.Config(dc.Options)); err != nil {
-			slog.Warn("domain pack init failed", "domain", pack.ID(), "err", err)
-			continue
-		}
-		for _, cap := range pack.Capabilities() {
-			_ = capReg.Register(cap)
-		}
+	// A pack is first-party because a domains: entry registered it, under the
+	// entry's ID (ADR 028 section a); its tools and templates come from its
+	// manifest (Decision 5). config/default.yaml enables the software pack.
+	manifests, activePacks := registerConfiguredPacks(ctx, cfg.Domains, allPacks, domReg)
+	for _, pack := range activePacks {
 		for _, factory := range pack.EnvironmentFactories() {
 			_ = envReg.Register(factory)
 		}
-		allTemplates = append(allTemplates, pack.ObjectiveTemplates()...)
-		activePacks = append(activePacks, pack)
 	}
+	for _, cap := range manifests.Capabilities() {
+		_ = capReg.Register(cap)
+	}
+	allTemplates := manifests.ObjectiveTemplates()
+	slog.Info("domain packs registered from manifests", "packs", len(activePacks),
+		"tools", len(manifests.Capabilities()), "templates", len(allTemplates),
+		"agents", len(manifests.AgentDefinitions()), "hints", len(manifests.PlannerHints()))
 
 	// Cross-pack capability/environment/agent collision audit (Phase 13).
 	// Cross-domain objectives recruit from multiple packs in one loop; a
@@ -351,7 +340,32 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	// BuildContext; every pack but karakuri's ignores it.
 	envReg.SetTelemetry(plattelemetry.New(store, quotaDeps))
 
-	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, wt, hub, otel, capReg, envReg, domReg, allTemplates, auditKeep, semanticBackend, promHandler, authDeps, quotaDeps)
+	// The one path the loop's tool calls take: the capability quota, the audit
+	// row and the cost entry of every action, applied in one place (Phase 39
+	// step 1).
+	gw := gateway.New(store, quotaDeps, quotaDeps.Costs)
+	// The software pack's reads and verifiers answer through its in-binary
+	// server (Phase 39 step 3), only when a domains: entry enabled the pack.
+	for _, pack := range activePacks {
+		if pack.ID() != swPack.ID() {
+			continue
+		}
+		// The pack keeps its own worktrees, keyed on each call's objective
+		// and pass (Phase 39 step 4); one no signal released goes after a day
+		// unused.
+		workspaces := domainsw.NewWorkspaces(cfg.Git.RepoPath, packWorkspaceMaxAge, time.Now)
+		server := swPack.MCPServer(twinBindings(store)).WithTelemetry(envReg.Telemetry()).WithWorkspaces(workspaces)
+		// Every call the gateway routes carries a credential the server
+		// checks before it acts (Phase 39 step 6), valid for the configured
+		// call timeout.
+		server = withCallCredentials(gw, server, issuer, cfg.Gateway.CallTimeout())
+		if err := gw.ServePack(ctx, pack.ID(), server); err != nil {
+			return nil, err
+		}
+	}
+
+	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, hub, otel, capReg, envReg, domReg, allTemplates, auditKeep, semanticBackend, promHandler, authDeps, quotaDeps, gw,
+		featurereport.WithPullRequestReader(streamPullRequests{store: store, tools: toolReg}))
 
 	// Resume any non-completed loops left behind by a previous server process
 	// (Phase 11). Failures are logged but don't block startup — a working
@@ -398,7 +412,14 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	// own refusal when disabled, which it is by default.
 	apiApp.Reports.Start(ctx)
 
-	return &Bootstrap{Config: cfg, App: apiApp, Store: store, Worktrees: wt, tools: toolReg}, nil
+	return &Bootstrap{Config: cfg, App: apiApp, Store: store, tools: toolReg}, nil
+}
+
+// newSoftwarePack builds the software pack from the configuration. It resolves
+// its adapters per tenant from cfg.Tools through its own resolver (Phase 39
+// step 5), never through the orchestrator's tools.Registry.
+func newSoftwarePack(cfg *config.Config, store storage.StorageAdapter) *domainsw.Pack {
+	return domainsw.New().WithToolsConfig(cfg.Tools).WithOwnAuthors(cfg.OwnAuthors).WithReviewRoundLimit(cfg.ReviewRoundLimit).WithStorage(store)
 }
 
 // startCostRetention prunes raw cost events on a daily tick.
@@ -619,6 +640,15 @@ func ConfigPath() string {
 func BuildAuth(ctx context.Context, gormDB *gorm.DB, store storage.StorageAdapter, cfg *config.Config) (api.AuthDeps, error) {
 	deps, _, err := buildAuth(ctx, gormDB, store, cfg)
 	return deps, err
+}
+
+// withCallCredentials sets both sides of the credential of a pack call (Phase
+// 39 step 6): the gateway signs every call it routes with issuer, each
+// credential valid for timeout, and the pack's server verifies an acting call
+// through issuer. It returns the server to serve.
+func withCallCredentials(gw *gateway.Gateway, server *domainsw.MCPServer, issuer *delegation.Issuer, timeout time.Duration) *domainsw.MCPServer {
+	gw.WithCredentials(issuer, timeout)
+	return server.WithCredentials(issuer)
 }
 
 // delegationIssuer adapts delegation.Issuer to the credential type the

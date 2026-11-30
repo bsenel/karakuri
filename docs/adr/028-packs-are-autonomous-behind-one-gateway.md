@@ -200,6 +200,71 @@ notification) is for the phase to settle.
 the result as the pack returned it. It has no workspace field and no other
 pack-defined field.
 
+#### Settled by Phase 39 step 6
+
+These are the step's decisions; the owner can change them in review.
+
+**The credential of a call.** Every call the gateway routes to a pack's server
+for a twin carries a token minted by Phase 34's `delegation.Issuer` with the API's own
+keyring, but it is not the Phase 34 access token:
+
+- Its type is `pack_call` and its audience `karakuri-pack`. It carries no roles
+  and no scopes and creates no principal, so the API's `TokenService` refuses
+  it. A pack needs to check a call, not to read the API: least privilege.
+- Tenant, twin, objective, loop, pass, action, tool and a SHA-256 of the JSON of
+  the `AuthorityBounds` are signed claims (`sub` is the twin, `jti` the
+  credential ID, the rest in the private attributes). The bounds themselves
+  travel beside the token in the `CallContract`, which gains a `Credential`
+  field, and the verifier compares their hash with the claim. A token is good
+  for one call to one tool and nothing else.
+- It expires at or before now plus the call's timeout, in whole seconds
+  truncated as `Issue` does, and is verified with no useful leeway (one
+  nanosecond: zero would mean the 60 s default). A credential is the life of one
+  action, not of a clock skew allowance.
+- It is revoked when the action ends. The issuer keeps the set of live
+  credential IDs in memory under a mutex, drops the expired ones when it issues,
+  and refuses an ID that is not live. After a restart nothing is live, which is
+  right because no action survived either.
+- The pack verifies through a port the deployment hands it
+  (`domain.CredentialVerifier`, implemented by the issuer), so no key reaches
+  the pack. When a pack is split out of the process (section e), an EdDSA public
+  key or an introspection call replaces the port's implementation; the pack's
+  check does not change.
+- The software pack's server refuses an acting call (a tool whose ID starts
+  with `software.act.`) without a valid credential, and a call that outlives its
+  timeout fails within it.
+- Lifecycle signals carry no credential: they only release what the pack holds
+  and act on nothing.
+- A call made for no twin carries no credential, because a credential is scoped
+  to a twin and the issuer refuses an empty one. The gateway still calls the
+  pack: its observe tools and verifiers answer as they do for a twin, and its
+  acting tools refuse the call, by the pack's own check.
+
+**The timeout of a call.** `gateway.call_timeout_seconds` bounds every call the
+gateway routes to a pack, the pack's own longer timeouts included (a coding
+agent's run limit does not outlast it): at the timeout the call fails with an
+error naming the pack, the tool and the timeout, is audited and charged once,
+and its credential is revoked, so a late answer is dropped and a late acting
+call is refused. The pack's context ends the smaller of a tenth of the timeout
+and 30 s earlier, so a pack that honours it answers with its own result. The
+pack's context derives from the caller's, so a stop, a pause or a stop-all of
+the loop ends it at once and a running coding agent is cut then, not at the
+timeout (Phase 37). The stop does not end the wait: the gateway keeps waiting
+for the pack's answer until the timeout, because a cut coding agent still
+reports its process group and its salvage branch.
+
+*Rejected:* reusing the viewer access token with a throwaway principal per call.
+It costs two store writes (principal and binding) and their removal on every
+call, and it gives the pack read access to the API, which it does not need.
+
+**A delegated agent does not reach a pack's acting tools.** The served MCP
+surface stays read-only and ADR 022 Decision 5 is unchanged. The authority
+decision is made on a plan in the loop's decide step; a call served over MCP has
+no plan and no objective, and the delegation credential it arrives with is a
+viewer's. Approval stays off the tool surface (section d). Enforcing this at the
+gateway, by refusing pack tools on the served surface, is the code of the
+step's second group.
+
 ### c. The pack contract, and how it is checked
 
 A pack promises:

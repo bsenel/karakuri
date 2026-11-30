@@ -44,10 +44,28 @@ type State struct {
 	// it ended on a stop (Phase 37 step 3).
 	StoppedBy  string `json:"stopped_by,omitempty"`
 	StopReason string `json:"stop_reason,omitempty"`
+	// RetryAfter is how long the provider asked the run to wait, set only
+	// when it ended waiting_for_quota and the provider said; zero otherwise.
+	// Reconcile reads it as the time the quota returns (Phase 40 step 8).
+	RetryAfter time.Duration `json:"retry_after,omitempty"`
 	// BoundsViolation is the first action result of the run that carried one
 	// (Phase 40 step 3), so the supervisor blocks the stream on a typed field
 	// rather than on Error's text.
 	BoundsViolation *environment.BoundsViolation `json:"bounds_violation,omitempty"`
+
+	// PlanRefusedReason is why the authority bounds refused a plan during the
+	// run (Phase 40 step 14a), empty when none was refused. A typed field, so
+	// reconcile need not read the audit row's text.
+	PlanRefusedReason string `json:"plan_refused_reason,omitempty"`
+
+	// Remedy is the fix a diagnose-and-fix pass applied to its blocker (Phase 40
+	// step 14b), empty when the pass applied none. Reconcile stores it as a
+	// semantic memory only once it has read the blocker clear.
+	Remedy string `json:"remedy,omitempty"`
+
+	// Diagnosis is what a diagnose-and-fix pass found before it acted (Phase
+	// 40 step 14c), empty on a pass that was given no blocker.
+	Diagnosis string `json:"diagnosis,omitempty"`
 
 	// RequestJSON is the full marshalled Request as supplied to Run(); enough
 	// to reconstruct the loop's parameters on a cold start.
@@ -76,4 +94,8 @@ const (
 	// limits at a rung that refuses rather than escalates (Phase 40 step 7).
 	// It is not an error: the bounds did what they were declared to do.
 	RunRefusedByBounds RunOutcome = "refused_by_bounds"
+	// RunWaitingForQuota is a run whose delegated coding agent its provider
+	// refused for quota (Phase 40 step 8). It is not an error: reconcile defers
+	// the pass until the quota returns.
+	RunWaitingForQuota RunOutcome = "waiting_for_quota"
 )

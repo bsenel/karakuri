@@ -323,6 +323,21 @@ reports:
   # same person. Short because a digest takes seconds.
   lease_ttl: 2m
 
+# Forge accounts that are this deployment's own (Phase 40 step 12a): those Karakuri posts with, and the owners whose pull request comments it amends for.
+own_authors:
+  karakuri: []
+  owners: []
+
+# Rounds (a third-party comment answered by a later commit) a stream pull request takes before the stream stops pushing and waits for the owner (Phase 40 step 12).
+review_round_limit: 3
+
+gateway:
+  # How long one call the gateway routes to a pack may run, and how long its
+  # credential lives (Phase 39 step 6). Zero or negative means the default,
+  # 3600. Keep it longer than any tools.cli_agents instance's timeout_seconds:
+  # the gateway's limit cuts the delegation the call runs too.
+  call_timeout_seconds: 3600
+
 domains:
   - id: software
     enabled: true
@@ -365,6 +380,28 @@ memory:
 #       instances:
 #         acme_outlook:  { type: outlook, from_address: bot@acme.com, oauth_token_env: ACME_MS_TOKEN }
 #         personal_gmail: { type: gmail, from_address: bsenel@gmail.com, oauth_token_env: BSENEL_GOOGLE_TOKEN }
+#
+# Secrets per tenant (Phase 39 step 5): an instance of a slot the software
+# pack uses (versioncontrol, projectmgmt, messaging, cli_agents,
+# observability) may hold `tenants:`. The key is the tenant ID the call names;
+# the value is options laid over the instance's for that tenant's calls, with
+# `*_env` references resolved like the instance's own. A tenant never inherits
+# the instance's credential (token, api_key, app_key, bot_token, bearer_token,
+# oauth_token, password): a tenant not listed, or listed without one, cannot
+# see through the instance and its calls fail saying so. A call that names no
+# tenant uses the instance's own secret. An instance with no `tenants:`
+# behaves as before: every call uses its own secret.
+#   tools:
+#     observability:
+#       default: prom
+#       instances:
+#         prom:
+#           type: prometheus
+#           url: https://prometheus.example.com
+#           bearer_token_env: PROM_TOKEN
+#           tenants:
+#             acme: { bearer_token_env: ACME_PROM_TOKEN }
+#             globex: { bearer_token_env: GLOBEX_PROM_TOKEN, url: https://prom.globex.example.com }
 tools:
   versioncontrol:
     default: ""

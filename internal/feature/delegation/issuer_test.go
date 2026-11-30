@@ -34,6 +34,8 @@ type harness struct {
 	authz  *auth.StoreAuthorizer
 	issuer *Issuer
 	events *recorder
+	keys   *jwt.Keyring
+	cfg    auth.TokenConfig
 	now    time.Time
 	home   string
 }
@@ -70,6 +72,7 @@ func newHarness(t *testing.T) *harness {
 	h.authz = auth.NewAuthorizer(h.store)
 	h.events = &recorder{}
 	h.issuer = NewIssuer(h.store, keys, cfg, h.events).WithClock(clock)
+	h.keys, h.cfg = keys, cfg
 	return h
 }
 

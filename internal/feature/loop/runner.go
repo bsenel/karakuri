@@ -51,6 +51,13 @@ type stepContext struct {
 	// and never inferred: empty for a one-shot run.
 	rung objective.AutonomyLevel
 
+	// resume is what the request said the cut-off pass left: the branch's
+	// commits and the criteria not settled. Nil for a pass that follows no
+	// cut-off one (Phase 40 step 9a).
+	resume *loop.Resume
+	// unblock is the blocker the request asked this pass to diagnose (step 14b).
+	unblock *loop.Unblock
+
 	// threshold is the confidence bar stepDecide last applied, which an
 	// operator's modify may have lowered below the one the agent declares.
 	// The act step records it on the rows for the actions that bar let through.
@@ -154,8 +161,16 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 		twinID:   obj.TwinID,
 		svc:      s,
 		rung:     req.AutonomyRung,
+		resume:   req.Resume,
+		unblock:  req.Unblock,
 		sleep:    s.sleep,
 	}
+
+	// Whichever way the run leaves, the packs its last pass called hear that
+	// the pass ended, and, when the run ended a one-shot objective or a stop
+	// cancelled it, that the objective ended (Phase 39 step 4). A run paused
+	// at a checkpoint has ended neither.
+	defer s.signalRunEnd(ctx, sc)
 
 	// 7. Measure each at_start baseline not measured yet, before the first
 	// plan's work can move it (Phase 41 step 7).
@@ -267,6 +282,7 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 			state.mu.Unlock()
 
 			p = stepReason(ictx, sc, ws)
+			state.recordRemedy(p.Remedy)
 			inputJSON, _ := json.Marshal(ws)
 			outputJSON, _ := json.Marshal(p)
 			iterations = append(iterations, loop.Iteration{
@@ -284,6 +300,12 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 				span.End()
 				s.finalizeLoop(ctx, state, obj, iterations, false, p.endErr)
 				return
+			}
+			// A pass given a blocker diagnoses before it acts, and its
+			// diagnosis is the reasoning its plan returned (Phase 40 step
+			// 14c); kept before decide, so a refused plan keeps it too.
+			if sc.unblock != nil {
+				state.recordDiagnosis(p.Reasoning)
 			}
 
 			// decide
@@ -388,6 +410,8 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 		state.status.Step = loop.StepAct
 		state.mu.Unlock()
 
+		savePlanBeforeAct(ictx, sc, p)
+		savePlanAuditRow(ictx, sc, p)
 		results := stepAct(ictx, sc, p)
 		iterations = append(iterations, loop.Iteration{
 			Number:    iter,
@@ -396,6 +420,18 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 			Output:    results,
 			Timestamp: time.Now().UTC(),
 		})
+
+		// An action's provider refused for quota: verifying would spend the
+		// quota that is out, so the run ends here and reconcile defers the
+		// pass (Phase 40 step 8).
+		state.mu.RLock()
+		outOfQuota := state.outOfQuota
+		state.mu.RUnlock()
+		if outOfQuota {
+			span.End()
+			s.finalizeLoop(ctx, state, obj, iterations, false, nil)
+			return
+		}
 
 		// verify
 		state.mu.Lock()
@@ -428,6 +464,7 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 		s.persistState(ictx, state, false)
 
 		span.End()
+		s.signalPassEnded(ctx, sc)
 		// Every required criterion met, which an optional one beside them can
 		// leave short of a 1.0 score.
 		if criteriaMet {
@@ -526,10 +563,12 @@ func (s *serviceImpl) recordCheckpointTerminal(ctx context.Context, state *loopS
 // how the run ended and every criterion with its state, reason and settlement.
 // The hub is not stored, so without this row the record of what a run was
 // required to do and did not would end with the process. Its payload is
-// {loop_id, objective_id, status, outcome, criteria_met, criteria, error?},
-// criteria in objective.Criterion's JSON form. A failed write is logged and
-// changes nothing about the run.
-func (s *serviceImpl) recordRunEnd(ctx context.Context, loopID string, obj objective.Objective, status objective.ObjectiveStatus, outcome loop.RunOutcome, criteriaMet bool, criteria []objective.Criterion, runErr error) {
+// {loop_id, objective_id, status, outcome, criteria_met, criteria,
+// retry_after?, error?}, criteria in objective.Criterion's JSON form and
+// retry_after in loop.State's (nanoseconds), set only when the provider said
+// how long its quota is out. A failed write is logged and changes nothing
+// about the run.
+func (s *serviceImpl) recordRunEnd(ctx context.Context, loopID string, obj objective.Objective, status objective.ObjectiveStatus, outcome loop.RunOutcome, criteriaMet bool, criteria []objective.Criterion, retryAfter time.Duration, runErr error) {
 	if criteria == nil {
 		criteria = []objective.Criterion{}
 	}
@@ -540,6 +579,9 @@ func (s *serviceImpl) recordRunEnd(ctx context.Context, loopID string, obj objec
 		"outcome":      string(outcome),
 		"criteria_met": criteriaMet,
 		"criteria":     criteria,
+	}
+	if retryAfter > 0 {
+		payload["retry_after"] = retryAfter
 	}
 	if runErr != nil {
 		payload["error"] = runErr.Error()
@@ -574,6 +616,7 @@ func (s *serviceImpl) finalizeLoop(ctx context.Context, state *loopState, obj ob
 	}
 	state.ended = true
 	refused := state.refused
+	outOfQuota, retryAfter := state.outOfQuota, state.retryAfter
 	state.mu.Unlock()
 
 	finalStatus := objective.StatusCompleted
@@ -596,6 +639,10 @@ func (s *serviceImpl) finalizeLoop(ctx context.Context, state *loopState, obj ob
 		// The bounds did what they were declared to do; no error is stored,
 		// because reconcile reads that field as the run's failure.
 		outcome = loop.RunRefusedByBounds
+	case outOfQuota:
+		// Not an error either: the retry-after on the row, not an error
+		// text, is what reconcile defers the pass by.
+		outcome = loop.RunWaitingForQuota
 	case criteriaMet:
 		outcome = loop.RunConverged
 	}
@@ -630,10 +677,6 @@ func (s *serviceImpl) finalizeLoop(ctx context.Context, state *loopState, obj ob
 	}
 	state.mu.Unlock()
 
-	// Persist the terminal state (Phase 11): Completed=true keeps it out of
-	// the ListActiveLoopStates set used by the restart-resume path.
-	s.persistState(ctx, state, true)
-
 	if obj.ID != "" {
 		state.mu.RLock()
 		criteria := slices.Clone(state.criteria)
@@ -645,12 +688,19 @@ func (s *serviceImpl) finalizeLoop(ctx context.Context, state *loopState, obj ob
 		if runErr != nil {
 			payload["error"] = runErr.Error()
 		}
-		s.recordRunEnd(ctx, state.id, obj, finalStatus, outcome, criteriaMet, criteria, runErr)
+		s.recordRunEnd(ctx, state.id, obj, finalStatus, outcome, criteriaMet, criteria, retryAfter, runErr)
+		// Persist the terminal state last (Phase 11): Completed=true keeps it
+		// out of the ListActiveLoopStates set used by the restart-resume path,
+		// and it is what a caller waits on, so every write of the run is done
+		// before it is readable.
+		s.persistState(ctx, state, true)
 		s.hub.Publish(ctx, event.Event{
 			Type:        evtType,
 			ObjectiveID: string(obj.ID),
 			Payload:     payload,
 			Timestamp:   time.Now().UTC(),
 		})
+		return
 	}
+	s.persistState(ctx, state, true)
 }

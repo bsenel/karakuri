@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -13,7 +14,7 @@ import (
 	"github.com/bsenel/karakuri/config"
 	"github.com/bsenel/karakuri/internal/core/capability"
 	"github.com/bsenel/karakuri/internal/core/environment"
-	"github.com/bsenel/karakuri/internal/platform/tools"
+	coreerrors "github.com/bsenel/karakuri/internal/core/errors"
 	"github.com/bsenel/karakuri/internal/platform/tools/cliagent"
 	"github.com/bsenel/karakuri/internal/platform/tools/messaging"
 	"github.com/bsenel/karakuri/internal/platform/tools/observability"
@@ -22,14 +23,35 @@ import (
 	"github.com/bsenel/karakuri/internal/platform/tools/versioncontrol"
 )
 
+// boundVC is the twin's bound version control instance in the tenant's tools,
+// or the no-op one when none is configured; the cannot-see error when the
+// tenant has no secret for the bound instance (Phase 39 step 5).
+func boundVC(t tenantTools, ctx environment.BuildContext) (versioncontrol.VersionControlAdapter, error) {
+	binding := ctx.AdapterBindings["versioncontrol"]
+	if err := t.blindFor("versioncontrol", binding); err != nil {
+		return nil, err
+	}
+	if t.reg != nil {
+		if a, ok := t.reg.VC.Resolve(binding); ok {
+			return a, nil
+		}
+	}
+	return versioncontrol.NewNoOp(), nil
+}
+
 // softwareEnvironmentFactories builds the six software environments. The Git,
 // Ticket, and Communication envs dispatch to the tools.Registry adapters
 // (GitHub / Linear / Slack when configured). The observability env reads the
 // twin's bound observability instance and reports itself blind without one;
 // only the CI env is still a no-op.
-// reg may be nil — in that case every adapter-backed env falls back to no-op
-// behavior, except observability, which has no no-op to fall back on.
-func softwareEnvironmentFactories(reg *tools.Registry) []environment.Factory {
+// toolsFor gives the tools of the tenant a build is for. Their registry may
+// be nil — in that case every adapter-backed env falls back to no-op
+// behavior, except observability, which has no no-op to fall back on. An
+// instance the tenant has no secret for makes the env blind instead.
+func softwareEnvironmentFactories(toolsFor func(environment.BuildContext) tenantTools, ownAuthors config.OwnAuthorsConfig, reviewRoundLimit int) []environment.Factory {
+	vcFor := func(ctx environment.BuildContext) (versioncontrol.VersionControlAdapter, error) {
+		return boundVC(toolsFor(ctx), ctx)
+	}
 	noopFactory := func(id, desc string) environment.Factory {
 		return environment.Factory{
 			EnvID:       environment.EnvironmentID(id),
@@ -39,15 +61,6 @@ func softwareEnvironmentFactories(reg *tools.Registry) []environment.Factory {
 				return &noopEnv{id: environment.EnvironmentID(id)}, nil
 			},
 		}
-	}
-	// boundVC is the twin's bound version control instance, or the no-op one.
-	boundVC := func(ctx environment.BuildContext) versioncontrol.VersionControlAdapter {
-		if reg != nil {
-			if a, ok := reg.VC.Resolve(ctx.AdapterBindings["versioncontrol"]); ok {
-				return a
-			}
-		}
-		return versioncontrol.NewNoOp()
 	}
 	return []environment.Factory{
 		{
@@ -59,6 +72,9 @@ func softwareEnvironmentFactories(reg *tools.Registry) []environment.Factory {
 				// Marking a group's pull request ready reads and writes the
 				// same forge create_pr opened it on (Phase 44 step 1).
 				CapMarkReady,
+				// A reviewer's comment review on that pull request (Phase 40
+				// step 11).
+				CapPostReview,
 				// Drafting lives here because a roadmap phase and an ADR are
 				// files in this repository, and because gitEnv answers both
 				// before its adapter check — a deployment with no version
@@ -76,7 +92,55 @@ func softwareEnvironmentFactories(reg *tools.Registry) []environment.Factory {
 				CapPathsDeclared,
 			},
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
-				return &gitEnv{id: EnvGit, vc: boundVC(ctx), verifiers: forgeVerifiers}, nil
+				vc, err := vcFor(ctx)
+				if err != nil {
+					return &blindTenantEnv{id: EnvGit, err: err}, nil
+				}
+				return &gitEnv{id: EnvGit, vc: vc, verifiers: forgeVerifiers, ownAuthors: ownAuthors, reviewRoundLimit: reviewRoundLimit}, nil
+			},
+		},
+		{
+			// Phase 40 step 13: the snapshot the delivery stream's reconcile
+			// fingerprints. It reads main's roadmap from the forge; a read
+			// that fails leaves it blind (an empty SHA) rather than
+			// reporting no work.
+			EnvID:       "software.env.delivery_work",
+			Domain:      "software",
+			Description: "Whether delivery has work: Planned items on main, branches and review comments",
+			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
+				vc, err := vcFor(ctx)
+				if err != nil {
+					return &blindTenantEnv{id: "software.env.delivery_work", err: err}, nil
+				}
+				return NewDeliveryWorkEnvironment("software.env.delivery_work", vc, readMainRoadmap(vc), ownAuthors, nil), nil
+			},
+		},
+		{
+			// Phase 40 step 13, discovery half: the same reading as above, read
+			// as "the pipeline is empty". Main's roadmap is read from the
+			// forge and the end of the last cycle from the run records
+			// (Pack.EnvironmentFactories wires it when the pack has the
+			// audit log; without it the environment is blind, an empty
+			// SHA, and starts nothing). ClosingComment, the last comment on the
+			// newest closed discovery proposal, comes from the forge; the pack
+			// rebinds it with the record of what Karakuri posted.
+			EnvID:       "software.env.discovery_trigger",
+			Domain:      "software",
+			Description: "Whether a discovery cycle should start: nothing Planned, no open proposal, minimum time elapsed",
+			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
+				vc, err := vcFor(ctx)
+				if err != nil {
+					return &blindTenantEnv{id: "software.env.discovery_trigger", err: err}, nil
+				}
+				return NewDiscoveryTriggerEnvironment("software.env.discovery_trigger", vc, DiscoveryTriggerSources{
+					ReadMain:       readMainRoadmap(vc),
+					OwnAuthors:     ownAuthors,
+					ClosingComment: newClosingComment(vc, ownAuthors, nil),
+					LastCycleEnd: func(context.Context) (time.Time, error) {
+						return time.Time{}, errors.New("no record of the last discovery cycle is wired")
+					},
+					MinGap: DiscoveryMinGap,
+				}), nil
 			},
 		},
 		{
@@ -85,9 +149,13 @@ func softwareEnvironmentFactories(reg *tools.Registry) []environment.Factory {
 			Description: "Project management: issues, epics, sprints",
 			Serves:      []capability.CapabilityID{"software.act.create_ticket"},
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
+				t := toolsFor(ctx)
+				if err := t.blindFor("projectmgmt", ctx.AdapterBindings["projectmgmt"]); err != nil {
+					return &blindTenantEnv{id: "software.env.ticket", err: err}, nil
+				}
 				var pm projectmgmt.ProjectManagementAdapter = projectmgmt.NewNoOp()
-				if reg != nil {
-					if a, ok := reg.ProjectMgmt.Resolve(ctx.AdapterBindings["projectmgmt"]); ok {
+				if t.reg != nil {
+					if a, ok := t.reg.ProjectMgmt.Resolve(ctx.AdapterBindings["projectmgmt"]); ok {
 						pm = a
 					}
 				}
@@ -100,9 +168,13 @@ func softwareEnvironmentFactories(reg *tools.Registry) []environment.Factory {
 			Description: "Team signals: messages, threads, mentions",
 			Serves:      []capability.CapabilityID{"software.act.send_message"},
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
+				t := toolsFor(ctx)
+				if err := t.blindFor("messaging", ctx.AdapterBindings["messaging"]); err != nil {
+					return &blindTenantEnv{id: "software.env.communication", err: err}, nil
+				}
 				var msg messaging.MessagingAdapter = messaging.NewNoOp()
-				if reg != nil {
-					if a, ok := reg.Messaging.Resolve(ctx.AdapterBindings["messaging"]); ok {
+				if t.reg != nil {
+					if a, ok := t.reg.Messaging.Resolve(ctx.AdapterBindings["messaging"]); ok {
 						msg = a
 					}
 				}
@@ -121,15 +193,23 @@ func softwareEnvironmentFactories(reg *tools.Registry) []environment.Factory {
 				"software.act.write_test",
 			},
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
+				t := toolsFor(ctx)
+				if err := t.blindFor("cli_agents", ctx.AdapterBindings["cli_agents"]); err != nil {
+					return &blindTenantEnv{id: "software.env.cli_agent", err: err}, nil
+				}
+				vc, err := vcFor(ctx)
+				if err != nil {
+					return &blindTenantEnv{id: "software.env.cli_agent", err: err}, nil
+				}
 				var cli cliagent.CLIAgentAdapter = cliagent.NewNoOp()
-				if reg != nil {
-					if a, ok := reg.CLIAgents.Resolve(ctx.AdapterBindings["cli_agents"]); ok {
+				if t.reg != nil {
+					if a, ok := t.reg.CLIAgents.Resolve(ctx.AdapterBindings["cli_agents"]); ok {
 						cli = a
 					}
 				}
-				env := &cliEnv{id: "software.env.cli_agent", cli: cli, twinID: ctx.TwinID}
-				if reg != nil {
-					opts := reg.CLIAgents.Options(ctx.AdapterBindings["cli_agents"])
+				env := &cliEnv{id: "software.env.cli_agent", cli: cli, twinID: ctx.TwinID, vc: vc, ownAuthors: ownAuthors}
+				if t.reg != nil {
+					opts := t.reg.CLIAgents.Options(ctx.AdapterBindings["cli_agents"])
 					env.attachMCP, env.mcpURL = cliMCPOptions(opts)
 					env.timeoutSeconds = cliTimeoutSeconds(opts)
 					env.allowedTools = config.InstanceConfig{Options: opts}.OptStrings("allowed_tools")
@@ -153,9 +233,13 @@ func softwareEnvironmentFactories(reg *tools.Registry) []environment.Factory {
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
 				// Left a true nil when nothing resolves: there is no no-op
 				// adapter, and the env says it is blind rather than quiet.
+				t := toolsFor(ctx)
+				if err := t.blindFor("observability", ctx.AdapterBindings["observability"]); err != nil {
+					return &blindTenantEnv{id: "software.env.observability", err: err}, nil
+				}
 				var adapter observability.ObservabilityAdapter
-				if reg != nil {
-					if a, ok := reg.Observability.Resolve(ctx.AdapterBindings["observability"]); ok {
+				if t.reg != nil {
+					if a, ok := t.reg.Observability.Resolve(ctx.AdapterBindings["observability"]); ok {
 						adapter = a
 					}
 				}
@@ -167,12 +251,12 @@ func softwareEnvironmentFactories(reg *tools.Registry) []environment.Factory {
 			Domain:      "software",
 			Description: "External sources: what the field has published on a topic, ranked by confidence",
 			Serves:      []capability.CapabilityID{CapResearch},
-			Build: func(_ environment.BuildContext) (environment.Environment, error) {
+			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
 				// Single-instance slot, so no adapter binding to resolve. The
 				// capability has been declared since Phase 2 and the adapter
 				// built since Phase 6; nothing had introduced them.
 				var rs research.ResearchAdapter
-				if reg != nil {
+				if reg := toolsFor(ctx).reg; reg != nil {
 					rs = reg.Research
 				}
 				return newResearchEnv("software.env.research", rs), nil
@@ -210,7 +294,14 @@ func softwareEnvironmentFactories(reg *tools.Registry) []environment.Factory {
 				capCLIStartup,
 			},
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
-				return newVerifyEnv("software.env.verify", newShellEnv("software.env.verify", "", 600*time.Second), boundVC(ctx)), nil
+				// The forge only tells the pull request's changed files; a
+				// tenant with no secret for it gets none, which the verify env
+				// reports as unknown, not empty, while its local commands run.
+				vc, err := vcFor(ctx)
+				if err != nil {
+					vc = nil
+				}
+				return newVerifyEnv("software.env.verify", newShellEnv("software.env.verify", "", 600*time.Second), vc), nil
 			},
 		},
 		{
@@ -290,6 +381,22 @@ type gitEnv struct {
 	// pull requests when a pull request changes one of their files (Phase 44
 	// step 5).
 	verifiers []verifierRule
+	// ownAuthors says whose pull request comments are the deployment's own
+	// (Phase 40 step 12a).
+	ownAuthors config.OwnAuthorsConfig
+	// reviewRoundLimit is the declared round limit; 0 means none (Phase 40 step 12).
+	reviewRoundLimit int
+	// posted reads the IDs of the comments Karakuri is recorded as having
+	// posted; nil means no record (Phase 40 step 12a).
+	posted postedCommentIDs
+}
+
+// readMainRoadmap reads docs/roadmap.md on main through the forge. Nothing in
+// the adapter or config names another default branch, as at BranchProtected.
+func readMainRoadmap(vc versioncontrol.VersionControlAdapter) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		return vc.FileAt(ctx, "", "main", "docs/roadmap.md")
+	}
 }
 
 // gitObservationWindow is how far back the repository observation reaches.
@@ -364,9 +471,9 @@ func (e *gitEnv) Observe(ctx context.Context, q environment.ObservationQuery) (e
 	} else {
 		state["commits"] = commits
 	}
-	prs, err := adapter.ListPRs(ctx, repo, since)
-	if err != nil {
-		state["prs_error"] = err.Error()
+	prs, prsErr := adapter.ListPRs(ctx, repo, since)
+	if prsErr != nil {
+		state["prs_error"] = prsErr.Error()
 	} else {
 		// Each entry carries its body's checklist, and the checklists are
 		// written out as lines too, so a plan sees which steps are already
@@ -415,9 +522,25 @@ func (e *gitEnv) Observe(ctx context.Context, q environment.ObservationQuery) (e
 		}
 		state["salvage_branches"] = branches
 	}
-	// A stream's branch ahead of main with no open pull request (Phase 40
-	// step 6), so its stream opens that pull request before new work.
+	// A stream's open pull request that cannot be merged (Phase 40 step 6a),
+	// repaired first, then a stream's branch ahead of main with no open pull
+	// request (step 6), so its stream opens that pull request before new work.
+	// Each reads the open pull requests itself: the read above is bounded to
+	// the observation window, and these must see every open one.
+	observeUnmergeablePRs(ctx, adapter, repo, state)
 	observeBranchesWithoutPR(ctx, adapter, repo, state)
+	// The comments on those pull requests no later commit answers, owner's or
+	// third party's (Phase 40 steps 12 and 12a). A stranger's comment is their
+	// writing, so it makes the observation third party like a stranger's title.
+	observeUnansweredReviewComments(ctx, adapter, repo, e.ownAuthors, e.reviewRoundLimit, e.posted, state)
+	if hasThirdPartyComment(state) {
+		trust = environment.TrustThirdParty
+	}
+	// The open stream pull requests whose head has no review (Phase 40 step 11),
+	// from the pull requests listed above rather than a second read of them.
+	if prsErr == nil {
+		observePRsWithoutReview(ctx, adapter, repo, prs, state)
+	}
 	// Whether main is protected, so the oversight view can show it (Phase 40
 	// step 3). This is detection, not prevention. A read that failed is "not
 	// known" whatever the bool says, never "protected" (AGENTS.md rule 10).
@@ -467,6 +590,9 @@ func (e *gitEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	// checks the adapter itself.
 	if a.CapabilityID == CapMarkReady {
 		return e.markReady(ctx, a), nil
+	}
+	if a.CapabilityID == CapPostReview {
+		return e.postReview(ctx, a), nil
 	}
 
 	adapter := e.vc
@@ -683,6 +809,10 @@ type cliEnv struct {
 
 	// twinID is the twin this environment was built for (BuildContext.TwinID).
 	twinID string
+	// vc and ownAuthors let a delegation on a branch record the comments it
+	// posted (Phase 40 step 12a); a nil vc records nothing.
+	vc         versioncontrol.VersionControlAdapter
+	ownAuthors config.OwnAuthorsConfig
 	// attachMCP and mcpURL are the instance's attach_karakuri_mcp and
 	// karakuri_mcp_url options; issuer mints the credential for one delegation.
 	attachMCP bool
@@ -734,6 +864,18 @@ func cliTimeoutSeconds(options map[string]any) int {
 		return n
 	}
 	return 0
+}
+
+// gitRewriteDeny is what every delegation refuses even beside the broad
+// Bash(git:*) a stream needs: step 2's limits match whole tool entries and
+// cannot read a git subcommand, and the claude CLI's deny list takes
+// precedence over its allow list. Merged, never rebased (Phase 40 step 6a).
+var gitRewriteDeny = []string{
+	"Bash(git rebase:*)",
+	"Bash(git push --force:*)",
+	"Bash(git push -f:*)",
+	"Bash(git push --force-with-lease:*)",
+	"Bash(git push origin +*)",
 }
 
 // deniesUnlistedTools reports whether a coding-agent CLI refuses every tool that
@@ -791,8 +933,9 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 			Error:   fmt.Sprintf("%s needs a task to delegate: pass params.prompt (or task/instruction)", a.CapabilityID),
 		}, nil
 	}
-	// A capability that declares NeedsWorkspace is given one by stepAct before
-	// it runs. Arriving without it means the provisioning failed, and writing
+	// A file-writing capability is given a worktree by the pack's own server
+	// before it runs (fileWritingTools in pack_workspace.go). Arriving without
+	// one means that provisioning did not happen, and writing
 	// into the checked-out tree instead is the one outcome a planner hint
 	// explicitly forbids — so it refuses rather than guessing a path.
 	worktree := asString(a.Params, "worktree_path")
@@ -804,10 +947,11 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	}
 
 	in := cliagent.DelegateInput{
-		Prompt:         prompt,
-		WorktreePath:   worktree,
-		TimeoutSeconds: e.delegationTimeoutSeconds(),
-		Model:          e.model,
+		Prompt:          prompt,
+		WorktreePath:    worktree,
+		TimeoutSeconds:  e.delegationTimeoutSeconds(),
+		Model:           e.model,
+		DisallowedTools: slices.Clone(gitRewriteDeny),
 	}
 	if files, ok := a.Params["files"].([]any); ok {
 		for _, f := range files {
@@ -929,8 +1073,17 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 		}
 		in.Env = env
 	}
+	recorder := startCommentRecorder(ctx, e.vc, e.ownAuthors, asString(a.Params, "repo"), asString(a.Params, "branch"))
 	out, err := e.cli.Delegate(ctx, in)
+	postedKeys := recorder.finish(ctx)
 	pushed, pushedErr := checkPushedRefs(ctx, worktree, declared, refsBefore, refsBeforeErr, pushes)
+	if pushedErr == nil {
+		// A proposal stream's action declares the files it writes, and a
+		// push to its branch that changed any other fails (ADR 030).
+		var outside *environment.BoundsViolation
+		outside, pushedErr = checkPushedPaths(ctx, worktree, plannedBranch(a.Params), pathGlobsParam(a.Params), refsBefore)
+		pushed = joinViolations(pushed, outside)
+	}
 	logErr := pushes.remove()
 	// What a Karakuri tool returned can be a stranger's prose (an audit row
 	// holds pull-request titles), and the agent wrote everything after it
@@ -963,6 +1116,9 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 			}
 			delta[k] = v
 		}
+		for k, v := range postedKeys {
+			delta[k] = v
+		}
 		if pushedErr != nil {
 			delta["pushed_refs_error"] = scrub(pushedErr.Error())
 		}
@@ -973,7 +1129,16 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 		if pushed != nil {
 			msg = pushed.Reason + "; the run itself failed: " + msg
 		}
-		return environment.ActionResult{Success: false, Trust: trust, Error: scrub(msg), StateDelta: delta, BoundsViolation: pushed}, nil
+		failed := environment.ActionResult{Success: false, Trust: trust, Error: scrub(msg), StateDelta: delta, BoundsViolation: pushed}
+		// A quota refusal is not a failure of the work, and the loop's act
+		// step can only tell it apart by errors.Is, so it is returned as well
+		// as reported (Phase 40 step 8). The chain is kept; only the text is
+		// scrubbed of the delegation token. A bounds violation stays on the
+		// result either way, so the loop still records it.
+		if errors.Is(err, coreerrors.ErrProviderRateLimited) {
+			return failed, &scrubbedError{text: failed.Error, cause: err}
+		}
+		return failed, nil
 	}
 	delta := map[string]any{
 		"adapter":    e.cli.Name(),
@@ -981,6 +1146,9 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 		"tool_uses":  out.ToolUses,
 		"exit_code":  out.ExitCode,
 		"raw_output": scrub(out.RawOutput),
+	}
+	for k, v := range postedKeys {
+		delta[k] = v
 	}
 	if credential != nil {
 		delta["delegation_credential"] = credential
@@ -1017,6 +1185,16 @@ func asString(m map[string]any, key string) string {
 	}
 	return ""
 }
+
+// scrubbedError carries an error whose text has had a secret taken out, with
+// the original still reachable by errors.Is and errors.As.
+type scrubbedError struct {
+	text  string
+	cause error
+}
+
+func (e *scrubbedError) Error() string { return e.text }
+func (e *scrubbedError) Unwrap() error { return e.cause }
 
 func noopObservation(id environment.EnvironmentID) environment.Observation {
 	return environment.Observation{

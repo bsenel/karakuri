@@ -183,6 +183,12 @@ const (
 	// (verifier_ran, verifier_never_ran, no_verifier, reserved_verifier). One
 	// row per run that ended on its own; a stopped run has its stop row.
 	ToolEventRunEnd = "run_end"
+	// ToolEventPlan (Phase 40 step 14b) records a plan before its first action
+	// runs: the reasoning the planner returned, its actions, and the blocker
+	// the request carried, if any. A blocked pass's diagnosis is that
+	// reasoning, so the owner can read what the stream believed before it
+	// acted.
+	ToolEventPlan = "plan"
 	// ToolEventRefusal (Phase 40 step 2) records a plan the decide step
 	// refused because an action was outside its bounds' action limits, at a
 	// rung where a violation is refused rather than escalated. It carries
@@ -287,11 +293,10 @@ type StorageAdapter interface {
 	// every checkpoint a human has decided, oldest decision first.
 	ListResolvedCheckpoints(ctx context.Context, f ResolvedCheckpointFilter) ([]checkpoint.Checkpoint, error)
 
-	// Worktrees
-	SaveWorktree(ctx context.Context, w Worktree) error
-	GetWorktree(ctx context.Context, taskID string) (Worktree, error)
+	// Worktrees: the rows the loop's own provisioning wrote before Phase 39
+	// step 4. Nothing writes one now (the software pack keeps its worktrees
+	// itself); the read stays for the rows already stored.
 	ListWorktrees(ctx context.Context, objectiveID objective.ObjectiveID) ([]Worktree, error)
-	DeleteWorktree(ctx context.Context, taskID string) error
 
 	// Tool events
 	SaveToolEvent(ctx context.Context, e ToolEvent) error

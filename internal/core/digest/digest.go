@@ -99,13 +99,27 @@ type ObjectiveSummary struct {
 	Failures      int `json:"failures"`
 	// Endings counts the passes that ended by name rather than as a result
 	// or a failure (Phase 40 step 7), keyed by the ending: refused_by_bounds,
-	// interrupted_by_restart. None of them is in Failures.
+	// interrupted_by_restart, waiting_for_quota (step 8). None of them is in
+	// Failures.
 	Endings map[string]int `json:"endings,omitempty"`
 
 	// Actions counts what it did to the world, from the audit log rather
 	// than from the outcome — the outcome says a loop ran, the audit says
 	// what the loop touched.
 	Actions int `json:"actions"`
+
+	// WaitingPullRequests lists the stream's open pull requests waiting for a
+	// merge, by number, each with the result of its latest review (Phase 40
+	// step 14).
+	WaitingPullRequests []WaitingPullRequest `json:"waiting_pull_requests,omitempty"`
+	// Refusals lists the plans and actions the bounds refused in the window
+	// (Phase 40 steps 2 and 3), read from the audit log's refusal rows,
+	// oldest first.
+	Refusals []Refusal `json:"refusals,omitempty"`
+	// Blocks lists what the stream is blocked on at the end of the window
+	// (Phase 40 step 14): out of quota and until when, a pushed-refs
+	// violation, an unreadable remote. Read from outcomes and audit rows.
+	Blocks []Block `json:"blocks,omitempty"`
 
 	Autonomy    objective.AutonomyLevel `json:"autonomy,omitempty"`
 	CriteriaMet float64                 `json:"criteria_met"`
@@ -132,6 +146,55 @@ type CriterionLine struct {
 	Reason      objective.InconclusiveReason `json:"reason,omitempty"`
 	// Passes counts the consecutive latest passes that settled this state.
 	Passes int `json:"passes"`
+}
+
+// WaitingPullRequest is one open pull request of a stream waiting for a merge.
+// Review is the state of the latest review: "approved", "changes_requested",
+// "commented", or "none" when nobody has reviewed it. ReviewedHead says
+// whether that review was left at the pull request's current head.
+type WaitingPullRequest struct {
+	Number       int    `json:"number"`
+	Title        string `json:"title"`
+	URL          string `json:"url,omitempty"`
+	Review       string `json:"review"`
+	ReviewedHead bool   `json:"reviewed_head"`
+}
+
+// Refusal is one plan or action the bounds refused: a plan with an action
+// outside its limits (step 2), or an action that pushed to a ref it never
+// named (step 3).
+type Refusal struct {
+	At         time.Time `json:"at"`
+	Capability string    `json:"capability,omitempty"`
+	Reason     string    `json:"reason,omitempty"`
+}
+
+// BlockKind names why a stream cannot make progress.
+type BlockKind string
+
+const (
+	// BlockQuota is a pass deferred because the coding agent is out of quota.
+	BlockQuota BlockKind = "waiting_for_quota"
+	// BlockBoundsViolation is a pushed-refs violation (step 3).
+	BlockBoundsViolation BlockKind = "bounds_violation"
+	// BlockRemoteUnreadable is a latest pass that could see no environment.
+	BlockRemoteUnreadable BlockKind = "remote_unreadable"
+)
+
+// Block is one thing a stream is blocked on. Until is zero when nothing says
+// when it clears.
+type Block struct {
+	Kind   BlockKind `json:"kind"`
+	Reason string    `json:"reason,omitempty"`
+	At     time.Time `json:"at"`
+	Until  time.Time `json:"until,omitempty"`
+	// Subject and Count come from a reconcile blocker (Phase 40 step 14a):
+	// what it is about and how many passes saw it.
+	Subject string `json:"subject,omitempty"`
+	Count   int    `json:"count,omitempty"`
+	// Attempts is how many diagnose-and-fix passes failed on the blocker
+	// (Phase 40 step 14c).
+	Attempts int `json:"attempts,omitempty"`
 }
 
 // Progress is the weight the optional criteria earned out of their total, as

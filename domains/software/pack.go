@@ -4,11 +4,13 @@ package software
 import (
 	"context"
 
+	"github.com/bsenel/karakuri/config"
 	"github.com/bsenel/karakuri/internal/core/agent"
 	"github.com/bsenel/karakuri/internal/core/capability"
 	"github.com/bsenel/karakuri/internal/core/domain"
 	"github.com/bsenel/karakuri/internal/core/environment"
 	"github.com/bsenel/karakuri/internal/core/objective"
+	"github.com/bsenel/karakuri/internal/platform/storage"
 	"github.com/bsenel/karakuri/internal/platform/tools"
 )
 
@@ -17,6 +19,60 @@ type Pack struct {
 	// issuer mints the credential a delegation holds for Karakuri's own MCP
 	// tools; nil until AttachDelegationIssuer.
 	issuer delegationIssuer
+	// ownAuthors says whose pull request comments are the deployment's own.
+	ownAuthors config.OwnAuthorsConfig
+	// reviewRoundLimit is the declared review round limit; 0 means none.
+	reviewRoundLimit int
+	// store is the audit log the record of Karakuri's own comments is read
+	// from (Phase 40 step 12a); nil until WithStorage.
+	store storage.StorageAdapter
+	// secrets resolves each tenant's adapters from the tools configuration
+	// (Phase 39 step 5); nil until WithToolsConfig, when every tenant shares
+	// tools.
+	secrets *tenantResolver
+	// redact takes every configured secret out of what the pack hands back
+	// (Phase 39 step 5, slice S3); nil until WithToolsConfig.
+	redact *redactor
+}
+
+// WithToolsConfig gives the pack the tools configuration it resolves each
+// tenant's secrets from (Phase 39 step 5). It takes the place of a registry
+// handed to NewWithTools.
+func (p *Pack) WithToolsConfig(cfg config.ToolsConfig) *Pack {
+	p.secrets = newTenantResolver(cfg)
+	p.redact = newRedactor(cfg)
+	return p
+}
+
+// toolsFor is the tools of the tenant ctx is built for: its own when the pack
+// resolves secrets per tenant, the shared registry otherwise.
+func (p *Pack) toolsFor(ctx environment.BuildContext) tenantTools {
+	if p.secrets != nil {
+		return p.secrets.forTenant(ctx.TenantID)
+	}
+	return tenantTools{reg: p.tools}
+}
+
+// WithStorage gives the git environment the audit log it reads the comments
+// Karakuri posted from (Phase 40 step 12a).
+func (p *Pack) WithStorage(s storage.StorageAdapter) *Pack {
+	p.store = s
+	return p
+}
+
+// WithReviewRoundLimit sets how many answered third-party comment rounds a
+// stream pull request takes before the stream waits for the owner (Phase 40
+// step 12).
+func (p *Pack) WithReviewRoundLimit(n int) *Pack {
+	p.reviewRoundLimit = n
+	return p
+}
+
+// WithOwnAuthors sets the accounts whose pull request comments are the
+// deployment's own (Phase 40 step 12a).
+func (p *Pack) WithOwnAuthors(a config.OwnAuthorsConfig) *Pack {
+	p.ownAuthors = a
+	return p
 }
 
 // AttachDelegationIssuer gives the CLI environment the issuer for delegation
@@ -49,8 +105,43 @@ func (p *Pack) Capabilities() []capability.Capability {
 }
 
 func (p *Pack) EnvironmentFactories() []environment.Factory {
-	factories := softwareEnvironmentFactories(p.tools)
+	factories := softwareEnvironmentFactories(p.toolsFor, p.ownAuthors, p.reviewRoundLimit)
 	for i, f := range factories {
+		if f.EnvID == EnvGit && p.store != nil {
+			build := f.Build
+			factories[i].Build = func(ctx environment.BuildContext) (environment.Environment, error) {
+				env, err := build(ctx)
+				if git, ok := env.(*gitEnv); ok {
+					git.posted = newPostedCommentReader(p.store)
+				}
+				return env, err
+			}
+			continue
+		}
+		if f.EnvID == "software.env.delivery_work" && p.store != nil {
+			build := f.Build
+			factories[i].Build = func(ctx environment.BuildContext) (environment.Environment, error) {
+				env, err := build(ctx)
+				if work, ok := env.(*deliveryWorkEnv); ok {
+					work.posted = newPostedCommentReader(p.store)
+				}
+				return env, err
+			}
+			continue
+		}
+		if f.EnvID == "software.env.discovery_trigger" && p.store != nil {
+			build := f.Build
+			factories[i].Build = func(ctx environment.BuildContext) (environment.Environment, error) {
+				env, err := build(ctx)
+				if trigger, ok := env.(*discoveryTriggerEnv); ok {
+					trigger.src.Posted = newPostedCommentReader(p.store)
+					trigger.src.ClosingComment = newClosingComment(trigger.vc, p.ownAuthors, trigger.src.Posted)
+					trigger.src.LastCycleEnd = newLastCycleEnd(p.store, marketDiscoveryTemplateID)
+				}
+				return env, err
+			}
+			continue
+		}
 		if f.EnvID != "software.env.cli_agent" {
 			continue
 		}
@@ -63,15 +154,40 @@ func (p *Pack) EnvironmentFactories() []environment.Factory {
 			return env, err
 		}
 	}
-	return append(factories, platformTelemetryFactory())
+	// The redactor wraps last, outside every assertion above, so it is the
+	// outermost wrapper of each environment.
+	return redactFactories(append(factories, platformTelemetryFactory(), p.handedBlockersFactory()), p.redact)
+}
+
+// handedBlockersFactory builds the environment the engineering_backlog stream
+// reads the handed-over blockers from (Phase 40 step 14c), bound to the
+// store's reconcile states of the twin it is built for, and to the twin's
+// forge, where the backlog stream's pull requests say which kinds are filed.
+// Without a store it is blind: an error, never "nothing handed over".
+func (p *Pack) handedBlockersFactory() environment.Factory {
+	return environment.Factory{
+		EnvID:       EnvHandedBlockers,
+		Domain:      "software",
+		Description: "The blockers the streams handed to the engineering backlog, one per kind, with their evidence",
+		Build: func(ctx environment.BuildContext) (environment.Environment, error) {
+			vc, err := boundVC(p.toolsFor(ctx), ctx)
+			if err != nil {
+				return &blindTenantEnv{id: EnvHandedBlockers, err: err}, nil
+			}
+			if p.store == nil {
+				return NewHandedBlockersEnvironment(EnvHandedBlockers, nil, vc), nil
+			}
+			return NewHandedBlockersEnvironment(EnvHandedBlockers, readTwinHandovers(p.store, ctx.TwinID), vc), nil
+		},
+	}
 }
 
 func (p *Pack) AgentDefinitions() []agent.Definition {
-	return append(softwareAgentDefinitions(), selfImproveAgents()...)
+	return append(append(softwareAgentDefinitions(), selfImproveAgents()...), pullRequestReviewAgent())
 }
 
 func (p *Pack) ObjectiveTemplates() []objective.Template {
-	return append(append(softwareObjectiveTemplates(), selfImproveTemplates()...), streamTemplates()...)
+	return append(append(append(softwareObjectiveTemplates(), selfImproveTemplates()...), streamTemplates()...), pullRequestReviewTemplate())
 }
 
 func (p *Pack) PlannerHints() []domain.PlannerHint {

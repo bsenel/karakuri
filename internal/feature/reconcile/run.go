@@ -142,6 +142,13 @@ func (s *Service) pass(ctx context.Context, id objective.ObjectiveID, forced rec
 	}
 
 	drift := compare(st.Converged, fp)
+	if drift.Changed && movedOnlyToIdle(drift, fp) {
+		// The world moved to a state with nothing to do (a merge finished the
+		// work): that is the new baseline, not a reason to run (Phase 40 step 13).
+		st.Converged = fp
+		drift.Changed = false
+		drift.Environments = nil
+	}
 	st.LastRunAt = &started
 
 	// First sight of a hashable world with no baseline to compare against.
@@ -152,7 +159,16 @@ func (s *Service) pass(ctx context.Context, id objective.ObjectiveID, forced rec
 	// level, watching and reporting) would never acquire a baseline and so
 	// could never report drift, which is the one job it has.
 	if st.Converged.SHA == "" && fp.SHA != "" {
-		st.Converged = fp
+		if len(fp.Working) > 0 {
+			// An environment that computes "there is work" is not a world
+			// with nothing to have drifted from: the first sight of it is the
+			// reason to run, and the baseline is left for the pass that
+			// converges on it (Phase 40 step 13).
+			drift.Changed = true
+			drift.Environments = fp.Working
+		} else {
+			st.Converged = fp
+		}
 	}
 
 	s.publish(ctx, event.TypeReconcileSensed, obj, map[string]any{
@@ -241,7 +257,7 @@ func (s *Service) pass(ctx context.Context, id objective.ObjectiveID, forced rec
 		// reconcile that was due did not happen. Deliberately not a failure:
 		// finish() would count it against the breaker, and an objective that
 		// ran out of money has not misbehaved.
-		return s.finish(ctx, &st, obj, cadence, reconcile.Outcome{
+		deferred := reconcile.Outcome{
 			ID:            newOutcomeID(),
 			ObjectiveID:   obj.ID,
 			TwinID:        obj.TwinID,
@@ -253,7 +269,9 @@ func (s *Service) pass(ctx context.Context, id objective.ObjectiveID, forced rec
 			DeferredUntil: resetsAt,
 			StartedAt:     started,
 			EndedAt:       s.now(),
-		}, nil)
+		}
+		s.noteBlockers(&st, deferred, coreloop.State{}, nil)
+		return s.finish(ctx, &st, obj, cadence, deferred, nil)
 	}
 
 	return s.reconcileNow(ctx, &st, obj, decl, level, cadence, trigger, drift, fp, started)
@@ -307,6 +325,16 @@ func (s *Service) reconcileNow(
 		StartedAt:   started,
 	}
 
+	brief := unblockBrief(st.Blockers, tmpl)
+	if brief != nil {
+		brief.Recalled = s.recalledRemedies(ctx, def.ID, brief.Kind)
+		// An unmergeable_pr blocker's subject is the branch; the pass posts
+		// its diagnosis on the open pull request whose head that branch is.
+		if brief.Kind == string(reconcile.BlockerUnmergeablePR) {
+			brief.PullRequest = fp.PullRequests[brief.Subject]
+		}
+	}
+
 	res, err := s.loops.Run(ctx, coreloop.Request{
 		Objective: obj,
 		Twin:      twin,
@@ -315,6 +343,8 @@ func (s *Service) reconcileNow(
 		// Beside the bounds it produced, so the audit rows the loop writes can
 		// name the rung without the loop working it back out of the bounds.
 		AutonomyRung: level,
+		Resume:       s.resumeBrief(ctx, obj),
+		Unblock:      brief,
 	})
 	if p, stopped := stoppedBy(ctx); stopped {
 		outcome.LoopID = res.LoopID
@@ -346,6 +376,25 @@ func (s *Service) reconcileNow(
 		// objective on the deployment to babysit one question.
 		st.ActiveLoopID = res.LoopID
 		st.Phase = reconcile.PhaseWaiting
+	case final.Outcome == coreloop.RunWaitingForQuota:
+		// The coding agent's provider refused for quota and the loop stopped
+		// spending at once (Phase 40 step 8). Checked before the text match
+		// below, which the refusal's text would also satisfy: the named
+		// outcome decides. Filed like a spent budget, until the quota
+		// returns where the provider said when, and with no time where it
+		// did not; the cadence decides then.
+		outcome.Deferred = outcomeWaitingForQuota
+		if final.RetryAfter > 0 {
+			outcome.DeferredUntil = outcome.EndedAt.Add(final.RetryAfter)
+		}
+		payload := map[string]any{
+			"reason":  outcomeWaitingForQuota,
+			"loop_id": res.LoopID,
+		}
+		if !outcome.DeferredUntil.IsZero() {
+			payload["resets_at"] = outcome.DeferredUntil
+		}
+		s.publish(ctx, event.TypeReconcileDeferred, obj, payload)
 	case final.Status == objective.StatusFailed && strings.Contains(final.Error, coreerrors.ErrProviderRateLimited.Error()):
 		// The model provider refused, twice, and the loop ended rather than
 		// plan from it (Phase 36). Filed like a spent budget: nothing here
@@ -382,13 +431,95 @@ func (s *Service) reconcileNow(
 	if !escalated && final.BoundsViolation != nil {
 		s.block(ctx, st, obj, *final.BoundsViolation)
 	}
+	cleared := s.noteBlockers(st, outcome, final, &fp)
+	limit, window := blockerLimits(tmpl)
+	noteRecurrence(st, cleared, window, outcome.EndedAt)
+	if attempted := s.noteAttempt(ctx, st, outcome, final, brief); attempted != nil {
+		b := *attempted
+		// A failed diagnose-and-fix pass counts toward the blocker's attempts
+		// and not toward the circuit breaker (Phase 40 step 14c): it ends by
+		// name, so finish moves no failure counter for it. A pass that made no
+		// diagnosis (its planner returned none) did not diagnose anything, and
+		// stays a failure the breaker counts.
+		if outcome.Failed() && outcome.Ending == "" && final.Diagnosis != "" {
+			outcome.Ending = endingBlockerAttemptFailed
+			outcome.Error = ""
+		}
+		if b.Attempts >= limit {
+			handOverSpent(st, b, outcome.EndedAt)
+			if !st.Paused {
+				s.stopOnBlocker(ctx, st, obj, b)
+			}
+		}
+	}
+	s.keepConfirmedRemedy(ctx, st, def.ID, brief, final.Remedy)
 	return s.finish(ctx, st, obj, cadence, outcome, &fp)
+}
+
+// resumeBrief is what the pass after a cut-off one is given (Phase 40 step
+// 9a): the commits already on the stream's branch and the criteria the cut-off
+// loop had not settled as met. Nil unless the stream's latest pass ended
+// waiting_for_quota or interrupted_by_restart; any other ending starts clean.
+func (s *Service) resumeBrief(ctx context.Context, obj objective.Objective) *coreloop.Resume {
+	last, err := s.store.ListReconcileOutcomes(ctx, obj.ID, 5)
+	if err != nil || len(last) == 0 {
+		return nil
+	}
+	// The latest pass; outcomes that share its start (a restart's cut-off pass
+	// is recorded at the instant the supervisor finds it) are ordered by
+	// nothing, so the cut-off one among them is the latest.
+	var prev reconcile.Outcome
+	cutOff := false
+	for _, o := range last {
+		if !o.StartedAt.Equal(last[0].StartedAt) {
+			break
+		}
+		if o.Deferred == outcomeWaitingForQuota || o.Ending == string(coreloop.RunInterruptedByRestart) {
+			prev, cutOff = o, true
+			break
+		}
+	}
+	if !cutOff {
+		return nil
+	}
+	resume := &coreloop.Resume{}
+	if prev.LoopID != "" {
+		if ls, lerr := s.store.GetLoopState(ctx, prev.LoopID); lerr == nil {
+			for _, c := range ls.Criteria {
+				if c.State != objective.CriterionMet {
+					resume.Unsettled = append(resume.Unsettled, c.ID)
+				}
+			}
+		}
+	}
+	if s.branchCommits == nil {
+		resume.CommitsUnreadable = "no reader for the stream's branch is configured"
+		return resume
+	}
+	branch, commits, rerr := s.branchCommits(withCutLoop(ctx, prev.LoopID), obj)
+	resume.Branch = branch
+	if rerr != nil {
+		resume.CommitsUnreadable = rerr.Error()
+		return resume
+	}
+	resume.Commits = commits
+	return resume
 }
 
 // outcomeStopped is the reason a pass records when a pause cancelled it in
 // flight (Phase 37 step 1). Filed like provider_rate_limited, as a reason that
 // is not a failure.
 const outcomeStopped = "stopped"
+
+// outcomeWaitingForQuota is the deferral a pass records when its loop ended
+// waiting_for_quota (Phase 40 step 8): the loop's outcome string, as Ending
+// is for step 7's endings.
+const outcomeWaitingForQuota = string(coreloop.RunWaitingForQuota)
+
+// endingBlockerAttemptFailed is the ending of a diagnose-and-fix pass that
+// read its blocker's signal still raised (Phase 40 step 14c): an attempt on
+// the blocker, counted there, and not a failure for the breaker.
+const endingBlockerAttemptFailed = "blocker_attempt_failed"
 
 // stopPrincipal is who the loop service records as having stopped a pass's
 // loop: the supervisor that carried the pause out. The person who paused is on
@@ -683,6 +814,7 @@ func (s *Service) finish(
 ) error {
 	now := s.now()
 	decl := obj.AutonomyDeclaration()
+	s.noteQuota(outcome, now)
 
 	// The score this pass has to beat, captured before st.CriteriaMet is
 	// overwritten below. Comparing the outcome against the field it was just
@@ -773,6 +905,15 @@ func (s *Service) finish(
 			if fp != nil {
 				st.Converged = *fp
 				st.Converged.TakenAt = now
+				// What the pass itself did to the world (a pull request it
+				// opened) is part of what it converged on; read again, or the
+				// next tick sees its own work as drift and plans against an
+				// item only a merge can finish (Phase 40 step 13). A world
+				// that cannot be read now keeps the pre-pass baseline.
+				if again := fingerprint(ctx, s.envsFor(ctx, obj)); again.SHA != "" {
+					st.Converged = again
+					st.Converged.TakenAt = now
+				}
 			}
 			st.LastConvergedAt = &now
 			st.ScoreStreak = 0

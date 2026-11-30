@@ -78,6 +78,21 @@ type Fingerprint struct {
 	Environments map[string]string `json:"environments,omitempty"`
 	// Blind lists environments that returned no SHA.
 	Blind []string `json:"blind,omitempty"`
+	// Idle lists environments whose snapshot says they hold no work (state
+	// "has_work" false). A move into that state is not drift to act on.
+	Idle []string `json:"idle,omitempty"`
+	// Working lists environments whose snapshot says they hold work (state
+	// "has_work" true). With no baseline yet, that is a reason to run.
+	Working []string `json:"working,omitempty"`
+	// Unmergeable lists the branches whose pull request cannot be merged, as
+	// an environment's snapshot state "unmergeable_prs" names them (Phase 40
+	// step 14a).
+	Unmergeable []string `json:"unmergeable,omitempty"`
+	// PullRequests maps each branch of Unmergeable to the number of its open
+	// pull request, as the snapshot state "unmergeable_pr_numbers" names it
+	// (Phase 40 step 14b). It serves the pass this fingerprint was sensed for
+	// and is not stored.
+	PullRequests map[string]int `json:"-"`
 	// TakenAt is when the snapshots were read.
 	TakenAt time.Time `json:"taken_at"`
 }
@@ -135,7 +150,9 @@ type Outcome struct {
 	// Ending names how the pass's loop ended when that ending is neither a
 	// result nor a failure (Phase 40 step 7): "refused_by_bounds" for a loop
 	// whose plan its bounds refused, "interrupted_by_restart" for a pass a
-	// restart cut off. It is the loop's outcome string. Not an Error, so the
+	// restart cut off. It is the loop's outcome string, except
+	// "blocker_attempt_failed" for a diagnose-and-fix pass that read its
+	// blocker still raised (Phase 40 step 14c). Not an Error, so the
 	// circuit breaker does not count it; the digest counts it by name.
 	Ending string `json:"ending,omitempty"`
 
@@ -246,6 +263,22 @@ type State struct {
 	// stall detector and the breaker read what they always read. A criterion
 	// with no sustain has no entry.
 	Sustain []CriterionSustain `json:"sustain,omitempty"`
+
+	// Blockers are what the stream is stuck on now, counted per (kind,
+	// subject) across passes (Phase 40 step 14a). Detection only: nothing
+	// reads them to decide whether a pass runs.
+	Blockers []Blocker `json:"blockers,omitempty"`
+	// Handovers are the blockers handed to the engineering backlog, one per
+	// kind (Phase 40 step 14c).
+	Handovers []Handover `json:"handovers,omitempty"`
+	// Clears are the blockers read cleared inside the template's recurrence
+	// window whose kind is not handed over yet. Stored, not served.
+	Clears []Clear `json:"-"`
+	// BranchSHA is the stream's branch tip as the last pass with work saw it,
+	// and StalledPasses how many passes with work in a row saw it unmoved. The
+	// no_progress blocker reads them; they are stored, not served.
+	BranchSHA     string `json:"-"`
+	StalledPasses int    `json:"-"`
 
 	// ConsecutiveFailures drives the circuit breaker and the backoff.
 	ConsecutiveFailures int `json:"consecutive_failures"`

@@ -19,11 +19,11 @@ func softwareCapabilities() []capability.Capability {
 			OutputSchema: capability.Schema{Type: "object"},
 		}
 	}
-	// writes marks a capability that produces files and therefore needs an
-	// isolated worktree. Declared here so the loop provisions one by what the
-	// capability says it does rather than by what it is called.
+	// writes marks a capability that produces files: Writes tells the core it
+	// changes something. The worktree it runs in is the pack's own business,
+	// kept by its server for every tool in fileWritingTools (Phase 39 step 4).
 	writes := func(c capability.Capability) capability.Capability {
-		c.NeedsWorkspace = true
+		c.Writes = true
 		return c
 	}
 	// run_tests' definition is the test files, so a pass that edits one changed
@@ -181,6 +181,23 @@ func softwareCapabilities() []capability.Capability {
 					"repo":   {Type: "string", Description: "owner/name of the repository when it is not the bound one"},
 				},
 				Required: []string{"branch"},
+			},
+			OutputSchema: capability.Schema{Type: "object"},
+		},
+		// A forge call on an existing pull request. Only the review template
+		// allows it; it posts a comment review and nothing else.
+		{
+			ID: CapPostReview, Name: "Post PR Review", Domain: "software",
+			Description: "Post one comment review (never an approval or a request for changes) on the open pull request on params.branch. " +
+				"Requires params.branch and params.body; the body must have a 'What was run' and a 'What was not run' section. Optional params.repo.",
+			InputSchema: capability.Schema{
+				Type: "object",
+				Properties: map[string]capability.SchemaProperty{
+					"branch": {Type: "string", Description: "The head branch of the pull request to review"},
+					"body":   {Type: "string", Description: "The review: findings, then What was run and What was not run sections"},
+					"repo":   {Type: "string", Description: "owner/name of the repository when it is not the bound one"},
+				},
+				Required: []string{"branch", "body"},
 			},
 			OutputSchema: capability.Schema{Type: "object"},
 		},
