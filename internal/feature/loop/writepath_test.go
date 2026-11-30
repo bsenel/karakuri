@@ -456,6 +456,7 @@ func packContext(t *testing.T, repo string, cli cliagent.CLIAgentAdapter, vc ver
 	server := pack.MCPServer(func(context.Context, domain.CallContract) map[string]string { return adapterBindings }).
 		WithWorkspaces(software.NewWorkspaces(repo, time.Hour, time.Now))
 	gw := gateway.New(store, karakuriquota.Deps{}, nil)
+	server = withPackCredentials(t, gw, server)
 	if err := gw.ServePack(context.Background(), "software", server); err != nil {
 		t.Fatalf("serve the software pack: %v", err)
 	}
