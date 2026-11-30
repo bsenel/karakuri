@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/bsenel/karakuri/auth"
@@ -46,6 +47,12 @@ type Issuer struct {
 	cfg     auth.TokenConfig
 	events  eventRecorder
 	nowFunc func() time.Time
+
+	// mu guards live: the IDs of the pack call credentials not yet revoked,
+	// with their expiry (Phase 39 step 6). Held in memory only, so nothing is
+	// live after a restart, as no action survives one.
+	mu   sync.Mutex
+	live map[string]time.Time
 }
 
 // NewIssuer wires an issuer. cfg carries the issuer and audience the API's

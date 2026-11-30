@@ -306,6 +306,7 @@ func runUnmergeablePass(t *testing.T, templateID, branch, newBranch string, list
 	// its Workspaces keeps for the pass, as bootstrap wires it (Phase 39 step 4).
 	server := pack.MCPServer(nil).WithWorkspaces(software.NewWorkspaces(work, time.Hour, time.Now))
 	svc.gateway = gateway.New(store, karakuriquota.Deps{}, nil)
+	server = withPackCredentials(t, svc.gateway, server)
 	if err := svc.gateway.ServePack(ctx, "software", server); err != nil {
 		t.Fatalf("serve the software pack: %v", err)
 	}
@@ -340,6 +341,9 @@ func runUnmergeablePass(t *testing.T, templateID, branch, newBranch string, list
 	obj := objective.Objective{
 		ID:    "obj-6a-" + objective.ObjectiveID(strings.NewReplacer("software.objective.", "", "_", "-").Replace(templateID)),
 		Title: tmpl.Title, Domain: "software", TemplateID: templateID, Constraints: tmpl.Constraints,
+		// A pack call's credential is scoped to a twin (Phase 39 step 6), so
+		// the repair runs for one, as every served objective does.
+		TwinID: "twin-6a",
 	}
 	if err := store.SaveObjective(ctx, obj); err != nil {
 		t.Fatalf("save objective: %v", err)

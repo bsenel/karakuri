@@ -162,6 +162,15 @@ that blocks it, and "unknown tool" would read as an oversight to work around
 rather than a decision. Resolving a checkpoint is a decision about who may
 approve, and it stays with a person.
 
+*Note, Phase 39 step 6 (ADR 028 section b).* A delegated agent may not reach a
+domain pack's acting tools through the gateway: this decision is unchanged and
+the served surface stays read-only. The authority decision is made on a plan in
+the loop's decide step; a served call has no plan and no objective, and the
+delegation credential is a viewer's. Approval stays off the tool surface.
+Enforcing it at the gateway, by refusing pack tools on the served surface, is
+the code of the step's second group. This is the step's decision, which the
+owner can change in review.
+
 ## Consequences
 
 - **Every MCP action on a fresh deployment waits for a person.** That is the
