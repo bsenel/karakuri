@@ -64,9 +64,20 @@ func loopStartCmd() *cobra.Command {
 
 func loopStatusCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:     "status <loop-id>",
-		Short:   "Get loop status",
-		Long:    "Get loop status. <loop-id> is the loop_id that krk loop start prints.",
+		Use:   "status <loop-id>",
+		Short: "Get loop status",
+		Long: `Get loop status. <loop-id> is the loop_id that krk loop start prints.
+
+  step          where the loop is: observe, reason, decide, act, verify
+                or learn
+  iteration     which iteration it is on
+  criteria_met  weighted share of success criteria met at the last
+                verify, from 0 to 1
+  paused        true while it waits for a checkpoint decision
+  stopped       present and true once somebody stopped the loop
+
+When paused is true, find the checkpoint with krk checkpoint list, read it
+with krk checkpoint get <id>, then decide with krk loop resume <loop-id>.`,
 		Example: `  krk loop status loop_123`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
