@@ -1226,13 +1226,6 @@ func noopObservation(id environment.EnvironmentID) environment.Observation {
 	}
 }
 
-// noopAct used to return Success=true — masking inactive adapters and
-// capabilities routed to the wrong env. Same lie PR #28 fixed for the
-// standalone noopEnv, missed here. Now reports failure honestly so the
-// audit log surfaces both (a) "adapter X is not active" and (b) "agent
-// targeted env Y with a capability Y doesn't handle". Callers (gitEnv,
-// ticketEnv, commsEnv, cliEnv) reach this when their adapter is nil/
-// inactive or when the agent routes an unknown capability.
 // statedOperator states the operator's trust on a result its environment left
 // operator, for the tools the pack's server serves since Phase 39 step 6. The
 // gateway reads a result stating no trust as third party (ADR 028 section b),
@@ -1245,6 +1238,13 @@ func statedOperator(res environment.ActionResult) environment.ActionResult {
 	return res
 }
 
+// noopAct used to return Success=true — masking inactive adapters and
+// capabilities routed to the wrong env. Same lie PR #28 fixed for the
+// standalone noopEnv, missed here. Now reports failure honestly so the
+// audit log surfaces both (a) "adapter X is not active" and (b) "agent
+// targeted env Y with a capability Y doesn't handle". Callers (gitEnv,
+// ticketEnv, commsEnv, cliEnv) reach this when their adapter is nil/
+// inactive or when the agent routes an unknown capability.
 func noopAct(a environment.Action) environment.ActionResult {
 	return environment.ActionResult{
 		Success: false,
