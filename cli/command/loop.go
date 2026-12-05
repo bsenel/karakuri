@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"net/http"
 
 	"github.com/bsenel/karakuri/cli/client"
 	"github.com/spf13/cobra"
@@ -130,9 +131,12 @@ that krk loop start prints; krk checkpoint list shows what the loop is waiting o
 				return err
 			}
 			body := buildResolveBody(c, decision, note, approver, removeActions, constraints, revisedConfidence)
-			data, _, err := api.Post("/loops/"+args[0]+"/resume", body)
+			data, status, err := api.Post("/loops/"+args[0]+"/resume", body)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("resume loop %s: %s\n`krk checkpoint list` shows what is waiting for a decision, and `krk loop status %s` where the run stands", args[0], refusal(data, status), args[0])
 			}
 			client.PrintOutput(data, output)
 			return nil
