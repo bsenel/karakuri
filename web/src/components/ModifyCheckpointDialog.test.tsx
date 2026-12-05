@@ -60,6 +60,19 @@ describe('ModifyCheckpointDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('stays open on Escape and a backdrop click while the submit is in flight', () => {
+    const onClose = vi.fn();
+    const onSubmit = vi.fn(() => new Promise<void>(() => {}));
+    render(<ModifyCheckpointDialog checkpoint={checkpoint()} onClose={onClose} onSubmit={onSubmit} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Submit modification' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    // The backdrop is the dialog's parent and has no role to query it by.
+    fireEvent.click(screen.getByRole('dialog').parentElement as HTMLElement);
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('announces a failed submit and stays open', async () => {
     const onClose = vi.fn();
     const onSubmit = vi.fn().mockRejectedValue(new Error('checkpoint already resolved'));

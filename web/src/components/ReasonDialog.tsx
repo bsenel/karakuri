@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { describe } from '@/api/useApi';
 
 // ReasonDialog asks why before a stop, a pause or a stop-all goes out (Phase
@@ -18,13 +18,19 @@ export function ReasonDialog({ title, confirmLabel, onClose, onConfirm }: Reason
   const [err, setErr] = useState<string | null>(null);
 
   // Escape closes the dialog, the same as Cancel and a click on the backdrop.
+  // None of the three does while a request is in flight: closing then would
+  // take a failure with it.
+  const dismiss = useCallback(() => {
+    if (!busy) onClose();
+  }, [busy, onClose]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') dismiss();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [dismiss]);
 
   const submit = async () => {
     setBusy(true);
@@ -41,7 +47,7 @@ export function ReasonDialog({ title, confirmLabel, onClose, onConfirm }: Reason
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={dismiss}>
       <div
         className="modal"
         role="dialog"
