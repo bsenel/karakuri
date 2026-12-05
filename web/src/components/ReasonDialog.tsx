@@ -51,6 +51,7 @@ export function ReasonDialog({ title, confirmLabel, onClose, onConfirm }: Reason
       >
         <h2 id={titleID}>{title}</h2>
         <textarea
+          autoFocus
           aria-label="Reason"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
