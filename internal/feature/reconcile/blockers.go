@@ -151,7 +151,7 @@ func (s *Service) noteBlockers(st *reconcile.State, outcome reconcile.Outcome, f
 	// longer lists is repaired, or its pull request is gone.
 	if fp != nil {
 		for _, branch := range fp.Unmergeable {
-			raise(reconcile.BlockerUnmergeablePR, branch)
+			raise(reconcile.BlockerUnmergeable, branch)
 		}
 	}
 
@@ -172,7 +172,7 @@ func (s *Service) noteBlockers(st *reconcile.State, outcome reconcile.Outcome, f
 				cleared = append(cleared, reconcile.Clear{Kind: b.Kind, Subject: b.Subject, At: at})
 				continue
 			}
-		case reconcile.BlockerPlanError, reconcile.BlockerPlanRefused, reconcile.BlockerPushedRefsViolation, reconcile.BlockerDeferredQuota, reconcile.BlockerUnmergeablePR:
+		case reconcile.BlockerPlanError, reconcile.BlockerPlanRefused, reconcile.BlockerPushedRefsViolation, reconcile.BlockerDeferredQuota, reconcile.BlockerUnmergeable:
 			if !raised[blockerKey{b.Kind, b.Subject}] {
 				cleared = append(cleared, reconcile.Clear{Kind: b.Kind, Subject: b.Subject, At: at})
 				continue
@@ -201,8 +201,8 @@ func noteNoProgress(st *reconcile.State, outcome reconcile.Outcome, fp *reconcil
 	if sha == "" {
 		return reconcile.Clear{}, false
 	}
-	moved := st.BranchSHA != "" && st.BranchSHA != sha
-	st.BranchSHA = sha
+	moved := st.TipSHA != "" && st.TipSHA != sha
+	st.TipSHA = sha
 	if moved || outcome.Converged {
 		st.StalledPasses = 0
 		if dropBlocker(st, reconcile.BlockerNoProgress, obj) {

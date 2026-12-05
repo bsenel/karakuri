@@ -56,7 +56,7 @@ func assembleDay(t *testing.T, svc *Service, until time.Time) digest.Digest {
 	return d
 }
 
-func waitingNumbers(w []digest.WaitingPullRequest) []int {
+func waitingNumbers(w []digest.WaitingProposal) []int {
 	out := make([]int, len(w))
 	for i, p := range w {
 		out[i] = p.Number
@@ -101,25 +101,25 @@ func TestDigestListsPullRequestsWaitingForAMergeWithTheReview(t *testing.T) {
 	d := assembleDay(t, svc, until)
 	sa, sb, sc := summaryOf(t, d, "obj-a"), summaryOf(t, d, "obj-b"), summaryOf(t, d, "obj-c")
 
-	if got, want := waitingNumbers(sa.WaitingPullRequests), []int{231, 236, 238, 240}; !equalInts(got, want) {
+	if got, want := waitingNumbers(sa.WaitingProposals), []int{231, 236, 238, 240}; !equalInts(got, want) {
 		t.Fatalf("stream a waiting = %v, want %v (open, not draft, by number, none of b's)", got, want)
 	}
-	want := []digest.WaitingPullRequest{
+	want := []digest.WaitingProposal{
 		{Number: 231, Title: "feat(report): oversight", URL: "https://forge/pr/231", Review: "approved", ReviewedHead: true},
 		{Number: 236, Title: "fix(cli): flag", Review: "none"},
 		{Number: 238, Title: "docs: notes", Review: "commented", ReviewedHead: true},
 		{Number: 240, Title: "feat(web): view", URL: "https://forge/pr/240", Review: "changes_requested"},
 	}
 	for i, w := range want {
-		if sa.WaitingPullRequests[i] != w {
-			t.Errorf("stream a waiting[%d] = %+v, want %+v", i, sa.WaitingPullRequests[i], w)
+		if sa.WaitingProposals[i] != w {
+			t.Errorf("stream a waiting[%d] = %+v, want %+v", i, sa.WaitingProposals[i], w)
 		}
 	}
-	if got := waitingNumbers(sb.WaitingPullRequests); !equalInts(got, []int{233}) {
+	if got := waitingNumbers(sb.WaitingProposals); !equalInts(got, []int{233}) {
 		t.Errorf("stream b waiting = %v, want only 233", got)
 	}
-	if len(sc.WaitingPullRequests) != 0 {
-		t.Errorf("quiet stream c waiting = %+v, want none", sc.WaitingPullRequests)
+	if len(sc.WaitingProposals) != 0 {
+		t.Errorf("quiet stream c waiting = %+v, want none", sc.WaitingProposals)
 	}
 	// A readable forge with nothing waiting is not blind.
 	for _, s := range []digest.ObjectiveSummary{sa, sb, sc} {
@@ -155,8 +155,8 @@ func TestDigestSaysWhenPullRequestsCannotBeRead(t *testing.T) {
 			d := assembleDay(t, svc, until)
 			for _, id := range []string{"obj-a", "obj-b"} {
 				s := summaryOf(t, d, id)
-				if len(s.WaitingPullRequests) != 0 {
-					t.Errorf("%s waiting = %+v, want none listed", id, s.WaitingPullRequests)
+				if len(s.WaitingProposals) != 0 {
+					t.Errorf("%s waiting = %+v, want none listed", id, s.WaitingProposals)
 				}
 				b, ok := blockOf(s.Blocks, digest.BlockRemoteUnreadable)
 				if !ok {

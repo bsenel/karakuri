@@ -120,10 +120,10 @@ type Verdict struct {
 // adjustment rather than the declared value.
 //
 // ev is where the plan's material came from. It is a parameter rather than a
-// new branch over existing inputs because the bounds saw no observations and no
+// new conditional over existing inputs because the bounds saw no observations and no
 // per-action provenance at all: everything the policy knew was about the plan,
 // and nothing about what the plan was drafted from. Adding the input is the
-// change; the branch is the small part.
+// change; the conditional is the small part.
 //
 // The order of the checks is load-bearing. A more specific reason wins: a plan
 // that is both under-confident and unbounded reports the confidence, because
@@ -153,7 +153,7 @@ func (b AuthorityBounds) Decide(confidence, threshold float64, plannedCapabiliti
 
 	// 2. Delivered work. A plan whose write names work an observation says is
 	// already done goes to a human with where it was done: redoing it is at
-	// best wasted and at worst a second pull request racing the first. It
+	// best wasted and at worst a second proposal racing the first. It
 	// comes before confidence and the approval set because it is a fact about
 	// this plan a reviewer checks in one click, where those say nothing about
 	// this plan in particular.
@@ -179,7 +179,7 @@ func (b AuthorityBounds) Decide(confidence, threshold float64, plannedCapabiliti
 	// put it there. RequiresApprovalFor is written when an agent is written, and
 	// these IDs are read off a server at boot — an operator who wanted them
 	// gated had no name to list, and one who did not want them gated would have
-	// got autonomy over a tool nobody in this repository wrote. So the default is
+	// got autonomy over a tool nobody in this codebase wrote. So the default is
 	// here, in the policy, and it is the third of ADR 022's four bounds: every
 	// MCP action escalates on a fresh deployment.
 	if !v.Escalate && (len(b.RequiresApprovalFor) > 0 || len(plannedCapabilities) > 0) {

@@ -516,8 +516,8 @@ func buildResumeNotice(sc *stepContext) string {
 	var b strings.Builder
 	b.WriteString("The previous pass on this objective was cut off before it finished. " +
 		"Continue it; do not start the work again, and do not open a second branch or a second pull request.\n")
-	if r.Branch != "" {
-		fmt.Fprintf(&b, "Its branch is %s. Push further work to that branch.\n", r.Branch)
+	if r.Ref != "" {
+		fmt.Fprintf(&b, "Its branch is %s. Push further work to that branch.\n", r.Ref)
 	}
 	switch {
 	case r.CommitsUnreadable != "":
@@ -560,9 +560,9 @@ func buildUnblockNotice(sc *stepContext) string {
 	// with no blocker is shown no blocker wording at all.
 	b.WriteString("You may add 'remedy' (plain text) to the JSON object: the fix this plan applies to this blocker. " +
 		"It is kept as a hint for a later blocker of the same kind and grants no authority.\n")
-	if u.PullRequest > 0 {
+	if u.Proposal > 0 {
 		fmt.Fprintf(&b, "Your first action posts the diagnosis as a comment on pull request #%d: Write the finding to a file in the worktree, "+
-			"then run `gh pr comment %d --body-file <that file>`. Do this before any other action.\n", u.PullRequest, u.PullRequest)
+			"then run `gh pr comment %d --body-file <that file>`. Do this before any other action.\n", u.Proposal, u.Proposal)
 	}
 	if u.Remedy != "" {
 		fmt.Fprintf(&b, "The remedy declared for this kind of blocker: %s\n", u.Remedy)

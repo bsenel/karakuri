@@ -120,7 +120,7 @@ func TestEachSignalYieldsOneBlocker(t *testing.T) {
 			f.loops.refused = "action outside the bounds' limits"
 			return "obj-1"
 		}},
-		{name: "unmergeable pull request", kind: reconcile.BlockerUnmergeablePR, seed: func(f *fixture) string {
+		{name: "unmergeable pull request", kind: reconcile.BlockerUnmergeable, seed: func(f *fixture) string {
 			f.listUnmergeable("karakuri/phase-99-x")
 			return "karakuri/phase-99-x"
 		}},
@@ -151,8 +151,8 @@ func TestOneUnmergeableBlockerPerListedBranch(t *testing.T) {
 	f.pass(t, obj.ID, reconcile.TriggerManual)
 
 	wantBlockers(t, f.state(t, obj.ID),
-		reconcile.Blocker{Kind: reconcile.BlockerUnmergeablePR, Subject: "karakuri/phase-99-x", Count: 1},
-		reconcile.Blocker{Kind: reconcile.BlockerUnmergeablePR, Subject: "karakuri/phase-99-y", Count: 1},
+		reconcile.Blocker{Kind: reconcile.BlockerUnmergeable, Subject: "karakuri/phase-99-x", Count: 1},
+		reconcile.Blocker{Kind: reconcile.BlockerUnmergeable, Subject: "karakuri/phase-99-y", Count: 1},
 	)
 }
 
@@ -166,7 +166,7 @@ func TestAnUnmergeableBranchNoLongerListedClearsItsBlocker(t *testing.T) {
 	f.move(branchEnvironment, "tip-after-first-repair")
 	f.again(t, obj.ID)
 	wantBlockers(t, f.state(t, obj.ID),
-		reconcile.Blocker{Kind: reconcile.BlockerUnmergeablePR, Subject: "karakuri/phase-99-y", Count: 2},
+		reconcile.Blocker{Kind: reconcile.BlockerUnmergeable, Subject: "karakuri/phase-99-y", Count: 2},
 	)
 
 	f.listUnmergeable()

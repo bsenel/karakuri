@@ -116,7 +116,7 @@ func TestWithNoBlockerThePromptIsUnchanged(t *testing.T) {
 // pull request, with tools the stream already has: Write, then gh pr comment.
 func TestABlockerWithAnOpenPullRequestTellsThePlannerToCommentTheDiagnosis(t *testing.T) {
 	prompt := firstPrompt(t, func(r *coreloop.Request) {
-		r.Unblock = &coreloop.Unblock{Kind: "unmergeable_pr", Subject: "karakuri/x", Count: 2, PullRequest: 152}
+		r.Unblock = &coreloop.Unblock{Kind: "unmergeable_pr", Subject: "karakuri/x", Count: 2, Proposal: 152}
 	})
 	for _, want := range []string{"first action", "comment", "Write", "gh pr comment 152 --body-file"} {
 		if !strings.Contains(prompt, want) {

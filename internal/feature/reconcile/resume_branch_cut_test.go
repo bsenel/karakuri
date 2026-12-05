@@ -186,11 +186,11 @@ func TestTheBriefNamesTheCutPassBranchNotThePreviousPassBranch(t *testing.T) {
 	if brief == nil {
 		t.Fatal("the pass after a pass cut off by the quota got no brief")
 	}
-	if brief.Branch == branchA {
+	if brief.Ref == branchA {
 		t.Errorf("the brief named the previous pass's branch %q, want the cut pass's %q", branchA, branchB)
 	}
-	if brief.Branch != branchB {
-		t.Errorf("brief.Branch = %q, want %q: the branch the cut loop's plan named", brief.Branch, branchB)
+	if brief.Ref != branchB {
+		t.Errorf("brief.Ref = %q, want %q: the branch the cut loop's plan named", brief.Ref, branchB)
 	}
 	if slices.Contains(brief.Commits, "aaa111") {
 		t.Errorf("the brief named the previous pass's commits %v as must-not-plan-again", brief.Commits)
@@ -224,7 +224,7 @@ func TestTheBriefOfACutPassWithNoSavedPlanSaysItsBranchIsUnknown(t *testing.T) {
 	if brief == nil {
 		t.Fatal("the pass after a pass cut off by the quota got no brief")
 	}
-	if brief.Branch == branchA {
+	if brief.Ref == branchA {
 		t.Errorf("the brief named the previous pass's branch %q for a cut pass that saved no plan", branchA)
 	}
 	if len(brief.Commits) != 0 {

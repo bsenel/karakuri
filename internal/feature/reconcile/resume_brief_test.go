@@ -179,8 +179,8 @@ func TestThePassAfterACutOffPassIsGivenItsBranchAndWhatIsLeft(t *testing.T) {
 			if got == nil {
 				t.Fatal("request.Resume is nil, want the branch's commits and the unsettled criteria")
 			}
-			if got.Branch != "karakuri/phase-40-step-09-quota-order" {
-				t.Errorf("Resume.Branch = %q, want the stream's branch", got.Branch)
+			if got.Ref != "karakuri/phase-40-step-09-quota-order" {
+				t.Errorf("Resume.Ref = %q, want the stream's branch", got.Ref)
 			}
 			if !reflect.DeepEqual(got.Commits, resumeCommits) {
 				t.Errorf("Resume.Commits = %v, want %v", got.Commits, resumeCommits)

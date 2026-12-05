@@ -49,7 +49,7 @@ func (s *Service) readPullRequests(ctx context.Context, twinID string) ([]Stream
 
 // waitingFor lists the open, non-draft pull requests of one stream by number.
 // When they could not be read it lists none and returns the block that says so.
-func waitingFor(prs []StreamPullRequest, readErr error, objectiveID objective.ObjectiveID, at time.Time) ([]digest.WaitingPullRequest, *digest.Block) {
+func waitingFor(prs []StreamPullRequest, readErr error, objectiveID objective.ObjectiveID, at time.Time) ([]digest.WaitingProposal, *digest.Block) {
 	if readErr != nil {
 		return nil, &digest.Block{
 			Kind:   digest.BlockRemoteUnreadable,
@@ -57,12 +57,12 @@ func waitingFor(prs []StreamPullRequest, readErr error, objectiveID objective.Ob
 			At:     at,
 		}
 	}
-	var out []digest.WaitingPullRequest
+	var out []digest.WaitingProposal
 	for _, p := range prs {
 		if p.ObjectiveID != string(objectiveID) || p.State != "open" || p.Draft {
 			continue
 		}
-		out = append(out, digest.WaitingPullRequest{
+		out = append(out, digest.WaitingProposal{
 			Number: p.Number, Title: p.Title, URL: p.URL,
 			Review: p.Review, ReviewedHead: p.ReviewedHead,
 		})

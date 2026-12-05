@@ -330,8 +330,8 @@ func (s *Service) reconcileNow(
 		brief.Recalled = s.recalledRemedies(ctx, def.ID, brief.Kind)
 		// An unmergeable_pr blocker's subject is the branch; the pass posts
 		// its diagnosis on the open pull request whose head that branch is.
-		if brief.Kind == string(reconcile.BlockerUnmergeablePR) {
-			brief.PullRequest = fp.PullRequests[brief.Subject]
+		if brief.Kind == string(reconcile.BlockerUnmergeable) {
+			brief.Proposal = fp.Proposals[brief.Subject]
 		}
 	}
 
@@ -497,7 +497,7 @@ func (s *Service) resumeBrief(ctx context.Context, obj objective.Objective) *cor
 		return resume
 	}
 	branch, commits, rerr := s.branchCommits(withCutLoop(ctx, prev.LoopID), obj)
-	resume.Branch = branch
+	resume.Ref = branch
 	if rerr != nil {
 		resume.CommitsUnreadable = rerr.Error()
 		return resume

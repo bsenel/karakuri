@@ -56,7 +56,7 @@ func (s *Service) Assemble(ctx context.Context, twinID string, since, until time
 		titles[obj.ID] = obj.Title
 		sum := s.summarise(ctx, obj, since, until)
 		var blind *digest.Block
-		sum.WaitingPullRequests, blind = waitingFor(pulls, pullsErr, obj.ID, until)
+		sum.WaitingProposals, blind = waitingFor(pulls, pullsErr, obj.ID, until)
 		if blind != nil {
 			sum.Blocks = append(sum.Blocks, *blind)
 			sort.SliceStable(sum.Blocks, func(i, j int) bool { return sum.Blocks[i].Kind < sum.Blocks[j].Kind })

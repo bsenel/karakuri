@@ -1,7 +1,7 @@
 package reconcile
 
 // Phase 40 step 14b, owner's review Blocker 1: the planner is told to post its
-// diagnosis on the stream's pull request only when Unblock.PullRequest is set,
+// diagnosis on the stream's pull request only when Unblock.Proposal is set,
 // so reconcile must fill it on the real pass path. For unmergeable_pr the
 // blocker's subject is the branch, and the pull request is the one whose head
 // is that branch, as the sensed snapshot names it. The loop's half (a set
@@ -36,7 +36,7 @@ func TestAnUnmergeableBlockerNamesTheStreamsPullRequestOnItsBranch(t *testing.T)
 	f, obj := plainStream(t)
 	f.listUnmergeablePRs(map[string]int{blockedBranch: 152, "karakuri/phase-99-y": 153})
 
-	req := unblockRequest(t, f, obj, blk(reconcile.BlockerUnmergeablePR, blockedBranch, 3, t0))
+	req := unblockRequest(t, f, obj, blk(reconcile.BlockerUnmergeable, blockedBranch, 3, t0))
 
 	if req.Unblock == nil {
 		t.Fatal("request.Unblock is nil, want the unmergeable_pr blocker")
@@ -44,9 +44,9 @@ func TestAnUnmergeableBlockerNamesTheStreamsPullRequestOnItsBranch(t *testing.T)
 	if req.Unblock.Subject != blockedBranch {
 		t.Fatalf("Unblock.Subject = %q, want %q", req.Unblock.Subject, blockedBranch)
 	}
-	if req.Unblock.PullRequest != 152 {
-		t.Errorf("Unblock.PullRequest = %d, want 152: the open pull request whose head is %s, so the planner is told to post its diagnosis there",
-			req.Unblock.PullRequest, blockedBranch)
+	if req.Unblock.Proposal != 152 {
+		t.Errorf("Unblock.Proposal = %d, want 152: the open pull request whose head is %s, so the planner is told to post its diagnosis there",
+			req.Unblock.Proposal, blockedBranch)
 	}
 }
 
@@ -57,11 +57,11 @@ func TestABlockerWithNoOpenPullRequestOnItsSubjectNamesNone(t *testing.T) {
 	}{
 		"no pull request listed": {
 			listed:  nil,
-			blocker: blk(reconcile.BlockerUnmergeablePR, blockedBranch, 3, t0),
+			blocker: blk(reconcile.BlockerUnmergeable, blockedBranch, 3, t0),
 		},
 		"a pull request on another branch only": {
 			listed:  map[string]int{"karakuri/phase-99-y": 153},
-			blocker: blk(reconcile.BlockerUnmergeablePR, blockedBranch, 3, t0),
+			blocker: blk(reconcile.BlockerUnmergeable, blockedBranch, 3, t0),
 		},
 		"a blocker whose subject is not a branch": {
 			listed:  map[string]int{blockedBranch: 152},
@@ -76,9 +76,9 @@ func TestABlockerWithNoOpenPullRequestOnItsSubjectNamesNone(t *testing.T) {
 			if req.Unblock == nil {
 				t.Fatal("request.Unblock is nil, want the blocker")
 			}
-			if req.Unblock.PullRequest != 0 {
-				t.Errorf("Unblock.PullRequest = %d, want 0: no open pull request is on %q, so no comment is asked for",
-					req.Unblock.PullRequest, tc.blocker.Subject)
+			if req.Unblock.Proposal != 0 {
+				t.Errorf("Unblock.Proposal = %d, want 0: no open pull request is on %q, so no comment is asked for",
+					req.Unblock.Proposal, tc.blocker.Subject)
 			}
 		})
 	}
