@@ -13,7 +13,7 @@ import (
 // webCmd runs the React dev server in web/ (npm run dev). Convenience wrapper
 // so `krk web` is symmetrical with the server-side `make run-server`.
 //
-// Requires Node 18+ and the web/ workspace's node_modules to be present
+// Requires Node 20.19+, 22.12+ or 24+ (web/package.json engines) and the web/ workspace's node_modules to be present
 // (`npm install` once before first use). The dev server proxies /api → the
 // Karakuri API on :8080 (configured in web/vite.config.ts).
 func webCmd() *cobra.Command {
@@ -22,7 +22,7 @@ func webCmd() *cobra.Command {
 		Use:   "web",
 		Short: "Launch the React dev server (web/) — proxies to :8080",
 		Long: `Runs 'npm run dev' in web/, so it must be started from the Karakuri repo
-root and needs Node 18+. The dev server proxies /api to the Karakuri API on
+root and needs Node 20.19+, 22.12+ or 24+. The dev server proxies /api to the Karakuri API on
 :8080, so start the server first.
 
 Pass --install the first time, or after web/package.json changes, to run
@@ -53,7 +53,7 @@ func run(name string, args ...string) error {
 	}
 	err := cmd.Run()
 	if errors.Is(err, exec.ErrNotFound) {
-		return fmt.Errorf("%w\nInstall Node 18 or newer, which provides %s, then run krk web --install", err, name)
+		return fmt.Errorf("%w\nInstall Node 20.19+, 22.12+ or 24+, which provides %s, then run krk web --install", err, name)
 	}
 	if err != nil {
 		return fmt.Errorf("%s %s: %w\nSee the npm output above; if dependencies are missing, run krk web --install", name, strings.Join(args, " "), err)

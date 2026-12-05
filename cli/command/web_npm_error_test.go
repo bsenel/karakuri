@@ -21,7 +21,7 @@ func TestWebWithoutNpmSaysToInstallNode(t *testing.T) {
 	if err == nil {
 		t.Fatal("run without npm succeeded, want an error")
 	}
-	for _, want := range []string{"npm", "Install Node 18", "krk web --install"} {
+	for _, want := range []string{"npm", "Install Node 20.19+", "krk web --install"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not contain %q", err, want)
 		}
