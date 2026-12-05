@@ -3,9 +3,14 @@ package command
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/bsenel/karakuri/cli/client"
 )
 
 // client.PrintOutput writes to os.Stdout, not to the command's writer.
@@ -31,7 +36,7 @@ func captureRefusalStdout(t *testing.T, run func()) string {
 func assertRefused(t *testing.T, args []string, want ...string) {
 	t.Helper()
 	for _, status := range []int{http.StatusConflict, http.StatusInternalServerError} {
-		_, apiURL := startCreateServer(t, status, "server says no\n")
+		apiURL := startRefusingServer(t, status)
 		var stderr string
 		var err error
 		stdout := captureRefusalStdout(t, func() {
@@ -53,6 +58,34 @@ func assertRefused(t *testing.T, args []string, want ...string) {
 			t.Errorf("stderr claims a stop that was refused: %q", stderr)
 		}
 	}
+}
+
+// startRefusingServer is startCreateServer for any method: a DELETE has no
+// JSON body, which startCreateServer insists on.
+func startRefusingServer(t *testing.T, status int) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "server says no", status)
+	}))
+	t.Cleanup(srv.Close)
+	apiURL := srv.URL + "/api/v1"
+	t.Setenv("KARAKURI_CREDENTIALS", filepath.Join(t.TempDir(), "credentials.json"))
+	if err := client.SaveSession(apiURL, client.Session{
+		AccessToken: "test-token", ExpiresAt: time.Now().Add(time.Hour),
+	}); err != nil {
+		t.Fatalf("save session: %v", err)
+	}
+	t.Cleanup(func() { api = nil })
+	return apiURL
+}
+
+func TestQuotaSetUnsetResetRefused(t *testing.T) {
+	assertRefused(t, []string{"quota", "set", "--tier", "adapter", "--cap", "5", "--reason", "r"},
+		"set limit for tier adapter", "krk quota tiers")
+	assertRefused(t, []string{"quota", "unset", "adapter"},
+		"unset limit for tier adapter", "krk quota tiers")
+	assertRefused(t, []string{"quota", "reset", "--twin", "t_1"},
+		"reset quota for twin t_1", "krk quota show --twin t_1")
 }
 
 func TestLoopStartRefused(t *testing.T) {
