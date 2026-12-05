@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { LoginModal } from '@/auth/LoginModal';
 import { Layout } from '@/components/Layout';
@@ -72,7 +72,22 @@ function Shell() {
             </Suspense>
           }
         />
+        <Route path="*" element={<NotFound home={landingFor(can)} />} />
       </Route>
     </Routes>
+  );
+}
+
+// Without this an address that matches nothing renders a blank page.
+function NotFound({ home }: { home: string }) {
+  const { pathname } = useLocation();
+  return (
+    <>
+      <h1>Page not found</h1>
+      <p className="muted">
+        There is no page at <span className="mono">{pathname}</span>.
+      </p>
+      <p><Link to={home}>Go to the start page</Link></p>
+    </>
   );
 }
