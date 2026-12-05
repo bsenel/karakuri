@@ -88,6 +88,17 @@ func TestQuotaSetUnsetResetRefused(t *testing.T) {
 		"reset quota for twin t_1", "krk quota show --twin t_1")
 }
 
+func TestObjectiveReadsRefused(t *testing.T) {
+	assertRefused(t, []string{"objective", "get", "obj_1"},
+		"get objective obj_1", "krk objective list")
+	assertRefused(t, []string{"objective", "list"},
+		"list objectives", "krk objective list --help")
+	assertRefused(t, []string{"objective", "criteria", "obj_1"},
+		"objective obj_1", "krk objective list")
+	assertRefused(t, []string{"objective", "templates"},
+		"list objective templates", "krk objective templates --help")
+}
+
 func TestLoopStartRefused(t *testing.T) {
 	assertRefused(t, []string{"loop", "start", "obj_1", "--twin", "t_1"},
 		"start loop for objective obj_1", "krk objective get obj_1")

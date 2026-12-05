@@ -126,9 +126,12 @@ func objectiveGetCmd() *cobra.Command {
 		Example: `  krk objective get obj_123`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Get("/objectives/" + args[0])
+			data, status, err := api.Get("/objectives/" + args[0])
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("get objective %s: %s\n`krk objective list` shows each objective's ID", args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil
@@ -153,9 +156,12 @@ func objectiveListCmd() *cobra.Command {
 			if status != "" {
 				path += sep + "status=" + status
 			}
-			data, _, err := api.Get(path)
+			data, status, err := api.Get(path)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list objectives: %s\n`krk objective list --help` shows the filters it takes", refusal(data, status))
 			}
 			printList(c, data, "objectives", createWith("krk objective create"))
 			return nil
@@ -176,9 +182,12 @@ func objectiveCriteriaCmd() *cobra.Command {
 		Example: `  krk objective criteria obj_123`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			data, _, err := api.Get("/objectives/" + args[0])
+			data, status, err := api.Get("/objectives/" + args[0])
 			if err != nil {
 				return fmt.Errorf("objective %s: %w", args[0], err)
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("objective %s: %s\n`krk objective list` shows each objective's ID", args[0], refusal(data, status))
 			}
 			if output != "pretty" {
 				client.PrintOutput(data, output)
@@ -296,9 +305,12 @@ func objectiveTemplatesCmd() *cobra.Command {
   krk objective create --title "Ship the export endpoint" --twin t_7f2a \
       --template software.objective.delivery`,
 		RunE: func(c *cobra.Command, _ []string) error {
-			data, _, err := api.Get("/objectives/templates")
+			data, status, err := api.Get("/objectives/templates")
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list objective templates: %s\n`krk objective templates --help` shows how the command is used", refusal(data, status))
 			}
 			printList(c, data, "objective templates", "")
 			return nil
