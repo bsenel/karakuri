@@ -100,6 +100,23 @@ describe('AuditPage', () => {
     expect(screen.queryByText('no payload')).not.toBeInTheDocument();
   });
 
+  it('ties an expanded row to the payload it opened', async () => {
+    get.mockResolvedValue([
+      { id: 'ev-1', kind: 'approval', created_at: '2026-10-01T10:00:00Z', payload_json: '' },
+    ]);
+
+    renderPage();
+    const row = await screen.findByRole('button', { name: /ev-1/ });
+    expect(row).not.toHaveAttribute('aria-controls');
+
+    fireEvent.click(row);
+    expect(row).toHaveAttribute('aria-controls', 'audit-payload-ev-1');
+    expect(document.getElementById('audit-payload-ev-1')).toHaveTextContent('no payload');
+
+    fireEvent.click(row);
+    expect(row).not.toHaveAttribute('aria-controls');
+  });
+
   it('names the region that holds the events', async () => {
     get.mockResolvedValue([
       { id: 'ev-1', kind: 'approval', created_at: '2026-10-01T10:00:00Z', payload_json: '' },
