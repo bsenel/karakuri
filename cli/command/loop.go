@@ -122,7 +122,9 @@ func loopResumeCmd() *cobra.Command {
 		Use:   "resume <loop-id>",
 		Short: "Resume a paused loop with a checkpoint decision",
 		Long: `Resume a paused loop with a checkpoint decision. <loop-id> is the loop_id
-that krk loop start prints; krk checkpoint list shows what the loop is waiting on.`,
+that krk loop start prints; krk checkpoint list shows what the loop is waiting on.
+
+` + decisionHelp,
 		Example: `  # Let the plan go ahead as drafted
   krk loop resume loop_123 --decision approve --note "plan looks right"
 
