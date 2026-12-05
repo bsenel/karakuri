@@ -16,6 +16,11 @@ type HealthHandler struct {
 	RepoPath  string
 }
 
+// Details is compile scaffolding for Phase 47 step 1: not implemented, not mounted.
+func (h *HealthHandler) Details(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 func (h *HealthHandler) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{

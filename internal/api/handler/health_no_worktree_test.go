@@ -14,7 +14,7 @@ import (
 )
 
 // Phase 39 step 4, slice S3: git.WorktreeManager leaves the core's wiring, so
-// GET /health has no worktree manager to report on. git.worktree_manager is
+// GET /health/details has no worktree manager to report on. git.worktree_manager is
 // gone; git.repo_path stays as it was. The handler is built without naming
 // the Worktrees field so this test compiles before and after it goes.
 func TestHealthNamesNoWorktree(t *testing.T) {
@@ -25,7 +25,7 @@ func TestHealthNamesNoWorktree(t *testing.T) {
 		RepoPath:  "/srv/karakuri",
 	}
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
+	h.Details(w, httptest.NewRequest(http.MethodGet, "/api/v1/health/details", nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)
 	}
@@ -35,15 +35,15 @@ func TestHealthNamesNoWorktree(t *testing.T) {
 	}
 
 	for _, k := range worktreeKeys(body, "") {
-		t.Errorf("GET /health has the field %q; the core holds no worktree manager, the software pack keeps its own worktrees", k)
+		t.Errorf("GET /health/details has the field %q; the core holds no worktree manager, the software pack keeps its own worktrees", k)
 	}
 
 	git, ok := body["git"].(map[string]any)
 	if !ok {
-		t.Fatalf("GET /health git = %#v, want an object with repo_path", body["git"])
+		t.Fatalf("GET /health/details git = %#v, want an object with repo_path", body["git"])
 	}
 	if git["repo_path"] != "/srv/karakuri" {
-		t.Errorf("GET /health git.repo_path = %v, want %q unchanged", git["repo_path"], "/srv/karakuri")
+		t.Errorf("GET /health/details git.repo_path = %v, want %q unchanged", git["repo_path"], "/srv/karakuri")
 	}
 }
 
