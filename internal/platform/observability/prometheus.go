@@ -17,7 +17,7 @@ import (
 //
 //   - Scrape (always available when registered). The exporter is itself an
 //     http.Handler; the API server mounts it at GET /metrics outside the
-//     bearer-auth scope so Prometheus scrapers reach it without a token.
+//     login scope, behind the exporter's own scrape token.
 //     ExportMetrics records the latest value per (metric_name, sorted-labels).
 //
 //   - Push (optional). When PROMETHEUS_PUSHGATEWAY_URL is set, ExportMetrics
