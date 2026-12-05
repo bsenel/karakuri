@@ -60,6 +60,9 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41 and 47 are Completed) | **Planned** |
 | 48    | Independent Groups Run in Parallel         | **Planned**   |
 | 49    | A Bound That Says No Delegation Is Kept     | **Planned**   |
+| 50    | An Approved Action Is Re-checked When It Runs | **Planned** |
+| 51    | A Model Call Has One Deadline, Retries Included | **Planned** |
+| 52    | The Audit Row Records the Model That Answered | **Planned** |
 
 
 ---
@@ -7204,6 +7207,177 @@ what an approval after third-party text buys (Phase 46, Planned) or whether
 the repository's checks run before a delegated push (Phase 45, Planned). It
 does not touch `CanModifyObjective`; whether anything reads that field was
 not checked for this phase.
+
+---
+
+## Phase 50 — An Approved Action Is Re-checked When It Runs (Planned)
+
+**Kind: DEMAND.** From docs/research/discovery-2026-11-22.md, '## Fit and
+bets', ranking candidate 1 ('passes the bar'), resting on part 6 feasibility
+row F1. Three organisations' trackers ask for an approval bound to the action
+and run it was given for, or for authority re-checked after a wait:
+openai-agents-python #5413, "Approval decision transfers across runs when call
+ID is reused", open
+(https://github.com/openai/openai-agents-python/issues/5413, read 2026-11-27,
+[Q]); langgraph #8102, a pre-execution policy hook, closed not planned on
+2026-10-16 (https://github.com/langchain-ai/langgraph/issues/8102, read
+2026-11-27, [Q]/[E]); and Temporal forum t/19610 on authorization drift in
+long-running workflows (https://community.temporal.io/t/19610, read
+2026-11-27, title only). The demand is partial: the wait itself has one clean
+source (t/19610); the bind-to-action neighbour has two organisations.
+
+**Goal:** between an approval and the act, a loop re-checks the approved
+actions against the bounds as they are then, on both approve paths; a check
+that would now refuse them stops the act and the audit log says why, and an
+escalation the human already answered does not ask again.
+
+**Why.** Read at main ee81792 (docs/research/discovery-2026-11-29.md,
+'Verification of Phases 50 to 52'). Both approve paths act on the plan as
+decided: the restored one on `approved.observed, approved.plan`
+(`internal/feature/loop/runner.go:250-261`), deliberately, by Phase 40 step
+5; the in-process one falls through from the decision
+(`runner.go:333-378`) to `stepAct` (`:415`) with neither `stepObserve` nor
+`stepDecide` again. The bounds are read once per run start
+(`runner.go:121`, `:158`; `decide.go:92`). Nothing after the decision
+enforces them: the gateway charges quota, audits and passes `Bounds` to a
+pack's server (`internal/feature/gateway/gateway.go:113-121`, `:268-308`),
+and the software pack's server never reads them
+(`domains/software/mcp_server.go:73-95`); its act-time checks
+(`domains/software/environments.go:1032-1038`) catch a push to an undeclared
+branch or path after the fact. Re-running `DecideActions`
+(`internal/core/agent/limits.go:127`) on unchanged inputs would return the
+same escalation the human just answered, so the re-check must act on a
+refusal only. Not read: whether a running twin's bounds can change between
+approval and act; if they cannot, the re-check matters only for a restored
+loop, whose restart re-reads them.
+
+**Steps.**
+1. **Re-check before act, refusals only.** On both approve paths, run the
+   bounds as `SelectAgent` returns them now against the approved actions
+   (`DecideActions` in `internal/core/agent/limits.go`); act only if the
+   verdict does not refuse, and treat an escalation as already answered
+   (`internal/feature/loop/runner.go`, tests). Do not observe or reason
+   again: that would put a plan nobody saw in front of the approval (Phase 40
+   step 5).
+2. **Refuse with a reason.** A refusal writes an audit row naming the action
+   and the bound, and the run ends with a distinct outcome instead of acting
+   (`internal/feature/loop/runner.go`, tests).
+
+**Acceptance.**
+- `go test ./internal/feature/loop/...` holds a case where the bounds narrow
+  between approval and action and the action is not taken, one where nothing
+  changes and it is, and one where an approved escalation is not escalated
+  again.
+- `go test ./...` passes.
+
+**What this is not.** It does not change what an approval after third-party
+text buys (Phase 46, Planned), nor refuse an answer to a superseded
+checkpoint, which is built (Phase 40, `internal/feature/checkpoint/service.go:195-197`).
+It does not bind approvals to a call id across runs in the API; the sources
+name that neighbour and this phase leaves it to step 1's findings.
+
+---
+
+## Phase 51 — A Model Call Has One Deadline, Retries Included (Planned)
+
+**Kind: DEMAND.** From docs/research/discovery-2026-11-22.md, '## Fit and
+bets', ranking candidate 2 ('passes the bar'), resting on part 6 feasibility
+row F4. Users of two organisations' tools report a configured timeout that is
+not honoured end to end: claude-code #110211 and #112366
+(https://github.com/anthropics/claude-code/issues/110211 and /112366, read
+2026-11-27, [Q]) and BerriAI's litellm #49751, carried from
+docs/research/discovery-2026-11-15.md and not re-read this cycle. Counts are
+low: 2 and 1 comments.
+
+**Goal:** each reason step's model calls, its rate-limit wait and retry and
+its parse retry included, run under one deadline, and a step that hits it
+ends with a timeout the loop's outcome names.
+
+**Why.** Read at main ee81792 (docs/research/discovery-2026-11-29.md,
+'Verification of Phases 50 to 52'): the retries live in the loop, not in
+`internal/platform/llm`: `internal/feature/loop/reason.go:100-116` calls the
+model, waits once on a rate limit (capped at 30 s, `:224-236`) and calls
+again, and `:135-150` calls a third time when the plan does not parse. None
+of these calls has a deadline: the loop runs on
+`s.track(context.Background(), id)` (`internal/feature/loop/service.go:453`),
+`internal/platform/agent/factory.go:80-85` passes that context unchanged,
+the CLI adapters end only with it (`claude_cli.go:73`, `gemini_cli.go:35`),
+and neither HTTP client Karakuri hands langchaingo (`customer.go:57-67`) nor
+langchaingo v0.1.15's own default (`httputil/transport.go:20-22`) sets a
+`Timeout`. Not read: the googleai client behind `gemini.go`.
+
+**Steps.**
+1. **One deadline per reason step.** In `internal/feature/loop/reason.go`,
+   derive one context with a deadline from a config value (default in
+   `config/default.yaml`) and run all of the step's `sc.agent.Run` calls and
+   the rate-limit wait under it.
+2. **Name the failure.** A deadline hit ends the iteration with a reason
+   that names the timeout, the way `reason.go:111-115` names a rate limit,
+   instead of a placeholder plan (`internal/feature/loop`, tests).
+
+**Acceptance.**
+- `go test ./internal/feature/loop/...` holds a case where a provider that
+  never answers is stopped at the deadline, and one where a rate-limited
+  call and its retry together exceed it.
+- `go test ./...` passes.
+
+**What this is not.** It does not add timeouts to tools, hooks or delegated
+CLIs, whose timeouts already sit in config, and it does not change retry
+counts or backoff.
+
+---
+
+## Phase 52 — The Audit Row Records the Model That Answered (Planned)
+
+**Kind: FRONTIER BET.** From docs/research/discovery-2026-11-22.md, '## Fit
+and bets', ranking candidate 3 ('passes the bar'), resting on part 6
+feasibility row F6. **The bet:** providers will answer a pinned model id with
+a different model, so an audit row that stores the id Karakuri asked for will
+misstate what decided. **Evidence:** the Google AI Studio changelog announces
+rerouting of `gemini-2.5-pro` from 2026-12-01 (entry dated 2026-11-02,
+https://aistudio.google.com/docs/changelog, read 2026-11-27, [E] extract, not
+quoted); one primary source. **What would prove it wrong:** no provider
+reroutes a pinned model id within the next two discovery cycles, or the audit
+row already stores the response's model id.
+
+**Goal:** the audit row's `Model`, empty today on every shipped adapter, is
+the model id the provider's response names, and a mismatch with the requested
+id is visible.
+
+**Why.** Read at main ee81792 (docs/research/discovery-2026-11-29.md,
+'Verification of Phases 50 to 52'): the audit row's `Model`
+(`internal/platform/storage/adapter.go:129-130`) is written from
+`Output.Model` (`internal/feature/loop/reason.go:168`, `runner.go:86`), which
+`internal/platform/agent/factory.go:111` and `:176-181` fill only from an
+optional `Model() string` method that no adapter in `internal/platform/llm`
+defines. On every shipped adapter the row's `Model` is therefore empty:
+neither the requested id (hard-coded at `claude.go:50`, `gemini.go:32`) nor
+the answered one, and no `CompletionResponse` carries the answered one
+(`provider.go:32-40`; `claude.go:99-106` uses `GenerateFromSinglePrompt`,
+which returns text only). Inferred: Phase 30's baselines compare runs by
+model, and an empty model cannot be compared (report part 5 C3).
+
+**Steps.**
+1. **Report the requested id.** Each adapter that wraps one configured model
+   answers `Model() string` with it (`internal/platform/llm/*.go`), so the
+   row stops being empty.
+2. **Store the answered id.** Add the response's model id to
+   `CompletionResponse` where the provider returns one (the API paths would
+   need a call that returns the response, not `GenerateFromSinglePrompt`;
+   whether langchaingo exposes the id was not read), and write it to the
+   audit row beside the requested id (`internal/platform/storage/adapter.go`,
+   tests).
+
+**Acceptance.**
+- A test with the real `ClaudeProvider` type writes a non-empty `Model` to
+  the audit row.
+- A test with a fake provider that answers with a different model id writes
+  that id to the audit row beside the requested one.
+- `go test ./...` passes, including `test/integration/openapi_schemas_test.go`
+  if an exported field changes.
+
+**What this is not.** It does not refuse a rerouted answer or pin models at
+the provider; whether a reroute should stop a run is a later question.
 
 ---
 
