@@ -383,4 +383,21 @@ describe('OversightPage', () => {
     expect(await screen.findByText(/no standing objectives/i)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('says to pick a twin before one is picked', async () => {
+    renderPage();
+
+    expect(await screen.findByText(/pick a twin to see/i)).toBeInTheDocument();
+    expect(screen.queryByText(/no twins yet/i)).not.toBeInTheDocument();
+  });
+
+  it('says there are no twins yet and links to the Twins page', async () => {
+    get.mockImplementation(() => Promise.resolve([]));
+
+    renderPage();
+
+    expect(await screen.findByText(/no twins yet/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Twins page' })).toHaveAttribute('href', '/twins');
+    expect(screen.queryByText(/pick a twin to see/i)).not.toBeInTheDocument();
+  });
 });

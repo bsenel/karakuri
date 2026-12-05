@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useFetch } from '@/api/useApi';
 import type { Block, BlockKind, Digest, DigestObjective } from '@/api/types';
 
@@ -48,6 +49,7 @@ export function OversightPage() {
   const digest = useFetch<Digest>(twinId ? `/reports/preview?${params.toString()}` : null);
 
   const objectives = digest.data?.objectives ?? [];
+  const noTwins = (twins.data ?? []).length === 0;
 
   return (
     <>
@@ -73,6 +75,15 @@ export function OversightPage() {
           ))}
         </select>
       </div>
+
+      {!twinId && !twins.loading && !twins.error &&
+        (noTwins ? (
+          <p className="muted">
+            There are no twins yet. Create one on the <Link to="/twins">Twins page</Link>.
+          </p>
+        ) : (
+          <p className="muted">Pick a twin to see its oversight report.</p>
+        ))}
 
       {twins.error && <p className="error" role="alert">{twins.error}</p>}
       {digest.error ? (
