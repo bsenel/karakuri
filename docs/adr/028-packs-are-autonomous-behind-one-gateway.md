@@ -168,7 +168,14 @@ read for this ADR.
 
 The gateway marks provenance from what the pack returned and can only lower
 trust, never raise it: a first-party pack saying "third party" is believed, and
-a result with no trust stated is treated as third party.
+a result that states no trust (the zero value, `environment.TrustOperator`) is
+read as third party. A pack that wrote the result itself from the plan's or the
+operator's own input states `environment.TrustOperatorStated` (`"operator"`),
+the non-empty operator value, and the gateway keeps it. A result carrying text
+written outside the deployment, an adapter's error message included, states
+`TrustThirdParty` (ADR 021). Tools served before Phase 39 step 6 (`fetch_prs`,
+`read_codebase`, the verifiers and so on) still state the zero value where they
+mean the operator's, and so still come back third party.
 
 The pack returns nothing about where or how it did the work. A pack may put
 what it likes in its result; to the orchestrator that is data, never parsed for
@@ -261,9 +268,20 @@ call, and it gives the pack read access to the API, which it does not need.
 surface stays read-only and ADR 022 Decision 5 is unchanged. The authority
 decision is made on a plan in the loop's decide step; a call served over MCP has
 no plan and no objective, and the delegation credential it arrives with is a
-viewer's. Approval stays off the tool surface (section d). Enforcing this at the
-gateway, by refusing pack tools on the served surface, is the code of the
-step's second group.
+viewer's. Approval stays off the tool surface (section d). The gateway now
+enforces this: a `CallerMCP` call for any tool a pack's server lists (observe
+tools and verifiers as well as acting tools) fails with an error saying that only
+the reasoning loop calls it. Neither the pack nor an in-process implementation
+runs, no credential is issued, and the call is audited as a failed call and
+charged like any other.
+
+**The in-process path.** A pack with a registered server has no in-process path
+left, and the loop runs none of that pack's environments' `Act` itself. An action
+that resolves to one of its environments but that the server does not list fails,
+naming the pack and the capability. An action that no environment of the
+objective takes is unrouted: the gateway sends it to no pack and issues no
+credential, even when a pack's server lists the capability, and it fails as it
+did before pack servers existed.
 
 ### c. The pack contract, and how it is checked
 
