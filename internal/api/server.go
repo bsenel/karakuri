@@ -260,7 +260,7 @@ func NewApp(
 	cpH := &handler.CheckpointHandler{Checkpoints: cpSvc}
 	artH := &handler.ArtifactHandler{Artifacts: artSvc}
 	memH := &handler.MemoryHandler{Memory: memSvc}
-	domH := &handler.DomainHandler{Domains: domReg, Capabilities: capReg}
+	domH := &handler.DomainHandler{Domains: domReg, Capabilities: capReg, Servers: gw}
 	resH := &handler.ResearchHandler{Research: resSvc}
 	evtH := &handler.EventsHandler{
 		Hub:        hub,

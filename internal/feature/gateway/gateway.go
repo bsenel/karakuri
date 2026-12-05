@@ -126,6 +126,17 @@ func (g *Gateway) Serves(packID string) bool {
 	return ok
 }
 
+// Server is the server registered for the pack packID, for a caller that asks
+// the pack about itself rather than calling it for a twin (Phase 39 step 7).
+// A call made on it directly does not pass through Call, so it is neither
+// charged nor audited and the gateway's call timeout does not bound it.
+func (g *Gateway) Server(packID string) (domain.PackServer, bool) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	server, ok := g.servers[packID]
+	return server, ok
+}
+
 // packOf names the pack whose server serves tool, empty when none does.
 func (g *Gateway) packOf(tool string) string {
 	g.mu.RLock()
