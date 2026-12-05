@@ -42,7 +42,8 @@ export function TwinDetailPage() {
       await load();
       setSaved(true);
     } catch (e) {
-      setErr(describe(e));
+      // Say which request failed and that the choices are still there to resend.
+      setErr(`Could not save bindings: ${describe(e)}. Your choices are kept; save again to retry.`);
     } finally {
       setSavingBindings(false);
     }
