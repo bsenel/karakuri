@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -80,6 +81,9 @@ func containerCreateCmd(kind, short string, needsOrg bool) *cobra.Command {
 		Short:   short,
 		Example: containerExample(kind, "create --name %s"),
 		RunE: func(_ *cobra.Command, _ []string) error {
+			if strings.TrimSpace(name) == "" {
+				return fmt.Errorf("--name is empty; give the %s a name, e.g. `%s`", kind, strings.TrimSpace(containerExample(kind, "create --name %s")))
+			}
 			body := map[string]any{"kind": kind, "name": name}
 			if needsOrg {
 				if org == "" {
@@ -156,16 +160,20 @@ func containerRenameCmd(kind, short string) *cobra.Command {
 		Short:   short,
 		Example: containerExample(kind, "rename %s --to new-name"),
 		Args:    cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
+			if strings.TrimSpace(name) == "" {
+				return fmt.Errorf("--to is empty; give the %s its new name, e.g. `%s`", kind, strings.TrimSpace(containerExample(kind, "rename %s --to new-name")))
+			}
 			id, err := resolveIn(kind, args[0], org)
 			if err != nil {
 				return err
 			}
-			data, _, err := api.Post("/containers/"+id+"/name", map[string]any{"name": name})
+			data, status, err := api.Post("/containers/"+id+"/name", map[string]any{"name": name})
 			if err != nil {
 				return err
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "%s %s renamed to %s", containerNoun(kind), args[0], name)
 			return nil
 		},
 	}
@@ -200,11 +208,7 @@ func containerDeleteCmd(kind, short string) *cobra.Command {
 			// on stderr names it the way report delete does. Stdout is the same
 			// in every format, so a pipe sees what it saw before.
 			if output == "pretty" {
-				noun := kind
-				if kind == "org" {
-					noun = "organisation" // the word the help and the web UI use
-				}
-				fmt.Fprintf(c.ErrOrStderr(), "%s %s deleted\n", noun, args[0])
+				fmt.Fprintf(c.ErrOrStderr(), "%s %s deleted\n", containerNoun(kind), args[0])
 			}
 			return nil
 		},
@@ -213,6 +217,15 @@ func containerDeleteCmd(kind, short string) *cobra.Command {
 		cmd.Flags().StringVar(&org, "org", "", "Name of the organisation the team is in, from krk org list")
 	}
 	return cmd
+}
+
+// containerNoun is the word a line for a person uses for kind: "org" is
+// spelt out, the word the help and the web UI use.
+func containerNoun(kind string) string {
+	if kind == "org" {
+		return "organisation"
+	}
+	return kind
 }
 
 // containerExample fills in the Example shared by org, team and project. A
@@ -236,7 +249,7 @@ func teamMoveCmd() *cobra.Command {
 		Short:   "Move a team to another organisation",
 		Example: "  krk team move eng --org acme --to-org globex",
 		Args:    cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
 			id, err := resolveIn("team", args[0], fromOrg)
 			if err != nil {
 				return err
@@ -245,11 +258,12 @@ func teamMoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			data, _, err := api.Post("/containers/"+id+"/parent", map[string]any{"parent_id": parent})
+			data, status, err := api.Post("/containers/"+id+"/parent", map[string]any{"parent_id": parent})
 			if err != nil {
 				return err
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "team %s is now in organisation %s", args[0], toOrg)
 			return nil
 		},
 	}
@@ -269,8 +283,8 @@ func projectAddCmd() *cobra.Command {
 		Use:     "add-twin",
 		Short:   "Share a twin into a project",
 		Example: "  krk project add-twin --project launch --twin <twin-id>",
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return setTwinContainers(project, twin, true)
+		RunE: func(c *cobra.Command, _ []string) error {
+			return setTwinContainers(c, project, twin, true)
 		},
 	}
 	cmd.Flags().StringVar(&project, "project", "", "Name of the project to share the twin into, from krk project list")
@@ -286,8 +300,8 @@ func projectRemoveCmd() *cobra.Command {
 		Use:     "remove-twin",
 		Short:   "Stop sharing a twin into a project",
 		Example: "  krk project remove-twin --project launch --twin <twin-id>",
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return setTwinContainers(project, twin, false)
+		RunE: func(c *cobra.Command, _ []string) error {
+			return setTwinContainers(c, project, twin, false)
 		},
 	}
 	cmd.Flags().StringVar(&project, "project", "", "Name of the project to stop sharing the twin into, from krk project list")
@@ -302,7 +316,7 @@ func projectRemoveCmd() *cobra.Command {
 // The API replaces the whole set rather than patching it, because a closure has
 // to be recomputed either way — so the current membership is read first and the
 // change applied to it here.
-func setTwinContainers(project, twin string, add bool) error {
+func setTwinContainers(c *cobra.Command, project, twin string, add bool) error {
 	projectID, err := resolveContainer("project", project, "")
 	if err != nil {
 		return err
@@ -322,7 +336,7 @@ func setTwinContainers(project, twin string, add bool) error {
 		next = append(next, projectID)
 	}
 
-	data, _, err := api.Post("/containers/resources", map[string]any{
+	data, status, err := api.Post("/containers/resources", map[string]any{
 		"resource_type": "twin",
 		"resource_id":   twin,
 		"container_ids": next,
@@ -331,6 +345,17 @@ func setTwinContainers(project, twin string, add bool) error {
 		return err
 	}
 	client.PrintOutput(data, output)
+	// The body lists the twin's scopes by ID; in the pretty format a line on
+	// stderr says, by the names typed, what changed. A refusal the client does
+	// not turn into an error must not read as success, so the status is
+	// checked first. Stdout is the same in every format.
+	if output == "pretty" && status < http.StatusBadRequest {
+		state := "now"
+		if !add {
+			state = "no longer"
+		}
+		fmt.Fprintf(c.ErrOrStderr(), "twin %s is %s shared into project %s\n", twin, state, project)
+	}
 	return nil
 }
 

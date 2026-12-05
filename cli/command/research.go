@@ -1,6 +1,7 @@
 package command
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/bsenel/karakuri/cli/client"
@@ -18,6 +19,14 @@ func researchCmd() *cobra.Command {
   krk research "OAuth 2.1 changes" --objective obj_123 --twin t_7f2a --depth deep`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
+			if strings.TrimSpace(args[0]) == "" {
+				return fmt.Errorf(`the topic is empty; say what to research, e.g. krk research "rate limiting strategies for public APIs"`)
+			}
+			switch depth {
+			case "", "quick", "standard", "deep":
+			default:
+				return fmt.Errorf("invalid --depth %q: use quick, standard or deep, e.g. `krk research \"OAuth 2.1 changes\" --depth deep`", depth)
+			}
 			var srcs []string
 			if sources != "" {
 				srcs = strings.Split(sources, ",")
