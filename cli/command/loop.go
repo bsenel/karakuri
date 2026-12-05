@@ -40,7 +40,7 @@ func loopStartCmd() *cobra.Command {
   krk loop start obj_123 --twin t_7f2a --watch`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Post("/loops", map[string]any{
+			data, status, err := api.Post("/loops", map[string]any{
 				"objective_id": args[0],
 				"twin_id":      twinID,
 				"max_iter":     maxIter,
@@ -48,6 +48,9 @@ func loopStartCmd() *cobra.Command {
 			})
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("start loop for objective %s: %s\nCheck the objective and its twin with `krk objective get %s`", args[0], refusal(data, status), args[0])
 			}
 			client.PrintOutput(data, output)
 			return nil
@@ -91,9 +94,12 @@ later decision on its checkpoint authorises nothing.`,
   krk loop stop loop_123 --reason "started against a merged branch"`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			data, _, err := api.Post("/loops/"+args[0]+"/stop", map[string]any{"reason": reason})
+			data, status, err := api.Post("/loops/"+args[0]+"/stop", map[string]any{"reason": reason})
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("stop loop %s: %s\n`krk loop status %s` shows where the run stands", args[0], refusal(data, status), args[0])
 			}
 			client.PrintOutput(data, output)
 			// The body is the server's record; a line on stderr says what

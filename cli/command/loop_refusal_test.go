@@ -55,6 +55,16 @@ func assertRefused(t *testing.T, args []string, want ...string) {
 	}
 }
 
+func TestLoopStartRefused(t *testing.T) {
+	assertRefused(t, []string{"loop", "start", "obj_1", "--twin", "t_1"},
+		"start loop for objective obj_1", "krk objective get obj_1")
+}
+
+func TestLoopStopRefused(t *testing.T) {
+	assertRefused(t, []string{"loop", "stop", "loop_1"},
+		"stop loop loop_1", "krk loop status loop_1")
+}
+
 func TestLoopResumeRefused(t *testing.T) {
 	assertRefused(t, []string{"loop", "resume", "loop_1", "--decision", "approve"},
 		"resume loop loop_1", "krk checkpoint list")
