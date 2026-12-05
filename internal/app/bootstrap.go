@@ -358,7 +358,7 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 		// The pack keeps its own worktrees, keyed on each call's objective
 		// and pass (Phase 39 step 4); one no signal released goes after a day
 		// unused.
-		workspaces := domainsw.NewWorkspaces(cfg.Git.RepoPath, packWorkspaceMaxAge, time.Now)
+		workspaces := domainsw.NewWorkspaces(cfg.Git.SourcePath, packWorkspaceMaxAge, time.Now)
 		server := swPack.MCPServer(twinBindings(store)).WithTelemetry(envReg.Telemetry()).WithWorkspaces(workspaces)
 		// Every call the gateway routes carries a credential the server
 		// checks before it acts (Phase 39 step 6), valid for the configured

@@ -106,14 +106,14 @@ func NewWorkspaces(repoRoot string, maxAge time.Duration, now func() time.Time) 
 	// HEAD is the base: the keeper has no branch of its own to start from, and
 	// the repository's checkout is the one the server was started on.
 	trees, err := git.NewGoGitWorktreeManager(config.GitConfig{
-		RepoPath: repoRoot, WorktreeBase: packWorktreeBase, BaseBranch: "HEAD", BranchPrefix: packBranchPrefix,
+		SourcePath: repoRoot, WorktreeBase: packWorktreeBase, BaseBranch: "HEAD", BranchPrefix: packBranchPrefix,
 	})
 	var planned *git.GoGitWorktreeManager
 	if err == nil {
 		// The same repository and base; its prefix is the one a planned
 		// branch must carry, which its Create checks.
 		planned, err = git.NewGoGitWorktreeManager(config.GitConfig{
-			RepoPath: repoRoot, WorktreeBase: packWorktreeBase, BaseBranch: "HEAD", BranchPrefix: plannedBranchPrefix,
+			SourcePath: repoRoot, WorktreeBase: packWorktreeBase, BaseBranch: "HEAD", BranchPrefix: plannedBranchPrefix,
 		})
 	}
 	w := &Workspaces{trees: trees, planned: planned, maxAge: maxAge, now: now,

@@ -10,10 +10,10 @@ import (
 )
 
 type HealthHandler struct {
-	Providers *llm.Registry
-	Tools     *tools.Registry
-	Exporters *observability.ExporterRegistry
-	RepoPath  string
+	Providers  *llm.Registry
+	Tools      *tools.Registry
+	Exporters  *observability.ExporterRegistry
+	SourcePath string
 }
 
 func (h *HealthHandler) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
@@ -29,6 +29,6 @@ func (h *HealthHandler) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		// like the tool does not exist.
 		"mcp":       h.Tools.MCPHealth(),
 		"exporters": h.Exporters.Names(),
-		"git":       map[string]any{"repo_path": h.RepoPath},
+		"git":       map[string]any{"repo_path": h.SourcePath},
 	})
 }

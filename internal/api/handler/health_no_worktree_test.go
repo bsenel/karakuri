@@ -19,10 +19,10 @@ import (
 // the Worktrees field so this test compiles before and after it goes.
 func TestHealthNamesNoWorktree(t *testing.T) {
 	h := &handler.HealthHandler{
-		Providers: llm.NewRegistry(nil),
-		Tools:     tools.NewRegistry(),
-		Exporters: observability.NewExporterRegistry(),
-		RepoPath:  "/srv/karakuri",
+		Providers:  llm.NewRegistry(nil),
+		Tools:      tools.NewRegistry(),
+		Exporters:  observability.NewExporterRegistry(),
+		SourcePath: "/srv/karakuri",
 	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))

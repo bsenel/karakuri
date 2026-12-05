@@ -26,7 +26,7 @@ func TestWorktreeObjectiveIDTraversalRejected(t *testing.T) {
 	target := filepath.Join(outside, "F01-ESCAPE")
 
 	initGitRepo(t, root)
-	cfg := config.GitConfig{RepoPath: root, WorktreeBase: "worktrees", BaseBranch: "main", BranchPrefix: "karakuri"}
+	cfg := config.GitConfig{SourcePath: root, WorktreeBase: "worktrees", BaseBranch: "main", BranchPrefix: "karakuri"}
 	mgr, err := git.NewGoGitWorktreeManager(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestWorktreeCreateWithinBase(t *testing.T) {
 	}
 	root := t.TempDir()
 	initGitRepo(t, root)
-	cfg := config.GitConfig{RepoPath: root, WorktreeBase: "worktrees", BaseBranch: "main", BranchPrefix: "karakuri"}
+	cfg := config.GitConfig{SourcePath: root, WorktreeBase: "worktrees", BaseBranch: "main", BranchPrefix: "karakuri"}
 	mgr, err := git.NewGoGitWorktreeManager(cfg)
 	if err != nil {
 		t.Fatal(err)

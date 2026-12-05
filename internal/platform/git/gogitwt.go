@@ -23,7 +23,7 @@ type GoGitWorktreeManager struct {
 }
 
 func NewGoGitWorktreeManager(cfg config.GitConfig) (*GoGitWorktreeManager, error) {
-	repoPath, err := filepath.Abs(cfg.RepoPath)
+	repoPath, err := filepath.Abs(cfg.SourcePath)
 	if err != nil {
 		return nil, err
 	}
@@ -32,11 +32,11 @@ func NewGoGitWorktreeManager(cfg config.GitConfig) (*GoGitWorktreeManager, error
 			return nil, fmt.Errorf("init repo at %s: %w", repoPath, err)
 		}
 	}
-	cfg.RepoPath = repoPath
+	cfg.SourcePath = repoPath
 	return &GoGitWorktreeManager{cfg: cfg, worktrees: make(map[string]Worktree)}, nil
 }
 
-func (m *GoGitWorktreeManager) repoRoot() string { return m.cfg.RepoPath }
+func (m *GoGitWorktreeManager) repoRoot() string { return m.cfg.SourcePath }
 
 // safeWorktreeComponent rejects a path segment that could escape the worktree
 // base: empty, "." / "..", or anything containing a path separator or a NUL.

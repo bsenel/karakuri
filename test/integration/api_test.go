@@ -118,7 +118,7 @@ func newTestApp(t *testing.T, configure func(*config.Config), extra ...capabilit
 	// cookie-session tests would fail for a reason that has nothing to do with
 	// what they are testing. It is the same switch a developer flips locally.
 	cfg.Auth.Cookies.InsecureAllowHTTP = true
-	cfg.Git.RepoPath = t.TempDir()
+	cfg.Git.SourcePath = t.TempDir()
 	cfg.Git.WorktreeBase = "worktrees"
 	cfg.Git.BaseBranch = "main"
 	cfg.Git.BranchPrefix = "karakuri"

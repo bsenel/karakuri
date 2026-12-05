@@ -46,7 +46,7 @@ func TestWorktreeCreateTwiceOnANamedBranch(t *testing.T) {
 	gitIn(t, other, "commit", "-q", "--allow-empty", "-m", "first")
 	gitIn(t, other, "push", "-q", "origin", branch)
 
-	mgr, err := git.NewGoGitWorktreeManager(config.GitConfig{RepoPath: repo, WorktreeBase: "worktrees", BaseBranch: "main", BranchPrefix: "karakuri"})
+	mgr, err := git.NewGoGitWorktreeManager(config.GitConfig{SourcePath: repo, WorktreeBase: "worktrees", BaseBranch: "main", BranchPrefix: "karakuri"})
 	if err != nil {
 		t.Fatal(err)
 	}

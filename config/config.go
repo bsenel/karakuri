@@ -402,7 +402,7 @@ type DatabaseConfig struct {
 }
 
 type GitConfig struct {
-	RepoPath     string `yaml:"repo_path"`
+	SourcePath   string `yaml:"repo_path"`
 	WorktreeBase string `yaml:"worktree_base"`
 	BaseBranch   string `yaml:"base_branch"`
 	BranchPrefix string `yaml:"branch_prefix"`
@@ -946,8 +946,8 @@ func setDefaults(cfg *Config) {
 	if cfg.Database.DSN == "" {
 		cfg.Database.DSN = "karakuri.db"
 	}
-	if cfg.Git.RepoPath == "" {
-		cfg.Git.RepoPath = "."
+	if cfg.Git.SourcePath == "" {
+		cfg.Git.SourcePath = "."
 	}
 	if cfg.Git.WorktreeBase == "" {
 		cfg.Git.WorktreeBase = "worktrees"

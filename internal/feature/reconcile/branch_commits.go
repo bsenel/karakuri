@@ -12,20 +12,20 @@ import (
 	"github.com/bsenel/karakuri/internal/platform/tools/versioncontrol"
 )
 
-// BranchCommitsFunc reads a stream's branch and the commits on it ahead of its
+// RefCommitsFunc reads a stream's branch and the commits on it ahead of its
 // base (Phase 40 step 9a); it is the shape Service.branchCommits has.
-type BranchCommitsFunc func(ctx context.Context, obj objective.Objective) (branch string, commits []string, err error)
+type RefCommitsFunc func(ctx context.Context, obj objective.Objective) (branch string, commits []string, err error)
 
-// NewBranchCommitsReader is the production reader of a cut-off pass's branch:
+// NewRefCommitsReader is the production reader of a cut-off pass's branch:
 // the branch is named by the write actions the cut-off loop planned
 // (params.branch, base params.base_branch or main), and its commits come from
 // the version control instance bound to the objective's twin. It never returns
 // an empty list for a branch it could not read: no branch named, no adapter or
 // an adapter error is an error.
-func NewBranchCommitsReader(
+func NewRefCommitsReader(
 	store storage.StorageAdapter,
 	vc func(ctx context.Context, obj objective.Objective) versioncontrol.VersionControlAdapter,
-) BranchCommitsFunc {
+) RefCommitsFunc {
 	return func(ctx context.Context, obj objective.Objective) (string, []string, error) {
 		its, err := store.ListLoopIterations(ctx, obj.ID)
 		if err != nil {
@@ -117,9 +117,9 @@ func plannedBranch(its []storage.LoopIteration, cut *string) (repo, base, branch
 	return "", "", "", false
 }
 
-// WithBranchCommits sets what reads the stream's branch for a resumed pass.
+// WithRefCommits sets what reads the stream's branch for a resumed pass.
 // Nil leaves resumed passes saying their commits are unreadable.
-func (s *Service) WithBranchCommits(read BranchCommitsFunc) *Service {
+func (s *Service) WithRefCommits(read RefCommitsFunc) *Service {
 	s.branchCommits = read
 	return s
 }

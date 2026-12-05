@@ -86,7 +86,7 @@ func startBootstrapped(t *testing.T) (base, token string, tick func()) {
 		Secret: strings.Repeat("integration-test-signing-key", 2),
 	}}
 	t.Setenv(cfg.Auth.Bootstrap.EnvVar, testAdminPassword)
-	cfg.Git.RepoPath = dir
+	cfg.Git.SourcePath = dir
 	cfg.Observability.Exporters = nil
 	cfg.Tools = config.ToolsConfig{}
 	cfg.Quota.RequestsPerMinute = 100000

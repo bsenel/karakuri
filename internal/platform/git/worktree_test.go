@@ -40,7 +40,7 @@ func TestWorktreeCreateRemove(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cfg := config.GitConfig{RepoPath: dir, WorktreeBase: "worktrees", BaseBranch: "main", BranchPrefix: "karakuri"}
+	cfg := config.GitConfig{SourcePath: dir, WorktreeBase: "worktrees", BaseBranch: "main", BranchPrefix: "karakuri"}
 	mgr, err := git.NewGoGitWorktreeManager(cfg)
 	if err != nil {
 		t.Fatal(err)
