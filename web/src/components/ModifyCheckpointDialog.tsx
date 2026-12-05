@@ -92,6 +92,7 @@ export function ModifyCheckpointDialog({ checkpoint, onClose, onSubmit }: Modify
                 <label key={i} className="row" style={{ alignItems: 'flex-start' }}>
                   <input
                     type="checkbox"
+                    autoFocus={i === 0}
                     checked={dropped[i]}
                     onChange={() => toggle(i)}
                   />
@@ -107,6 +108,7 @@ export function ModifyCheckpointDialog({ checkpoint, onClose, onSubmit }: Modify
 
         <h3 style={{ marginTop: 16 }}>Constraints</h3>
         <textarea
+          autoFocus={actions.length === 0}
           aria-label="Constraints"
           value={constraintsText}
           onChange={(e) => setConstraintsText(e.target.value)}

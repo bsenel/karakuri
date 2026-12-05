@@ -50,6 +50,18 @@ describe('ModifyCheckpointDialog', () => {
     );
   });
 
+  it('moves keyboard focus to its first control when it opens', () => {
+    render(<ModifyCheckpointDialog checkpoint={checkpoint()} onClose={vi.fn()} onSubmit={vi.fn()} />);
+
+    expect(screen.getByRole('checkbox', { name: /git\.push/ })).toHaveFocus();
+  });
+
+  it('moves focus to Constraints when there is no action to remove', () => {
+    render(<ModifyCheckpointDialog checkpoint={checkpoint({ actions: [] })} onClose={vi.fn()} onSubmit={vi.fn()} />);
+
+    expect(screen.getByRole('textbox', { name: 'Constraints' })).toHaveFocus();
+  });
+
   it('closes on Escape and on nothing else', () => {
     const onClose = vi.fn();
     render(<ModifyCheckpointDialog checkpoint={checkpoint()} onClose={onClose} onSubmit={vi.fn()} />);
