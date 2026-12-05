@@ -1,9 +1,11 @@
 package command
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -49,5 +51,12 @@ func run(name string, args ...string) error {
 	if _, err := os.Stat("web/package.json"); err != nil {
 		return fmt.Errorf("web/package.json not found in the current directory; krk web runs from the Karakuri repo root, e.g. cd ~/src/karakuri && krk web --install")
 	}
-	return cmd.Run()
+	err := cmd.Run()
+	if errors.Is(err, exec.ErrNotFound) {
+		return fmt.Errorf("%w\nInstall Node 18 or newer, which provides %s, then run krk web --install", err, name)
+	}
+	if err != nil {
+		return fmt.Errorf("%s %s: %w\nSee the npm output above; if dependencies are missing, run krk web --install", name, strings.Join(args, " "), err)
+	}
+	return nil
 }
