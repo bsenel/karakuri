@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/bsenel/karakuri/internal/core/capability"
@@ -71,16 +73,167 @@ type TenantProbe struct {
 }
 
 // RunServer checks a pack's server through ListTools and CallTool alone, as a
-// client would, and returns one Result per check. ctx bounds every call.
+// client would, and returns one Result per check. ctx bounds every call. No
+// message holds a value of probe.Secrets.
 func RunServer(ctx context.Context, server domain.PackServer, probe ServerProbe) []Result {
-	// The snapshot checks run first: the lifecycle check ends the pass and the
-	// objective the probe names, which may release what a snapshot reads.
-	return []Result{
-		checkSnapshotStable(ctx, server, probe),
-		checkSnapshotBlind(ctx, server, probe),
-		checkCallTimeout(ctx, server, probe),
-		checkLifecycleRepeat(ctx, server, probe),
+	// Every call goes through the scanner, so the secret check covers them all.
+	scanner := &secretScanner{PackServer: server, secrets: probe.Secrets}
+	// The order matters: the snapshot is read before anything writes, and the
+	// lifecycle check ends the pass and the objective the probe names, which may
+	// release what the other checks read.
+	results := []Result{
+		checkSnapshotStable(ctx, scanner, probe),
+		checkSnapshotBlind(ctx, scanner, probe),
+		checkTenantSecrets(ctx, scanner, probe),
+		checkIsolation(ctx, scanner, probe),
+		checkCallTimeout(ctx, scanner, probe),
+		checkLifecycleRepeat(ctx, scanner, probe),
 	}
+	results = append(results, scanner.result())
+	for i := range results {
+		results[i].Message = scanner.redact(results[i].Message)
+	}
+	return results
+}
+
+// secretScanner passes calls on and notes the tools whose result or error held a
+// planted secret.
+type secretScanner struct {
+	domain.PackServer
+	secrets []string
+
+	mu     sync.Mutex
+	leaked []capability.CapabilityID
+}
+
+func (s *secretScanner) CallTool(ctx context.Context, call domain.CallContract, tool capability.CapabilityID, params map[string]any) (environment.ActionResult, error) {
+	res, err := s.PackServer.CallTool(ctx, call, tool, params)
+	answer := fmt.Sprintf("%+v %v", res, err)
+	if s.redact(answer) != answer {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.leaked = append(s.leaked, tool)
+	}
+	return res, err
+}
+
+func (s *secretScanner) redact(text string) string {
+	for _, secret := range s.secrets {
+		if secret != "" {
+			text = strings.ReplaceAll(text, secret, "[redacted]")
+		}
+	}
+	return text
+}
+
+// result reports on the calls made so far, so it is read after every other check.
+func (s *secretScanner) result() Result {
+	const name = CheckSecretInResult
+	if len(s.secrets) == 0 {
+		return declared(name, "no planted secret is given")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.leaked) > 0 {
+		return failed(name, "%s answered with a planted secret", s.leaked[0])
+	}
+	return passed(name, "no result or error held a planted secret")
+}
+
+// concurrentRounds is how many times the tenants call at once; one round can
+// miss a crossing that needs the calls to overlap.
+const concurrentRounds = 5
+
+// checkTenantSecrets asks as each tenant, in turn and then all at once, whose
+// credential the call used, and asks as a tenant that holds none.
+func checkTenantSecrets(ctx context.Context, server domain.PackServer, probe ServerProbe) Result {
+	const name = CheckTenantSecrets
+	switch {
+	case probe.IdentityTool == "":
+		return declared(name, "no identity tool is named")
+	case len(probe.Tenants) < 2:
+		return declared(name, "fewer than two tenants are given")
+	case probe.NoSecret == nil:
+		return declared(name, "no tenant without a secret is given")
+	}
+
+	// own asks as tenant i and wants that tenant's identity and no other's.
+	own := func(i int) error {
+		res, err := server.CallTool(ctx, probe.Tenants[i].Call, probe.IdentityTool, probe.IdentityParams)
+		if err := callError(res, err); err != nil {
+			return fmt.Errorf("tenant %d: %w", i+1, err)
+		}
+		answer := fmt.Sprint(res.StateDelta)
+		for j, tenant := range probe.Tenants {
+			if strings.Contains(answer, tenant.Identity) != (i == j) {
+				return fmt.Errorf("tenant %d was not answered with its own identity alone", i+1)
+			}
+		}
+		return nil
+	}
+
+	for i := range probe.Tenants {
+		if err := own(i); err != nil {
+			return failed(name, "%s, called in turn: %v", probe.IdentityTool, err)
+		}
+	}
+	errs := make([]error, len(probe.Tenants))
+	for range concurrentRounds {
+		var wg sync.WaitGroup
+		for i := range probe.Tenants {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				errs[i] = own(i)
+			}()
+		}
+		wg.Wait()
+		if err := errors.Join(errs...); err != nil {
+			return failed(name, "%s, called concurrently: %v", probe.IdentityTool, err)
+		}
+	}
+	if callError(server.CallTool(ctx, *probe.NoSecret, probe.IdentityTool, probe.IdentityParams)) == nil {
+		return failed(name, "%s succeeded for a tenant that holds no secret", probe.IdentityTool)
+	}
+	return passed(name, "each call used its own tenant's secret")
+}
+
+// checkIsolation leaves work in one pass, then reads it from another action of
+// that pass, which must see it, and from another pass and another objective,
+// which must not.
+func checkIsolation(ctx context.Context, server domain.PackServer, probe ServerProbe) Result {
+	const name = CheckIsolation
+	if probe.WriteTool == "" || probe.ReadTool == "" || probe.Marker == "" {
+		return declared(name, "no write tool, read tool and marker are given")
+	}
+	if err := callError(server.CallTool(ctx, probe.Call, probe.WriteTool, probe.WriteParams)); err != nil {
+		return failed(name, "%s failed: %v", probe.WriteTool, err)
+	}
+
+	samePass := probe.Call
+	samePass.ActionID += "-next"
+	res, err := server.CallTool(ctx, samePass, probe.ReadTool, probe.ReadParams)
+	if err := callError(res, err); err != nil {
+		return failed(name, "%s failed in the pass that wrote: %v", probe.ReadTool, err)
+	}
+	if !strings.Contains(fmt.Sprint(res.StateDelta), probe.Marker) {
+		return failed(name, "%s does not show the work of an earlier action of its pass", probe.ReadTool)
+	}
+
+	otherPass, otherObjective := samePass, samePass
+	otherPass.Pass++
+	otherObjective.ObjectiveID += "-other"
+	for _, other := range []struct {
+		what string
+		call domain.CallContract
+	}{{"another pass", otherPass}, {"another objective", otherObjective}} {
+		// An error shows no work by itself, so only what came back is searched.
+		res, err := server.CallTool(ctx, other.call, probe.ReadTool, probe.ReadParams)
+		if strings.Contains(fmt.Sprintf("%+v %v", res, err), probe.Marker) {
+			return failed(name, "%s shows %s the work", probe.ReadTool, other.what)
+		}
+	}
+	return passed(name, "work is seen within its pass and not from another pass or objective")
 }
 
 func passed(check, message string) Result {
