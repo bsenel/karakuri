@@ -27,12 +27,16 @@ func auditCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "audit",
 		Short: "Inspect the authority-bounds audit log",
-		Long: `Reads tool_events filtered by kind (execute|escalation|approval),
-objective, agent, or bounds-violation status, or by what produced the
-decision: the provider and model that drafted the plan, and the template
-the objective was created from. Each row lists its provider, model,
-template_id and autonomy_rung where one was recorded. Default is the 50
-most recent entries across all kinds.`,
+		Long: `Reads tool_events filtered by kind, objective, agent, or
+bounds-violation status, or by what produced the decision: the provider
+and model that drafted the plan, and the template the objective was
+created from. Each row lists its provider, model, template_id and
+autonomy_rung where one was recorded. Default is the 50 most recent
+entries across all kinds.
+
+Kinds: execute, escalation, approval, modification, rejection,
+authz_denied, promotion, demotion, stop, baseline, target, measurement,
+run_end, plan, refusal, supersession.`,
 		Example: `  krk audit
   krk audit --violations-only --limit 20
   krk audit --kind escalation --since 2026-10-01T00:00:00Z
@@ -86,12 +90,12 @@ most recent entries across all kinds.`,
 	}
 	cmd.Flags().StringVar(&objectiveID, "objective", "", "Show only this objective's entries, by objective ID from 'krk objective list'")
 	cmd.Flags().StringVar(&agentID, "agent", "", "Show only entries recorded by this agent, by its agent_id")
-	cmd.Flags().StringVar(&kind, "kind", "", "Filter by event kind (execute|escalation|approval)")
+	cmd.Flags().StringVar(&kind, "kind", "", "Filter by one event kind: execute|escalation|approval|modification|rejection|authz_denied|promotion|demotion|stop|baseline|target|measurement|run_end|plan|refusal|supersession")
 	cmd.Flags().StringVar(&provider, "provider", "", "Filter by the provider that drafted the plan")
 	cmd.Flags().StringVar(&model, "model", "", "Filter by the model that drafted the plan")
 	cmd.Flags().StringVar(&template, "template", "", "Filter by the template the objective was created from")
-	cmd.Flags().StringVar(&since, "since", "", "Show events on or after this RFC3339 timestamp")
-	cmd.Flags().IntVar(&limit, "limit", 50, "Max entries to return (server caps at 100 by default)")
+	cmd.Flags().StringVar(&since, "since", "", "Show events on or after this RFC3339 timestamp, e.g. 2026-10-01T00:00:00Z; the server ignores any other format")
+	cmd.Flags().IntVar(&limit, "limit", 50, "Max entries to return, newest first; 0 asks for the server's default of 100")
 	cmd.Flags().BoolVar(&boundsViolation, "bounds-violation", false, "Show only entries that broke their authority bounds (--bounds-violation) or only those that kept them (--bounds-violation=false); omit it to show both")
 	cmd.Flags().BoolVar(&violationOnly, "violations-only", false, "Shorthand for --bounds-violation=true")
 	cmd.AddCommand(auditExportCmd())
