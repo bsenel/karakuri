@@ -172,7 +172,7 @@ func splitWords(text string) []string {
 			}
 			lowerToUpper := !unicode.IsUpper(r[i-1])
 			endOfInitialism := unicode.IsUpper(r[i-1]) && i+1 < len(r) && unicode.IsLower(r[i+1]) &&
-				!(r[i+1] == 's' && (i+2 == len(r) || unicode.IsUpper(r[i+2])))
+				(r[i+1] != 's' || (i+2 != len(r) && !unicode.IsUpper(r[i+2])))
 			if lowerToUpper || endOfInitialism {
 				out = append(out, string(r[start:i]))
 				start = i
