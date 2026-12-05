@@ -167,6 +167,8 @@ function AuditEventRow({ ev, expanded, onToggle }: RowProps) {
         role="button"
         tabIndex={0}
         aria-expanded={expanded}
+        // Only while expanded: the payload is not in the page otherwise.
+        aria-controls={expanded ? `audit-payload-${ev.id}` : undefined}
         onClick={onToggle}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -190,7 +192,7 @@ function AuditEventRow({ ev, expanded, onToggle }: RowProps) {
         </div>
       )}
       {expanded && (
-        <div style={{ marginTop: 12 }}>
+        <div id={`audit-payload-${ev.id}`} style={{ marginTop: 12 }}>
           {mods && <ModificationDiff mods={mods} />}
           {payload ? (
             <pre className="payload" style={{ maxHeight: 360, overflow: 'auto' }}>

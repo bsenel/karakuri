@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useFetch } from '@/api/useApi';
 import type { Block, BlockKind, Digest, DigestObjective } from '@/api/types';
 
@@ -8,7 +9,8 @@ interface TwinOption {
 }
 
 const windows = [
-  { label: 'default', value: '' },
+  // The server covers 24 hours when no window is sent.
+  { label: 'default (24 hours)', value: '' },
   { label: '24 hours', value: '24h' },
   { label: '7 days', value: '168h' },
   { label: '30 days', value: '720h' },
@@ -48,6 +50,7 @@ export function OversightPage() {
   const digest = useFetch<Digest>(twinId ? `/reports/preview?${params.toString()}` : null);
 
   const objectives = digest.data?.objectives ?? [];
+  const noTwins = (twins.data ?? []).length === 0;
 
   return (
     <>
@@ -74,12 +77,26 @@ export function OversightPage() {
         </select>
       </div>
 
-      {twins.error && <p className="error" role="alert">{twins.error}</p>}
+      {!twinId && !twins.loading && !twins.error &&
+        (noTwins ? (
+          <p className="muted">
+            There are no twins yet. Create one on the <Link to="/twins">Twins page</Link>.
+          </p>
+        ) : (
+          <p className="muted">Pick a twin to see its oversight report.</p>
+        ))}
+
+      {twins.error && (
+        <div className="row">
+          <p className="error" role="alert">Could not load twins: {twins.error}</p>
+          <button onClick={twins.reload}>Retry</button>
+        </div>
+      )}
       {digest.error ? (
-        <>
-          <p className="error" role="alert">{digest.error}</p>
+        <div className="row">
+          <p className="error" role="alert">Could not load the oversight report: {digest.error}</p>
           <button onClick={digest.reload}>Retry</button>
-        </>
+        </div>
       ) : digest.loading ? (
         <p className="muted" role="status">Loading…</p>
       ) : digest.data && objectives.length === 0 ? (

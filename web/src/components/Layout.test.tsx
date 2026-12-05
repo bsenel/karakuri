@@ -3,9 +3,12 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // What the principal holds is per test; most tests hold everything.
-const { can } = vi.hoisted(() => ({ can: vi.fn((_action: string) => true) }));
+const { can, auth } = vi.hoisted(() => ({
+  can: vi.fn((_action: string) => true),
+  auth: { health: null as unknown },
+}));
 vi.mock('@/auth/AuthProvider', () => ({
-  useAuth: () => ({ health: null, identity: null, can, logout: vi.fn() }),
+  useAuth: () => ({ health: auth.health, identity: null, can, logout: vi.fn() }),
 }));
 
 import { visibleNavigation } from '@/auth/permissions';
@@ -17,6 +20,15 @@ describe('Layout', () => {
   beforeEach(() => {
     can.mockReset();
     can.mockImplementation(() => true);
+    auth.health = null;
+  });
+
+  it('uses the singular for one provider and one adapter', () => {
+    auth.health = { providers: { a: true, b: false }, adapters: [{ active: true }] };
+
+    render(<MemoryRouter><Layout /></MemoryRouter>);
+
+    expect(screen.getByText('1 provider · 1 adapter')).toBeInTheDocument();
   });
 
   it('names the navigation and announces the current page', () => {

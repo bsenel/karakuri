@@ -9,7 +9,8 @@ export function MemoryPage() {
   const [agent, setAgent] = useState('');
   const [twin, setTwin] = useState('');
   const [text, setText] = useState('');
-  const [topK, setTopK] = useState(10);
+  // Kept as typed: Number('') is 0, which would refill a cleared field.
+  const [topK, setTopK] = useState('10');
   const [selected, setSelected] = useState<string[]>(['episodic', 'semantic']);
   const [results, setResults] = useState<MemoryEntry[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -17,8 +18,16 @@ export function MemoryPage() {
   // How the last recall ended; null until one has been run.
   const [ran, setRan] = useState<'ok' | 'failed' | null>(null);
 
+  // The server reads top_k 0 as its own default and no tiers as every tier,
+  // so neither is sent: the results would not be what the form shows.
+  const topKError = Number.isInteger(Number(topK)) && Number(topK) >= 1
+    ? null
+    : 'Enter a whole number of 1 or more for Top K.';
+  const tiersError = selected.length > 0 ? null : 'Tick at least one tier.';
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (topKError || tiersError) return;
     setLoading(true);
     try {
       const q: MemoryQuery = {
@@ -26,7 +35,7 @@ export function MemoryPage() {
         twin_id: twin || undefined,
         query: text || undefined,
         tiers: selected,
-        top_k: topK,
+        top_k: Number(topK),
       };
       const r = await api.post<MemoryEntry[]>('/memory/recall', q);
       setResults(r ?? []);
@@ -43,7 +52,8 @@ export function MemoryPage() {
   return (
     <>
       <h1>Memory recall</h1>
-      <form onSubmit={submit} className="card col">
+      {/* noValidate: the inline messages replace the browser's own bubble. */}
+      <form onSubmit={submit} className="card col" noValidate>
         <div className="row">
           <div className="grow">
             <label htmlFor="memory-agent">Agent ID</label>
@@ -55,7 +65,7 @@ export function MemoryPage() {
           </div>
           <div>
             <label htmlFor="memory-top-k">Top K</label>
-            <input id="memory-top-k" type="number" min={1} value={topK} onChange={(e) => setTopK(Number(e.target.value))} />
+            <input id="memory-top-k" type="number" min={1} value={topK} onChange={(e) => setTopK(e.target.value)} />
           </div>
         </div>
         <div>
@@ -80,6 +90,8 @@ export function MemoryPage() {
             ))}
           </div>
         </div>
+        {topKError && <p className="error" role="alert">{topKError}</p>}
+        {tiersError && <p className="error" role="alert">{tiersError}</p>}
         <button className="primary" type="submit" disabled={loading}>Recall</button>
       </form>
 
@@ -87,7 +99,7 @@ export function MemoryPage() {
       {err && <p className="pill red" role="alert">Could not recall memories: {err}</p>}
 
       <h2>Results ({results.length})</h2>
-      <table>
+      <table aria-label="Memory results">
         <thead><tr><th>Tier</th><th>Agent</th><th>Twin</th><th>Content</th><th>Confidence</th><th>When</th></tr></thead>
         <tbody>
           {results.map((r) => (

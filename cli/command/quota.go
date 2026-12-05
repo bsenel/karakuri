@@ -1,6 +1,8 @@
 package command
 
 import (
+	"fmt"
+	"net/http"
 	"net/url"
 
 	"github.com/bsenel/karakuri/cli/client"
@@ -87,12 +89,15 @@ capability's daily count.`,
 		Example: `  krk quota reset --twin t_7f2a
   krk quota reset --twin t_7f2a --capability <capability-id>`,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			data, _, err := api.Post("/quota/reset", map[string]string{
+			data, status, err := api.Post("/quota/reset", map[string]string{
 				"twin":       twin,
 				"capability": capability,
 			})
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("reset quota for twin %s: %s\n`krk quota show --twin %s` shows what is used now", twin, refusal(data, status), twin)
 			}
 			client.PrintOutput(data, output)
 			return nil

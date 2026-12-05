@@ -55,6 +55,12 @@ func costReportCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "report",
 		Short: "Total what was spent, bucketed however you ask",
+		Long: `Total what was spent, bucketed however you ask. Each row is one bucket,
+largest cost first: key (one value per --group-by dimension, empty for an
+ungrouped total), units, cost, and events (how many records it adds up).
+
+A cost of zero with units counted means no rate table in the server's
+configuration priced those calls.`,
 		Example: `  krk cost report --since 24h --group-by provider
   krk cost report --twin t_7f2a --since 720h --group-by day
   krk cost report --org acme --team eng --since 720h --group-by model`,
@@ -105,7 +111,7 @@ func costReportCmd() *cobra.Command {
 	cmd.Flags().StringVar(&twin, "twin", "", "only this twin's spend (see: krk twin list)")
 	cmd.Flags().StringVar(&org, "org", "", "only this organisation's spend")
 	cmd.Flags().StringVar(&team, "team", "", "only this team's spend; needs --org")
-	cmd.Flags().StringVar(&project, "project", "", "only this project's spend")
+	cmd.Flags().StringVar(&project, "project", "", "only this project's spend; cannot be combined with --org or --team")
 	cmd.Flags().StringVar(&provider, "provider", "", "only this provider's spend")
 	cmd.Flags().StringVar(&groupBy, "group-by", "",
 		"bucket by: day, subject, resource, provider, model, label (comma-separated)")

@@ -65,6 +65,16 @@ func checkpointGetCmd() *cobra.Command {
 	}
 }
 
+// decisionHelp says what each decision does to the waiting loop; checkpoint
+// resolve and loop resume share it so the two cannot drift.
+const decisionHelp = `Decisions:
+  approve  the loop goes on and runs the drafted plan
+  reject   the loop ends without running the plan
+  modify   the plan is revised with your changes; if it escalates again,
+           anything but approve ends the loop
+A checkpoint for a spent LLM budget offers only approve (one more
+iteration) and reject (stop).`
+
 func checkpointResolveCmd() *cobra.Command {
 	var decision, note, approver string
 	var removeActions, constraints []string
@@ -73,7 +83,9 @@ func checkpointResolveCmd() *cobra.Command {
 		Use:   "resolve <id>",
 		Short: "Resolve a checkpoint with a decision",
 		Long: `Resolve a checkpoint with a decision. <id> is a checkpoint ID shown by
-'krk checkpoint list'.`,
+'krk checkpoint list'.
+
+` + decisionHelp,
 		Example: `  # Let the plan go ahead as drafted
   krk checkpoint resolve cp_123 --decision approve --note "plan looks right"
 

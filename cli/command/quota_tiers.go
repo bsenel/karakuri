@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -72,9 +73,12 @@ should be allowed to arrive at once. The others are daily caps: give them --cap.
 				return fmt.Errorf("unknown tier %q; one of adapter, capability, llm-tokens, request\nRun `krk quota config` to see each tier and its current limit", tier)
 			}
 
-			data, _, err := api.Put("/quota/tiers/"+tier, body)
+			data, status, err := api.Put("/quota/tiers/"+tier, body)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("set limit for tier %s: %s\n`krk quota tiers` shows the limits stored now", tier, refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil
@@ -101,8 +105,12 @@ this command.`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			tier := strings.TrimSpace(args[0])
-			if _, _, err := api.Delete("/quota/tiers/" + tier); err != nil {
+			data, status, err := api.Delete("/quota/tiers/" + tier)
+			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("unset limit for tier %s: %s\n`krk quota tiers` shows the limits stored now", tier, refusal(data, status))
 			}
 			if output != "quiet" {
 				fmt.Fprintf(c.OutOrStdout(), "limit for tier %s is back to what configuration says\n", tier)
