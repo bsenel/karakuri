@@ -12,6 +12,13 @@ import (
 type DomainHandler struct {
 	Domains      *domain.Registry
 	Capabilities *capability.Registry
+	// Servers finds the server of a pack the gateway serves (Phase 39 step 7).
+	Servers PackServers
+}
+
+// PackServers is where Conformance reaches a pack's server.
+type PackServers interface {
+	Server(packID string) (domain.PackServer, bool)
 }
 
 type domainInfo struct {

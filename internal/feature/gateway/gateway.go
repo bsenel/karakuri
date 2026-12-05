@@ -126,6 +126,13 @@ func (g *Gateway) Serves(packID string) bool {
 	return ok
 }
 
+// Server is the server registered for the pack packID, for a caller that asks
+// the pack about itself rather than calling it for a twin (Phase 39 step 7).
+// Not yet implemented: it reports none.
+func (g *Gateway) Server(string) (domain.PackServer, bool) {
+	return nil, false
+}
+
 // packOf names the pack whose server serves tool, empty when none does.
 func (g *Gateway) packOf(tool string) string {
 	g.mu.RLock()
