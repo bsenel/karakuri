@@ -55,7 +55,7 @@ rows copied per table is printed when it finishes.`,
 				BatchSize: batch,
 			})
 			if err != nil {
-				return err
+				return fmt.Errorf("migrate: %w\nCheck that the --from and --to DSNs are reachable and that the server is stopped, then run migrate again", err)
 			}
 			out, _ := json.MarshalIndent(report, "", "  ")
 			_, _ = os.Stdout.Write(out)
