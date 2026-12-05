@@ -21,15 +21,19 @@ var errMCPServerUnimplemented = errors.New("software: the pack's MCP server is n
 // slot ("versioncontrol" and so on), as environment.BuildContext carries them.
 type Bindings func(ctx context.Context, call domain.CallContract) map[string]string
 
-// MCPServer serves the software pack's observe capabilities and its verifiers
-// as MCP tools, inside the binary, behind the gateway (Phase 39 step 3).
+// MCPServer serves the software pack's capabilities as MCP tools, inside the
+// binary, behind the gateway: its observe capabilities and its verifiers
+// (Phase 39 step 3) and every capability an environment of the pack serves
+// (step 6).
 //
 // Each call builds the environment that serves the tool from the call's own
 // twin bindings, the way the loop builds it, so a tool answers through the
 // server what it answers in process. A verifier runs in the worktree the
 // pack's keeper holds for the call's objective and pass (step 4); one that a
 // call names a workdir for still runs there, until the loop stops naming one.
-// The acting capabilities that write files run in that same worktree.
+// The acting capabilities that write files run in that same worktree; one that
+// writes none gets no worktree. Every acting call is refused before anything
+// acts unless its credential checks out.
 type MCPServer struct {
 	pack       *Pack
 	bindings   Bindings
@@ -62,12 +66,20 @@ func (s *MCPServer) WithTelemetry(r telemetry.Reader) *MCPServer {
 }
 
 // ListTools names the tools the server serves: every observe capability,
-// every verifier the pack declares and the acting capabilities that write
-// files (step 4).
+// every verifier the pack declares and every capability the Serves of one of
+// the pack's environments names (step 6), read off those declarations so a
+// capability added to one is served too. A declared capability no
+// environment serves has nothing to run it and is not listed.
 func (s *MCPServer) ListTools(context.Context) ([]capability.CapabilityID, error) {
+	servedByAnEnv := map[capability.CapabilityID]bool{}
+	for _, f := range s.pack.EnvironmentFactories() {
+		for _, id := range f.Serves {
+			servedByAnEnv[id] = true
+		}
+	}
 	var served []capability.CapabilityID
 	for _, c := range s.pack.Capabilities() {
-		if strings.HasPrefix(string(c.ID), "software.observe.") || c.Verifiable || fileWritingTools[c.ID] {
+		if strings.HasPrefix(string(c.ID), "software.observe.") || c.Verifiable || servedByAnEnv[c.ID] {
 			served = append(served, c.ID)
 		}
 	}

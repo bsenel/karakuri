@@ -153,51 +153,70 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 		// a2. The gateway charges the twin's daily capability allowance before
 		// the action, runs it, and writes its audit row and its cost (Phase 39
 		// step 1). What only the loop decides, the span and the unrouted
-		// message, happens inside perform.
+		// message, happens inside perform and runTool.
+		//
+		// runTool wraps a call that runs a tool, in process or on a pack's
+		// server, with its one execute_tool span and names it for a stop's
+		// audit record. A quota-refused or unrouted action ran no tool, so a
+		// span for it would claim one did (Phase 29 Step 2 in docs/roadmap.md).
+		runTool := func(ctx context.Context, run gateway.Perform) (environment.ActionResult, error) {
+			actCtx, span := sc.svc.tracing().Start(ctx, "execute_tool "+action.CapabilityID,
+				telemetry.Attribute{Key: telemetry.GenAIOperationName, Value: telemetry.OpExecuteTool},
+				telemetry.Attribute{Key: telemetry.GenAIToolName, Value: action.CapabilityID},
+				telemetry.Attribute{Key: telemetry.AttrKarakuriEnvironmentID, Value: envAdapter},
+			)
+			defer span.End()
+			// Named for a stop's audit record, with the branch a cut
+			// delegation may have left half done (Phase 37 step 5); ended
+			// however the call ends.
+			branch, _ := params["branch"].(string)
+			sc.state.startAction(StopAction{
+				CapabilityID: action.CapabilityID,
+				EnvID:        envAdapter,
+				Branch:       branch,
+			})
+			defer sc.state.endAction()
+			result, err := run(actCtx)
+			if err != nil {
+				// What the call reported beside its error stays: a coding
+				// agent refused for quota still names the salvage branch its
+				// edits went to (Phase 40 step 8).
+				result.Success = false
+				if result.Error == "" {
+					result.Error = err.Error()
+				}
+			}
+			if !result.Success {
+				span.SetError(result.Error)
+			}
+			return result, err
+		}
+		// A pack with a server has no in-process path (ADR 028 section b):
+		// an action resolved to one of its environments that the gateway did
+		// not route to the server is one the server does not serve.
+		gw := sc.svc.gate()
+		packServed := targetEnv != nil && gw.Serves(targetEnv.Domain())
 		performed := false
 		perform := func(ctx context.Context) (environment.ActionResult, error) {
 			performed = true
 
 			var result environment.ActionResult
-			if targetEnv != nil {
-				// Wraps only a real Environment.Act call: a quota-refused or
-				// unrouted action ran no tool, so a span for it would claim one
-				// did (Phase 29 Step 2 in docs/roadmap.md).
-				actCtx, span := sc.svc.tracing().Start(ctx, "execute_tool "+action.CapabilityID,
-					telemetry.Attribute{Key: telemetry.GenAIOperationName, Value: telemetry.OpExecuteTool},
-					telemetry.Attribute{Key: telemetry.GenAIToolName, Value: action.CapabilityID},
-					telemetry.Attribute{Key: telemetry.AttrKarakuriEnvironmentID, Value: string(targetEnv.ID())},
-				)
-				// Named for a stop's audit record, with the branch a cut
-				// delegation may have left half done (Phase 37 step 5).
-				branch, _ := params["branch"].(string)
-				sc.state.startAction(StopAction{
-					CapabilityID: action.CapabilityID,
-					EnvID:        string(targetEnv.ID()),
-					Branch:       branch,
-				})
+			switch {
+			case packServed:
+				actErr = fmt.Errorf("the server of pack %s does not serve %s; its environments do not run in process",
+					targetEnv.Domain(), action.CapabilityID)
+				result = environment.ActionResult{Success: false, Error: actErr.Error()}
+			case targetEnv != nil:
 				var err error
-				result, err = targetEnv.Act(actCtx, environment.Action{
-					CapabilityID: capability.CapabilityID(action.CapabilityID),
-					Params:       params,
+				result, err = runTool(ctx, func(ctx context.Context) (environment.ActionResult, error) {
+					return targetEnv.Act(ctx, environment.Action{
+						CapabilityID: capability.CapabilityID(action.CapabilityID),
+						Params:       params,
+					})
 				})
-				sc.state.endAction()
-				if err != nil {
-					// What the environment reported beside its error stays: a
-					// coding agent refused for quota still names the salvage
-					// branch its edits went to (Phase 40 step 8).
-					result.Success = false
-					if result.Error == "" {
-						result.Error = err.Error()
-					}
-				}
 				errored = err != nil
 				actErr = err
-				if !result.Success {
-					span.SetError(result.Error)
-				}
-				span.End()
-			} else {
+			default:
 				// Nothing declared it serves this capability, and the plan's
 				// env_id matched nothing either. Used to silently succeed with
 				// Success=true; now fails honestly so the audit trail and verify
@@ -269,13 +288,14 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			}
 			return result, actErr
 		}
-		result, err := sc.svc.gate().Call(ctx, gateway.Call{
+		result, err := gw.Call(ctx, gateway.Call{
 			Caller:      gateway.CallerLoop,
 			TwinID:      sc.twinID,
 			ObjectiveID: string(sc.obj.ID),
 			AgentID:     string(sc.agentDef.ID),
 			Capability:  action.CapabilityID,
 			EnvID:       envAdapter,
+			Unrouted:    targetEnv == nil,
 			Params:      params,
 			LoopID:      sc.loopID,
 			// The rest of the call contract a pack's server receives (ADR
@@ -292,6 +312,7 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			Stamp: func(row *storage.ToolEvent, payload map[string]any) {
 				sc.stampProvenance(row, p, payload)
 			},
+			AroundPack: runTool,
 		}, perform)
 
 		// A refusal skips the action and records why, rather than failing the

@@ -74,18 +74,21 @@ func (e *codebaseEnv) Act(_ context.Context, a environment.Action) (environment.
 		}
 		return environment.ActionResult{Success: true, StateDelta: state}, nil
 	}
+	// analyse_repo, served by the pack's server since Phase 39 step 6, states
+	// the operator's trust for the same reason read_codebase has it: counts
+	// and paths from the operator's own tree.
 	if a.CapabilityID != CapAnalyseRepo {
-		return environment.ActionResult{
+		return statedOperator(environment.ActionResult{
 			Success: false,
 			Error:   fmt.Sprintf("%s reads the repository; %s cannot be executed here", e.id, a.CapabilityID),
-		}, nil
+		}), nil
 	}
 	state, err := e.scan()
 	if err != nil {
-		return environment.ActionResult{Success: false, Error: err.Error()}, nil
+		return statedOperator(environment.ActionResult{Success: false, Error: err.Error()}), nil
 	}
 	state["capability"] = string(CapAnalyseRepo)
-	return environment.ActionResult{Success: true, StateDelta: state}, nil
+	return statedOperator(environment.ActionResult{Success: true, StateDelta: state}), nil
 }
 
 func (e *codebaseEnv) Subscribe(context.Context, environment.EventFilter) (<-chan environment.EnvironmentEvent, error) {

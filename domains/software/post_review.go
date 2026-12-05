@@ -54,7 +54,7 @@ func (e *gitEnv) postReview(ctx context.Context, a environment.Action) environme
 
 	pr, found, err := e.branchPR(ctx, repo, branch, time.Time{})
 	if err != nil {
-		return fail("could not list pull requests: "+err.Error(), environment.TrustOperator, nil)
+		return fail("could not list pull requests: "+err.Error(), environment.TrustThirdParty, nil)
 	}
 	if !found {
 		return fail("no open pull request on "+branch, environment.TrustOperator, nil)
@@ -63,9 +63,9 @@ func (e *gitEnv) postReview(ctx context.Context, a environment.Action) environme
 	delta := prRef(pr)
 	if err := e.vc.PostReview(ctx, repo, pr.ID, body, nil); err != nil {
 		if errors.Is(err, versioncontrol.ErrUnsupported) {
-			return fail("unsupported: the forge cannot post a review: "+err.Error(), trust, delta)
+			return fail("unsupported: the forge cannot post a review: "+err.Error(), environment.TrustThirdParty, delta)
 		}
-		return fail("could not post the review on pull request "+pr.ID+": "+err.Error(), trust, delta)
+		return fail("could not post the review on pull request "+pr.ID+": "+err.Error(), environment.TrustThirdParty, delta)
 	}
 	delta["review_posted"] = true
 	return environment.ActionResult{Success: true, Trust: trust, StateDelta: delta}

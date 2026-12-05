@@ -568,18 +568,22 @@ func (e *gitEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	// still draft a roadmap phase for a human to read. Checking the adapter
 	// first would route these to noopAct and report a draft that never
 	// happened.
+	// A draft records the plan's own text, so it is the operator's.
 	switch a.CapabilityID {
 	case CapProposeRoadmap:
-		return recordDraft(a, "problem")
+		res, err := recordDraft(a, "problem")
+		return statedOperator(res), err
 	case CapDraftADR:
-		return recordDraft(a, "decision")
+		res, err := recordDraft(a, "decision")
+		return statedOperator(res), err
 	case "software.act.write_design_doc":
 		// Declared in Phase 2, on two agents' capability lists, and required
 		// by a priority-9 hint before any write_code action — and served by
 		// nothing until Phase 26, so every plan that obeyed the hint got "no
 		// active adapter" for the step the hint made mandatory. It is a draft
 		// like the two above and is recorded the same way.
-		return recordDraft(a, "design")
+		res, err := recordDraft(a, "design")
+		return statedOperator(res), err
 	}
 	// The stream verifiers settle inconclusive, not noopAct's failure, when no
 	// forge is bound, so they check the adapter themselves.
@@ -588,11 +592,14 @@ func (e *gitEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	}
 	// mark_ready names what is missing when no forge is bound, so it also
 	// checks the adapter itself.
+	// Each marks third party a result holding the text of a pull request a
+	// stranger opened, or a forge error, whose text a remote service writes;
+	// anything else it returns is stated as the operator's.
 	if a.CapabilityID == CapMarkReady {
-		return e.markReady(ctx, a), nil
+		return statedOperator(e.markReady(ctx, a)), nil
 	}
 	if a.CapabilityID == CapPostReview {
-		return e.postReview(ctx, a), nil
+		return statedOperator(e.postReview(ctx, a)), nil
 	}
 
 	adapter := e.vc
@@ -696,7 +703,15 @@ func (e *ticketEnv) Observe(ctx context.Context, q environment.ObservationQuery)
 	}, nil
 }
 
+// Act files a ticket. A result holding the tracker's ticket ID and the
+// adapter's name, never a ticket somebody else wrote, is the operator's. An
+// adapter error is third party: a remote service writes its text.
 func (e *ticketEnv) Act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
+	res, err := e.act(ctx, a)
+	return statedOperator(res), err
+}
+
+func (e *ticketEnv) act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
 	adapter := e.pm
 	if adapter == nil || !adapter.Active() {
 		return noopAct(a), nil
@@ -709,7 +724,7 @@ func (e *ticketEnv) Act(ctx context.Context, a environment.Action) (environment.
 		}
 		id, err := adapter.CreateTicket(ctx, ticket)
 		if err != nil {
-			return environment.ActionResult{Success: false, Error: err.Error(),
+			return environment.ActionResult{Success: false, Trust: environment.TrustThirdParty, Error: err.Error(),
 				StateDelta: map[string]any{"adapter": adapter.Name()}}, nil
 		}
 		return environment.ActionResult{Success: true,
@@ -768,7 +783,15 @@ func (e *commsEnv) Observe(ctx context.Context, q environment.ObservationQuery) 
 	}, nil
 }
 
+// Act posts a message. A result holding the adapter's name and the channel the
+// plan named, never a message read back, is the operator's. An adapter error is
+// third party: a remote service writes its text.
 func (e *commsEnv) Act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
+	res, err := e.act(ctx, a)
+	return statedOperator(res), err
+}
+
+func (e *commsEnv) act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
 	adapter := e.msg
 	if adapter == nil || !adapter.Active() {
 		return noopAct(a), nil
@@ -781,7 +804,7 @@ func (e *commsEnv) Act(ctx context.Context, a environment.Action) (environment.A
 			text = asString(a.Params, "message")
 		}
 		if err := adapter.PostMessage(ctx, channel, text); err != nil {
-			return environment.ActionResult{Success: false, Error: err.Error(),
+			return environment.ActionResult{Success: false, Trust: environment.TrustThirdParty, Error: err.Error(),
 				StateDelta: map[string]any{"adapter": adapter.Name()}}, nil
 		}
 		return environment.ActionResult{Success: true,
@@ -1201,6 +1224,18 @@ func noopObservation(id environment.EnvironmentID) environment.Observation {
 		EnvID: id, State: map[string]any{"status": "noop"},
 		Version: "noop-0", Timestamp: time.Now().UTC(),
 	}
+}
+
+// statedOperator states the operator's trust on a result its environment left
+// operator, for the tools the pack's server serves since Phase 39 step 6. The
+// gateway reads a result stating no trust as third party (ADR 028 section b),
+// so a result holding only what the pack or the plan wrote says so out loud;
+// a result the environment marked third party stays third party.
+func statedOperator(res environment.ActionResult) environment.ActionResult {
+	if !res.Trust.IsThirdParty() {
+		res.Trust = environment.TrustOperatorStated
+	}
+	return res
 }
 
 // noopAct used to return Success=true — masking inactive adapters and

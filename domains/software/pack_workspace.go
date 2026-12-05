@@ -465,7 +465,8 @@ func (w *Workspaces) git(ctx context.Context, args ...string) error {
 }
 
 // WithWorkspaces gives the server the pack's worktree keeper, so a verifier
-// runs in the worktree of the call's objective and pass.
+// and a tool that writes files run in the worktree of the call's objective
+// and pass. The other tools it serves get none.
 func (s *MCPServer) WithWorkspaces(w *Workspaces) *MCPServer {
 	s.workspaces = w
 	return s
@@ -494,7 +495,10 @@ func (s *MCPServer) lifecycle(ctx context.Context, call domain.CallContract, too
 
 // fileWritingTools are the acting capabilities that write files, the ones
 // capabilities.go marks with writes, so the ones whose Writes is set: the
-// server serves them in the worktree of the call's objective and pass.
+// server serves them in the worktree of the call's objective and pass. It
+// decides only that; which tools the server serves is ListTools', read off
+// the environments' Serves (Phase 39 step 6), and an acting tool not named
+// here gets no worktree.
 var fileWritingTools = map[capability.CapabilityID]bool{
 	"software.act.create_pr":       true,
 	"software.act.delegate_to_cli": true,

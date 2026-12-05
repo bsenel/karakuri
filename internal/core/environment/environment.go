@@ -52,6 +52,13 @@ const (
 	// can be checked.
 	TrustOperator Trust = ""
 
+	// TrustOperatorStated is TrustOperator said out loud. It means the same
+	// thing, and IsThirdParty is false for it, but it survives a gateway that
+	// reads a pack's result stating no trust as third party (ADR 028 section
+	// b): a pack's tool whose result holds only what the pack or the plan
+	// wrote states it, so the gateway does not escalate every later plan.
+	TrustOperatorStated Trust = "operator"
+
 	// TrustThirdParty means the payload carries text somebody outside this
 	// deployment wrote: a pull-request title, an issue body, a chat message, a
 	// scraped page. A plan built while such material is in evidence escalates,
