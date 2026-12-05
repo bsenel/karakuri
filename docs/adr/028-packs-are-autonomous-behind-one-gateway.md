@@ -313,6 +313,43 @@ search the results for it; it cannot show that a pack never logs one somewhere
 the suite does not look. The suite says which promises it tested and which it
 only asked the pack to declare.
 
+#### Settled by Phase 39 step 7
+
+No in-process check is dropped, and the server suite covers none of them. Its
+checks (`lifecycle_repeat`, `snapshot_stable`, `snapshot_blind`,
+`call_timeout`, `tenant_secrets`, `secret_in_result`, `continuity_isolation`)
+test how a pack's server behaves when called. The in-process checks read what a
+pack declares, which `ListTools` and `CallTool` do not show. So "replaces
+reading the pack's Go values" above holds for the promises of this section, not
+for these:
+
+| In-process check | Why it stays in process |
+|---|---|
+| `id_format` | The call contract does not ask a pack its ID. |
+| `capability_schemas` | `ListTools` names tools without their schemas. |
+| `environment_factories` | The server does not expose environment factories. |
+| `capability_routing` | `Serves` and `Writes` are not visible through a call. |
+| `agent_bounds_behave` | Runs the pack's agent definitions through the orchestrator's own decision policy. |
+| `provenance_escalates` | The same definitions and policy, with third-party evidence. |
+| `agent_capability_refs` | Agent definitions are not served by a tool. |
+| `criterion_verifier_refs` | Objective templates are not served by a tool. |
+| `reserved_namespace` | Also reads each factory's domain and `Serves`, not only tool names. |
+| `no_capability_id_collision` | Reads the declared capability list. |
+| `teardown_no_panic` | `Teardown` is not a tool. |
+| `dangling_verifier` | Compares all enabled packs; it runs at startup, not in the per-pack suite. |
+
+`krk domain test` keeps its name: it still asks whether one pack conforms, and a
+rename would break its users for no gain. It and
+`GET /api/v1/domains/{id}/conformance` return the in-process results and, for a
+pack the gateway serves, the server suite's results after them.
+
+On a live deployment the endpoint plants no secret, sends no credential and
+calls no tool that acts. For the software pack, whose manifest names no snapshot
+tool, only `lifecycle_repeat` is tested there and the other server checks are
+reported as declared. A test of the software pack's server over stub backends
+exercises the tenant, secret, isolation and timeout checks; the two snapshot
+checks are declared there too.
+
 ### d. Where MCP is not used
 
 - **The verdict.** Whether an objective converged is decided in the

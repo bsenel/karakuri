@@ -53,8 +53,10 @@ func domainTestCmd() *cobra.Command {
 
 Prints one result per check (check name, passed, message): a valid pack ID,
 capability schemas, environment factories, and agent and objective template
-references. A check with passed false is a defect in the pack; a warning still
-passes.`,
+references. For a pack served through the gateway, checks of its server follow:
+lifecycle signals, snapshot, timeout, secrets and isolation. A check with passed
+false is a defect in the pack; a warning still passes. A result with
+declared true was not tested, although its passed is true.`,
 		Example: `  krk domain list            # find the domain ID
   krk domain test software`,
 		Args: cobra.ExactArgs(1),
