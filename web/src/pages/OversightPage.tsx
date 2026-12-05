@@ -85,12 +85,17 @@ export function OversightPage() {
           <p className="muted">Pick a twin to see its oversight report.</p>
         ))}
 
-      {twins.error && <p className="error" role="alert">{twins.error}</p>}
+      {twins.error && (
+        <div className="row">
+          <p className="error" role="alert">Could not load twins: {twins.error}</p>
+          <button onClick={twins.reload}>Retry</button>
+        </div>
+      )}
       {digest.error ? (
-        <>
-          <p className="error" role="alert">{digest.error}</p>
+        <div className="row">
+          <p className="error" role="alert">Could not load the oversight report: {digest.error}</p>
           <button onClick={digest.reload}>Retry</button>
-        </>
+        </div>
       ) : digest.loading ? (
         <p className="muted" role="status">Loading…</p>
       ) : digest.data && objectives.length === 0 ? (
