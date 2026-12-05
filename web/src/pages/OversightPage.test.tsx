@@ -402,6 +402,12 @@ describe('OversightPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('says how long the default window is', () => {
+    renderPage();
+
+    expect(screen.getByRole('option', { name: 'default (24 hours)' })).toHaveValue('');
+  });
+
   it('says to pick a twin before one is picked', async () => {
     renderPage();
 

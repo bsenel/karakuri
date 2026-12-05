@@ -9,7 +9,8 @@ interface TwinOption {
 }
 
 const windows = [
-  { label: 'default', value: '' },
+  // The server covers 24 hours when no window is sent.
+  { label: 'default (24 hours)', value: '' },
   { label: '24 hours', value: '24h' },
   { label: '7 days', value: '168h' },
   { label: '30 days', value: '720h' },
