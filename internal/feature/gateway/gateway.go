@@ -53,6 +53,9 @@ type Call struct {
 	// EnvID is the environment or adapter that runs the call; empty when
 	// nothing could take it.
 	EnvID string
+	// Unrouted is set by the caller when no environment of the objective took
+	// the action. The gateway then routes nothing to a pack and runs perform.
+	Unrouted bool
 	// Params is read after the call runs, so an entry the call adds (a
 	// worktree path) reaches the audit row.
 	Params map[string]any

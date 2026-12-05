@@ -203,6 +203,37 @@ func TestAnUnroutedActionStillFailsAsUnroutedWithAPackServerRegistered(t *testin
 	}
 }
 
+// An action no environment of the objective takes is unrouted even when the
+// pack's server lists its capability: the server is not called and no
+// credential is minted.
+func TestAServedToolAtAnEnvironmentTheObjectiveLacksNeverReachesThePack(t *testing.T) {
+	sc, pack, _ := softwarePackFixture(t)
+	issuer := &countingIssuer{}
+	sc.svc.gateway.WithCredentials(issuer, time.Minute)
+	// A credential is scoped to a twin, so the call needs one to be able to
+	// mint any.
+	sc.twinID = "twin-unrouted"
+
+	outcomes := stepAct(context.Background(), sc, plan{
+		Confidence: 0.9,
+		Actions:    []plannedAction{{CapabilityID: softwareWrite, EnvID: "test.env.missing", Params: map[string]any{"content": "x"}}},
+	})
+
+	if calls := pack.toolCalls(); len(calls) != 0 {
+		t.Errorf("the pack's server received %d calls for an action no environment takes, want none", len(calls))
+	}
+	if len(outcomes) != 1 {
+		t.Fatalf("outcomes = %+v, want one", outcomes)
+	}
+	r := outcomes[0].Result
+	if r.Success || r.StateDelta["status"] != "unrouted" {
+		t.Errorf("result = %+v, want the unrouted failure", r)
+	}
+	if n := issuer.issued(); n != 0 {
+		t.Errorf("issued %d credentials for an unrouted action, want none", n)
+	}
+}
+
 func sawAdapterSkipped(events <-chan event.Event, capID string) bool {
 	deadline := time.After(2 * time.Second)
 	for {

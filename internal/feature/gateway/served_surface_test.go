@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -111,6 +112,50 @@ func TestTheLoopsCallForAPackToolStillReachesThePack(t *testing.T) {
 				t.Errorf("issued %d credentials for the loop's call, want one", len(issues))
 			}
 		})
+	}
+}
+
+// A loop call no environment of the objective took stays on perform, which
+// states the unrouted failure, although a pack's server lists the capability:
+// the pack is not called and no credential is issued.
+func TestAnUnroutedLoopCallGetsNoCredentialAndNeverReachesThePack(t *testing.T) {
+	h, issuer, server := servedSurfaceHarness(t)
+	call := callFrom(CallerLoop)
+	call.Capability = string(credActTool)
+	call.EnvID = ""
+	call.Unrouted = true
+	if call.TwinID == "" {
+		t.Fatal("the test needs a call with a twin, which is what gets a credential")
+	}
+	unrouted := environment.ActionResult{
+		Success:    false,
+		Error:      "no environment matches the action",
+		StateDelta: map[string]any{"status": "unrouted"},
+	}
+	performed := 0
+
+	result, err := h.gw.Call(context.Background(), call, func(context.Context) (environment.ActionResult, error) {
+		performed++
+		return unrouted, nil
+	})
+	if err != nil {
+		t.Errorf("err = %v, want perform's nil", err)
+	}
+
+	if got := server.received(); len(got) != 0 {
+		t.Errorf("the pack received %d calls for an unrouted action, want none", len(got))
+	}
+	if issues, _ := issuer.snapshot(); len(issues) != 0 {
+		t.Errorf("IssueCall ran %d times for an unrouted action, want never", len(issues))
+	}
+	if performed != 1 {
+		t.Errorf("perform ran %d times, want once", performed)
+	}
+	if !reflect.DeepEqual(result, unrouted) {
+		t.Errorf("result = %+v, want perform's failure %+v", result, unrouted)
+	}
+	if rows := h.store.saved(); len(rows) != 1 {
+		t.Errorf("audit rows = %d, want exactly one", len(rows))
 	}
 }
 
