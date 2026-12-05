@@ -25,10 +25,10 @@ func TestAutoUnreadableAnswerNamesWhatWasCreated(t *testing.T) {
 	} {
 		t.Run(tc.broken, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch {
-				case r.URL.Path == tc.broken:
+				switch r.URL.Path {
+				case tc.broken:
 					_, _ = io.WriteString(w, "<html>hello</html>")
-				case r.URL.Path == "/api/v1/twins":
+				case "/api/v1/twins":
 					_, _ = io.WriteString(w, `{"id":"tw_1"}`)
 				default:
 					_, _ = io.WriteString(w, `{"id":"obj_1"}`)
