@@ -53,6 +53,10 @@ type goldenEntry struct {
 	Note       string `json:"note,omitempty"`
 }
 
+// checkAPIURL is the next step when a successful answer cannot be read, which
+// usually means --api-url reaches something other than the API.
+const checkAPIURL = "Check that --api-url points at a Karakuri server and ends in /api/v1"
+
 // evalCalibrateTimeout bounds POST /eval/calibrate. The server spends one
 // judge call per resolved checkpoint, and a CLI-backed provider takes several
 // seconds or more per call, so a default 30-day window runs for minutes — past
@@ -114,7 +118,7 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 			}
 			var rep evalReport
 			if err := json.Unmarshal(data, &rep); err != nil {
-				return fmt.Errorf("decode calibration report: %w", err)
+				return fmt.Errorf("decode calibration report: the server's answer was not a calibration report: %w\n%s", err, checkAPIURL)
 			}
 
 			if export != "" {
@@ -124,7 +128,7 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 					return err
 				}
 				if err := os.WriteFile(export, append(raw, '\n'), 0o600); err != nil {
-					return fmt.Errorf("write %s: %w", export, err)
+					return fmt.Errorf("write %s: %w\nCheck that the directory of --export exists and is writable, then run calibrate again", export, err)
 				}
 			}
 
