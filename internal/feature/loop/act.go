@@ -295,6 +295,7 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			AgentID:     string(sc.agentDef.ID),
 			Capability:  action.CapabilityID,
 			EnvID:       envAdapter,
+			Unrouted:    targetEnv == nil,
 			Params:      params,
 			LoopID:      sc.loopID,
 			// The rest of the call contract a pack's server receives (ADR

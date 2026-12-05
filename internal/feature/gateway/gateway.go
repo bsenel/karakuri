@@ -54,7 +54,9 @@ type Call struct {
 	// nothing could take it.
 	EnvID string
 	// Unrouted is set by the caller when no environment of the objective took
-	// the action. The gateway then routes nothing to a pack and runs perform.
+	// the action. The gateway then runs perform, which states the failure: no
+	// pack is called, even one whose server lists the capability, and no
+	// credential is issued. The call is charged and audited as any other.
 	Unrouted bool
 	// Params is read after the call runs, so an entry the call adds (a
 	// worktree path) reaches the audit row.
@@ -398,6 +400,8 @@ func New(store storage.StorageAdapter, quota karakuriquota.Deps, costs *karakuri
 //
 // A call on the served MCP surface for a tool a pack's server serves runs
 // nothing and gets no credential: it fails, audited like any failed call.
+// An Unrouted call runs perform alone: no pack is called and no credential is
+// issued.
 // A call the capability quota refuses never runs, writes no row and records
 // no cost; its result says why and its error is a *QuotaRefusal. Every other
 // call, including one perform reports as failed, writes exactly one audit row
@@ -417,6 +421,8 @@ func (g *Gateway) Call(ctx context.Context, call Call, perform Perform) (environ
 	switch {
 	case call.TenantErr != nil:
 		err = call.TenantErr
+	case call.Unrouted:
+		result, err = perform(ctx)
 	case call.Caller == CallerMCP && g.packOf(call.Capability) != "":
 		// A delegated agent does not reach a pack's tools (ADR 028 section
 		// b): the reasoning loop is their one caller, so the call goes
