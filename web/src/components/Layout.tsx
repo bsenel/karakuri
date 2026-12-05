@@ -3,6 +3,8 @@ import { useAuth } from '@/auth/AuthProvider';
 import { visibleNavigation } from '@/auth/permissions';
 import { StopAllControl } from './StopAllControl';
 
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
 export function Layout() {
   const { health, identity, can, logout } = useAuth();
   // The navigation shows what this principal can actually open. Hiding a link
@@ -27,8 +29,8 @@ export function Layout() {
         <div className="grow" />
         {health && (
           <span className="small muted">
-            {Object.values(health.providers).filter(Boolean).length} providers ·{' '}
-            {health.adapters.filter((a) => a.active).length} adapters
+            {count(Object.values(health.providers).filter(Boolean).length, 'provider')} ·{' '}
+            {count(health.adapters.filter((a) => a.active).length, 'adapter')}
           </span>
         )}
         {identity && (
