@@ -65,6 +65,15 @@ func TestLoopStopRefused(t *testing.T) {
 		"stop loop loop_1", "krk loop status loop_1")
 }
 
+func TestQuotaDecideAndRequestRefused(t *testing.T) {
+	for _, verb := range []string{"approve", "reject"} {
+		assertRefused(t, []string{"quota", "requests", verb, "qr_1"},
+			verb+" quota request qr_1", "krk quota requests list")
+	}
+	assertRefused(t, []string{"quota", "request", "--tier", "request", "--cap", "600", "--reason", "bulk"},
+		"request a request limit of 600", "krk quota config")
+}
+
 func TestLoopResumeRefused(t *testing.T) {
 	assertRefused(t, []string{"loop", "resume", "loop_1", "--decision", "approve"},
 		"resume loop loop_1", "krk checkpoint list")

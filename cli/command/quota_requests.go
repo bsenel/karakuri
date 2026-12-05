@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -60,9 +61,12 @@ on its own, which is what "we need double for launch week" actually means.`,
 				}
 				body["until"] = until
 			}
-			data, _, err := api.Post("/quota/requests", body)
+			data, status, err := api.Post("/quota/requests", body)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("request a %s limit of %d: %s\n`krk quota config` shows the limits in force, and `krk quota requests list --mine` what you have already asked for", tier, cap, refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil
@@ -160,12 +164,15 @@ limit stays as it is.`
 		Example: example,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Post("/quota/requests/"+args[0]+"/decide", map[string]any{
+			data, status, err := api.Post("/quota/requests/"+args[0]+"/decide", map[string]any{
 				"approve": verb == "approve",
 				"note":    note,
 			})
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("%s quota request %s: %s\n`krk quota requests list` shows each request and its state", verb, args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil
