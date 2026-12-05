@@ -188,7 +188,7 @@ func (e *gitEnv) markReady(ctx context.Context, a environment.Action) environmen
 
 	pr, found, err := e.branchPR(ctx, repo, branch, time.Time{})
 	if err != nil {
-		return fail("could not list pull requests: "+err.Error(), environment.TrustOperator, nil)
+		return fail("could not list pull requests: "+err.Error(), environment.TrustThirdParty, nil)
 	}
 	if !found {
 		return fail("no open pull request on "+branch, environment.TrustOperator, nil)
@@ -217,7 +217,7 @@ func (e *gitEnv) markReady(ctx context.Context, a environment.Action) environmen
 	}
 	failing, pending, notRun, nonBlocking, green, err := e.headChecks(ctx, repo, pr.HeadSHA)
 	if err != nil {
-		return fail("could not list checks: "+err.Error(), trust, delta)
+		return fail("could not list checks: "+err.Error(), environment.TrustThirdParty, delta)
 	}
 	delta["green"], delta["failing"], delta["pending"], delta["not_run"] = green, failing, pending, notRun
 	delta["skipped_or_neutral"] = nonBlocking
@@ -238,7 +238,7 @@ func (e *gitEnv) markReady(ctx context.Context, a environment.Action) environmen
 		files, err := e.vc.ChangedFiles(ctx, repo, pr.ID)
 		if err != nil {
 			delta["verifier_comparison"] = "not_run"
-			return fail("could not tell whether pull request "+pr.ID+" changes a verifier: "+err.Error(), trust, delta)
+			return fail("could not tell whether pull request "+pr.ID+" changes a verifier: "+err.Error(), environment.TrustThirdParty, delta)
 		}
 		if changed := changedVerifiers(e.verifiers, files); len(changed) > 0 {
 			lines, findings, readTrust, err := e.verifierMeetsData(ctx, repo, pr, changed)
@@ -247,16 +247,16 @@ func (e *gitEnv) markReady(ctx context.Context, a environment.Action) environmen
 				// the pull request a draft (rule 10).
 				delta["verifier_comparison"] = "not_run"
 				if errors.Is(err, versioncontrol.ErrUnsupported) {
-					return fail("unsupported: the changed verifier was not tried on this forge's data: "+err.Error(), trust, delta)
+					return fail("unsupported: the changed verifier was not tried on this forge's data: "+err.Error(), environment.TrustThirdParty, delta)
 				}
-				return fail("the changed verifier was not tried on this forge's data: "+err.Error(), trust, delta)
+				return fail("the changed verifier was not tried on this forge's data: "+err.Error(), environment.TrustThirdParty, delta)
 			}
 			if readTrust == environment.TrustThirdParty {
 				trust = readTrust
 			}
 			delta["verifier_comparison"], delta["verdicts"], delta["findings"] = "run", lines, findings
 			if err := e.vc.EditPRBody(ctx, repo, pr.ID, withVerdicts(pr.Body, lines)); err != nil {
-				return fail("could not write the verdicts into pull request "+pr.ID+"'s body: "+err.Error(), trust, delta)
+				return fail("could not write the verdicts into pull request "+pr.ID+"'s body: "+err.Error(), environment.TrustThirdParty, delta)
 			}
 			if len(findings) > 0 {
 				return fail(fmt.Sprintf("the changed verifier disagrees with this forge on %d pull request(s): %s",
@@ -267,9 +267,9 @@ func (e *gitEnv) markReady(ctx context.Context, a environment.Action) environmen
 
 	if err := e.vc.MarkReady(ctx, repo, pr.ID); err != nil {
 		if errors.Is(err, versioncontrol.ErrUnsupported) {
-			return fail("unsupported: the forge cannot mark a pull request ready: "+err.Error(), trust, delta)
+			return fail("unsupported: the forge cannot mark a pull request ready: "+err.Error(), environment.TrustThirdParty, delta)
 		}
-		return fail("could not mark pull request "+pr.ID+" ready: "+err.Error(), trust, delta)
+		return fail("could not mark pull request "+pr.ID+" ready: "+err.Error(), environment.TrustThirdParty, delta)
 	}
 	delta["marked_ready"] = true
 	return environment.ActionResult{Success: true, Trust: trust, StateDelta: delta}

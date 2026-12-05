@@ -593,7 +593,8 @@ func (e *gitEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	// mark_ready names what is missing when no forge is bound, so it also
 	// checks the adapter itself.
 	// Each marks third party a result holding the text of a pull request a
-	// stranger opened; anything else it returns is the forge's own record.
+	// stranger opened, or a forge error, whose text a remote service writes;
+	// anything else it returns is stated as the operator's.
 	if a.CapabilityID == CapMarkReady {
 		return statedOperator(e.markReady(ctx, a)), nil
 	}
@@ -702,8 +703,9 @@ func (e *ticketEnv) Observe(ctx context.Context, q environment.ObservationQuery)
 	}, nil
 }
 
-// Act files a ticket. Its result holds the tracker's ticket ID and the
-// adapter's name, never a ticket somebody else wrote, so it is the operator's.
+// Act files a ticket. A result holding the tracker's ticket ID and the
+// adapter's name, never a ticket somebody else wrote, is the operator's. An
+// adapter error is third party: a remote service writes its text.
 func (e *ticketEnv) Act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
 	res, err := e.act(ctx, a)
 	return statedOperator(res), err
@@ -722,7 +724,7 @@ func (e *ticketEnv) act(ctx context.Context, a environment.Action) (environment.
 		}
 		id, err := adapter.CreateTicket(ctx, ticket)
 		if err != nil {
-			return environment.ActionResult{Success: false, Error: err.Error(),
+			return environment.ActionResult{Success: false, Trust: environment.TrustThirdParty, Error: err.Error(),
 				StateDelta: map[string]any{"adapter": adapter.Name()}}, nil
 		}
 		return environment.ActionResult{Success: true,
@@ -781,8 +783,9 @@ func (e *commsEnv) Observe(ctx context.Context, q environment.ObservationQuery) 
 	}, nil
 }
 
-// Act posts a message. Its result holds the adapter's name and the channel the
-// plan named, never a message read back, so it is the operator's.
+// Act posts a message. A result holding the adapter's name and the channel the
+// plan named, never a message read back, is the operator's. An adapter error is
+// third party: a remote service writes its text.
 func (e *commsEnv) Act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
 	res, err := e.act(ctx, a)
 	return statedOperator(res), err
@@ -801,7 +804,7 @@ func (e *commsEnv) act(ctx context.Context, a environment.Action) (environment.A
 			text = asString(a.Params, "message")
 		}
 		if err := adapter.PostMessage(ctx, channel, text); err != nil {
-			return environment.ActionResult{Success: false, Error: err.Error(),
+			return environment.ActionResult{Success: false, Trust: environment.TrustThirdParty, Error: err.Error(),
 				StateDelta: map[string]any{"adapter": adapter.Name()}}, nil
 		}
 		return environment.ActionResult{Success: true,
