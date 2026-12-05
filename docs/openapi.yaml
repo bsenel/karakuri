@@ -2612,15 +2612,56 @@ paths:
       operationId: getHealth
       tags:
       - health
-      summary: Report whether the server is up and which providers and adapters it has
+      summary: Report whether the server is up
       security: []
+      responses:
+        '200':
+          description: The server is up.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+  /health/details:
+    get:
+      operationId: getHealthDetails
+      tags:
+      - health
+      summary: Report which providers, adapters and exporters the server runs with
+      x-karakuri-permission: domain:read
       responses:
         '200':
           description: Health and topology.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HealthResponse'
+                $ref: '#/components/schemas/HealthDetails'
+        '401':
+          description: Missing or invalid credential.
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The principal lacks the permission.
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Over the caller's rate or quota limit.
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimitError'
   /loops:
     post:
       operationId: startLoop
@@ -6893,7 +6934,7 @@ components:
         scope:
           type: string
       type: object
-    HealthResponse:
+    HealthDetails:
       type: object
       additionalProperties: false
       properties:
@@ -6925,6 +6966,12 @@ components:
           properties:
             repo_path:
               type: string
+    HealthStatus:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
     LoopResult:
       additionalProperties: false
       properties:

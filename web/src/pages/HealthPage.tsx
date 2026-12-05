@@ -10,7 +10,7 @@ export function HealthPage() {
   useEffect(() => {
     const load = async () => {
       try {
-        setH(await api.get<HealthResponse>('/health'));
+        setH(await api.get<HealthResponse>('/health/details'));
         setErr(null);
       } catch (e) { setErr(describe(e)); }
     };

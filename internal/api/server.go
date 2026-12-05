@@ -371,6 +371,10 @@ func NewApp(
 			r.Get("/auth/me", authH.Me)
 			r.Post("/auth/revoke", authH.Revoke)
 
+			// What the server runs with is told only to a login. domain:read is
+			// a catalogue permission every built-in role holds.
+			r.With(require(karakuriauth.ActionDomainRead, nil)).Get("/health/details", healthH.Details)
+
 			r.Route("/auth", func(r chi.Router) {
 				r.With(require(karakuriauth.ActionAuthRead, nil)).Get("/users", authH.ListUsers)
 				r.With(require(karakuriauth.ActionAuthWrite, nil)).Post("/users", authH.CreateUser)

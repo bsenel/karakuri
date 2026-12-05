@@ -41,9 +41,8 @@ const Ctx = createContext<AuthContext | null>(null);
 
 // AuthProvider establishes who the user is before rendering the app.
 //
-// /health is public, so it is probed regardless — an operator should be able to
-// see that a server is up before logging in. Identity comes from /auth/me,
-// which needs a valid session; failing that, the login form is shown.
+// Identity comes from /auth/me, which needs a valid session; failing that, the
+// login form is shown. The server's details are read only with a session.
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [loginOptions, setLoginOptions] = useState<LoginOptions | null>(null);
@@ -54,13 +53,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const probe = useCallback(async () => {
     setReady(false);
     setError(null);
-    try {
-      setHealth(await api.get<HealthResponse>('/health'));
-    } catch {
-      // A server that cannot answer /health is a separate problem from being
-      // logged out; the health page reports it in detail.
-      setHealth(null);
-    }
     // Which login to offer is asked for regardless of whether we are signed
     // in: it is what the form renders from, and a server that cannot answer
     // still has a password form worth showing.
@@ -73,9 +65,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // identity is established by asking the server who we are.
     try {
       setIdentity(await api.get<Identity>('/auth/me'));
+      // What the server runs with is only told to a session. Failing to read
+      // it does not end the session; the health page reports the reason.
+      setHealth(await api.get<HealthResponse>('/health/details').catch(() => null));
     } catch {
       // No session, expired, or revoked — fall through to the login form.
       setIdentity(null);
+      setHealth(null);
     }
     setReady(true);
   }, []);

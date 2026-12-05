@@ -66,6 +66,13 @@ describe('HealthPage', () => {
     expect(screen.getByText('No adapters are configured.')).toBeInTheDocument();
   });
 
+  it('reads the details route, which needs a session', async () => {
+    get.mockResolvedValue({ status: 'ok', adapters: [], providers: {} });
+
+    render(<HealthPage />);
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/health/details'));
+  });
+
   it('names each adapter table by its slot', async () => {
     get.mockResolvedValue({
       status: 'ok',

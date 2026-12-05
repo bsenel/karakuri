@@ -34,4 +34,4 @@ func (h *XHandler) Action(w http.ResponseWriter, r *http.Request) {
 
 ## Auth
 
-- Respect `middleware` auth for protected routes; health endpoints stay unauthenticated unless config says otherwise.
+- Respect `middleware` auth for protected routes; `GET /health` stays unauthenticated and answers only `status`; anything about what the server runs with goes in `GET /health/details`, behind a login.
