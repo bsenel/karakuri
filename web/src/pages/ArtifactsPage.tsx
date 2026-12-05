@@ -73,18 +73,21 @@ export function ArtifactsPage() {
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h3>Filter</h3>
-        <div className="row">
+        {/* A form, so Enter in the field applies the filter rather than doing
+            nothing. */}
+        <form className="row" onSubmit={(e) => { e.preventDefault(); apply(); }}>
           <div className="grow">
             <label htmlFor="artifact-objective">Objective ID</label>
             <input id="artifact-objective" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="(all)" />
           </div>
-          <button onClick={apply}>Apply</button>
-        </div>
+          <button type="submit">Apply</button>
+        </form>
       </div>
 
       {err && <p className="pill red" role="alert">{err}</p>}
 
-      <table>
+      {/* Named, as the other pages' tables are. */}
+      <table aria-label="Artifacts">
         <thead><tr><th>SHA</th><th>Objective</th><th>Agent</th><th>Kind</th><th>Size</th><th>Created</th></tr></thead>
         <tbody>
           {items.map((a) => (
