@@ -99,7 +99,7 @@ export function MemoryPage() {
       {err && <p className="pill red" role="alert">Could not recall memories: {err}</p>}
 
       <h2>Results ({results.length})</h2>
-      <table>
+      <table aria-label="Memory results">
         <thead><tr><th>Tier</th><th>Agent</th><th>Twin</th><th>Content</th><th>Confidence</th><th>When</th></tr></thead>
         <tbody>
           {results.map((r) => (

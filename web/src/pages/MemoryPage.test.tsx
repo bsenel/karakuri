@@ -80,6 +80,12 @@ describe('MemoryPage', () => {
     );
   });
 
+  it('names the results table', () => {
+    render(<MemoryPage />);
+
+    expect(screen.getByRole('table', { name: 'Memory results' })).toBeInTheDocument();
+  });
+
   it('says it is recalling while the request is pending', async () => {
     post.mockReturnValue(new Promise(() => {}));
 
