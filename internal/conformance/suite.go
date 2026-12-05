@@ -20,6 +20,9 @@ type Result struct {
 	// Warning marks a result worth saying out loud that is not a failure:
 	// Passed stays true, so nothing counting failures counts it.
 	Warning bool `json:"warning,omitempty"`
+	// Declared marks a promise that was not tested: the pack only declares it.
+	// Passed stays true, as with Warning.
+	Declared bool `json:"declared,omitempty"`
 }
 
 // Suite runs conformance checks against a domain.Pack.
