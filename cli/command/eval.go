@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
@@ -112,9 +113,14 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 			// sees the caller go.
 			ctx, stop := signal.NotifyContext(c.Context(), os.Interrupt)
 			defer stop()
-			data, _, err := evalCalibrateClient(api).PostContext(ctx, "/eval/calibrate", body)
+			data, status, err := evalCalibrateClient(api).PostContext(ctx, "/eval/calibrate", body)
 			if err != nil {
 				return err
+			}
+			// A refusal's body is not a report: parsed as one it hid the
+			// server's reason.
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("calibrate: %s\nCheck --twin against `krk twin list`, then the server's log for this request", refusal(data, status))
 			}
 			var rep evalReport
 			if err := json.Unmarshal(data, &rep); err != nil {
