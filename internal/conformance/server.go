@@ -19,6 +19,9 @@ const (
 	CheckSnapshotStable  = "snapshot_stable"
 	CheckSnapshotBlind   = "snapshot_blind"
 	CheckCallTimeout     = "call_timeout"
+	CheckTenantSecrets   = "tenant_secrets"
+	CheckSecretInResult  = "secret_in_result"
+	CheckIsolation       = "continuity_isolation"
 )
 
 // ServerProbe is the least a client must be told to check a pack it cannot look
@@ -39,6 +42,32 @@ type ServerProbe struct {
 	SlowParams map[string]any
 	// Timeout is the deadline the slow call is given.
 	Timeout time.Duration
+
+	// IdentityTool answers with something that tells whose credential the call
+	// used, such as the name of the backend it reached, never the credential.
+	IdentityTool   capability.CapabilityID
+	IdentityParams map[string]any
+	// Tenants are two tenants that each hold their own secret.
+	Tenants []TenantProbe
+	// NoSecret is a contract of a tenant that holds no secret.
+	NoSecret *domain.CallContract
+	// Secrets are the planted values no result or error may hold.
+	Secrets []string
+
+	// WriteTool, given WriteParams, leaves work that ReadTool, given
+	// ReadParams, shows as Marker.
+	WriteTool   capability.CapabilityID
+	WriteParams map[string]any
+	ReadTool    capability.CapabilityID
+	ReadParams  map[string]any
+	Marker      string
+}
+
+// TenantProbe is one tenant's contract and the text its identity result must
+// hold, which no other tenant's result may.
+type TenantProbe struct {
+	Call     domain.CallContract
+	Identity string
 }
 
 // RunServer checks a pack's server through ListTools and CallTool alone, as a
