@@ -8,7 +8,7 @@ This report continues [discovery-2026-11-22.md](discovery-2026-11-22.md) (writte
 |------|-------|--------|
 | 1 | State of earlier reports; users and jobs | complete |
 | 2 | What they ask for and complain about | complete: Phase 50's demand comes from individuals, not two clean orgs; Phase 51's provider-call demand is one thread (litellm #49751) |
-| 3 | Competitive teardown, first three products | not started |
+| 3 | Competitive teardown, first three products | in progress (action 1 of 6); truncated: no product read yet |
 | 4 | Competitive teardown, other products; capability matrix | not started |
 | 5 | Technical frontier | not started |
 | 6 | Governance and buying criteria; feasibility | not started |
