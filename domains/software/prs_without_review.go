@@ -18,6 +18,7 @@ import (
 // observePRsWithoutReview writes prs_without_review and its planner lines into
 // state from the open pull requests the caller already listed. A pull request
 // whose branch no stream owns is skipped: it is not the reviewer's to review.
+// A draft is skipped too: its stream is still pushing to it.
 // A forge that cannot read the reviews leaves the list out and says why
 // (AGENTS.md rule 10): an empty list would tell the planner nothing is waiting.
 func observePRsWithoutReview(ctx context.Context, adapter versioncontrol.VersionControlAdapter, repo string, prs []versioncontrol.PRSummary, state map[string]any) {
@@ -26,6 +27,10 @@ func observePRsWithoutReview(ctx context.Context, adapter versioncontrol.Version
 	for _, pr := range prs {
 		stream := branchStream(pr.HeadBranch)
 		if stream == "" {
+			continue
+		}
+		// A draft is still being written; it is reviewed once marked ready.
+		if pr.Draft {
 			continue
 		}
 		reviewed, err := adapter.ReviewedCommits(ctx, repo, pr.ID)

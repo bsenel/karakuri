@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"net/http"
 
 	"github.com/bsenel/karakuri/cli/client"
 	"github.com/spf13/cobra"
@@ -39,7 +40,7 @@ func loopStartCmd() *cobra.Command {
   krk loop start obj_123 --twin t_7f2a --watch`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Post("/loops", map[string]any{
+			data, status, err := api.Post("/loops", map[string]any{
 				"objective_id": args[0],
 				"twin_id":      twinID,
 				"max_iter":     maxIter,
@@ -47,6 +48,9 @@ func loopStartCmd() *cobra.Command {
 			})
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("start loop for objective %s: %s\nCheck the objective and its twin with `krk objective get %s`", args[0], refusal(data, status), args[0])
 			}
 			client.PrintOutput(data, output)
 			return nil
@@ -60,9 +64,20 @@ func loopStartCmd() *cobra.Command {
 
 func loopStatusCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:     "status <loop-id>",
-		Short:   "Get loop status",
-		Long:    "Get loop status. <loop-id> is the loop_id that krk loop start prints.",
+		Use:   "status <loop-id>",
+		Short: "Get loop status",
+		Long: `Get loop status. <loop-id> is the loop_id that krk loop start prints.
+
+  step          where the loop is: observe, reason, decide, act, verify
+                or learn
+  iteration     which iteration it is on
+  criteria_met  weighted share of success criteria met at the last
+                verify, from 0 to 1
+  paused        true while it waits for a checkpoint decision
+  stopped       present and true once somebody stopped the loop
+
+When paused is true, find the checkpoint with krk checkpoint list, read it
+with krk checkpoint get <id>, then decide with krk loop resume <loop-id>.`,
 		Example: `  krk loop status loop_123`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -90,9 +105,12 @@ later decision on its checkpoint authorises nothing.`,
   krk loop stop loop_123 --reason "started against a merged branch"`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			data, _, err := api.Post("/loops/"+args[0]+"/stop", map[string]any{"reason": reason})
+			data, status, err := api.Post("/loops/"+args[0]+"/stop", map[string]any{"reason": reason})
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("stop loop %s: %s\n`krk loop status %s` shows where the run stands", args[0], refusal(data, status), args[0])
 			}
 			client.PrintOutput(data, output)
 			// The body is the server's record; a line on stderr says what
@@ -115,7 +133,9 @@ func loopResumeCmd() *cobra.Command {
 		Use:   "resume <loop-id>",
 		Short: "Resume a paused loop with a checkpoint decision",
 		Long: `Resume a paused loop with a checkpoint decision. <loop-id> is the loop_id
-that krk loop start prints; krk checkpoint list shows what the loop is waiting on.`,
+that krk loop start prints; krk checkpoint list shows what the loop is waiting on.
+
+` + decisionHelp,
 		Example: `  # Let the plan go ahead as drafted
   krk loop resume loop_123 --decision approve --note "plan looks right"
 
@@ -130,9 +150,12 @@ that krk loop start prints; krk checkpoint list shows what the loop is waiting o
 				return err
 			}
 			body := buildResolveBody(c, decision, note, approver, removeActions, constraints, revisedConfidence)
-			data, _, err := api.Post("/loops/"+args[0]+"/resume", body)
+			data, status, err := api.Post("/loops/"+args[0]+"/resume", body)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("resume loop %s: %s\n`krk checkpoint list` shows what is waiting for a decision, and `krk loop status %s` where the run stands", args[0], refusal(data, status), args[0])
 			}
 			client.PrintOutput(data, output)
 			return nil

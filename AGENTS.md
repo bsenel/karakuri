@@ -48,7 +48,7 @@ Add a new `AGENTS.md` in a subdirectory when that area has **distinct** conventi
 
 1. **Import boundary** — `github.com/tmc/langchaingo` only under `internal/platform/`. Enforced by `scripts/check_langchaingo_imports.sh`.
 2. **Storage** — Sessions and artifacts via `storage.StorageAdapter`; content-addressed blobs per [ADR 002](docs/adr/002-vfs-artifact-store.md).
-3. **Git** — Delivery worktrees via `git.WorktreeManager`; see [ADR 003](docs/adr/003-git-worktrees.md).
+3. **Workspaces** — The orchestrator knows no workspace: nothing under `cmd/`, `internal/api/`, `internal/core/` or `internal/feature/` creates a worktree or holds a `git.WorktreeManager`. A pack whose tools write files keeps its own workspaces behind its server, as the software pack's `Workspaces` does; see [ADR 028](docs/adr/028-packs-are-autonomous-behind-one-gateway.md).
 4. **No-op adapters** — External integrations (Linear, Slack, etc.) use noop implementations until wired; the system must run without them.
 5. **Tests** — `go test ./...` must pass. Add tests for non-trivial logic in `internal/feature/` and `internal/platform/`.
 6. **API contract** — REST shapes in [docs/openapi.yaml](docs/openapi.yaml); do not break paths or JSON fields without updating the spec. Three tests in `test/integration/` hold it to the code: `openapi_routes_test.go` (every mounted route is listed, and every listed route is mounted), `openapi_schemas_test.go` (each schema matches its Go type field by field; `OPENAPI_WRITE_SCHEMAS=<file>` writes the expected ones) and `openapi_wire_test.go` (every JSON response the integration tests receive matches its documented status and schema).

@@ -168,7 +168,14 @@ read for this ADR.
 
 The gateway marks provenance from what the pack returned and can only lower
 trust, never raise it: a first-party pack saying "third party" is believed, and
-a result with no trust stated is treated as third party.
+a result that states no trust (the zero value, `environment.TrustOperator`) is
+read as third party. A pack that wrote the result itself from the plan's or the
+operator's own input states `environment.TrustOperatorStated` (`"operator"`),
+the non-empty operator value, and the gateway keeps it. A result carrying text
+written outside the deployment, an adapter's error message included, states
+`TrustThirdParty` (ADR 021). Tools served before Phase 39 step 6 (`fetch_prs`,
+`read_codebase`, the verifiers and so on) still state the zero value where they
+mean the operator's, and so still come back third party.
 
 The pack returns nothing about where or how it did the work. A pack may put
 what it likes in its result; to the orchestrator that is data, never parsed for
@@ -200,6 +207,82 @@ notification) is for the phase to settle.
 the result as the pack returned it. It has no workspace field and no other
 pack-defined field.
 
+#### Settled by Phase 39 step 6
+
+These are the step's decisions; the owner can change them in review.
+
+**The credential of a call.** Every call the gateway routes to a pack's server
+for a twin carries a token minted by Phase 34's `delegation.Issuer` with the API's own
+keyring, but it is not the Phase 34 access token:
+
+- Its type is `pack_call` and its audience `karakuri-pack`. It carries no roles
+  and no scopes and creates no principal, so the API's `TokenService` refuses
+  it. A pack needs to check a call, not to read the API: least privilege.
+- Tenant, twin, objective, loop, pass, action, tool and a SHA-256 of the JSON of
+  the `AuthorityBounds` are signed claims (`sub` is the twin, `jti` the
+  credential ID, the rest in the private attributes). The bounds themselves
+  travel beside the token in the `CallContract`, which gains a `Credential`
+  field, and the verifier compares their hash with the claim. A token is good
+  for one call to one tool and nothing else.
+- It expires at or before now plus the call's timeout, in whole seconds
+  truncated as `Issue` does, and is verified with no useful leeway (one
+  nanosecond: zero would mean the 60 s default). A credential is the life of one
+  action, not of a clock skew allowance.
+- It is revoked when the action ends. The issuer keeps the set of live
+  credential IDs in memory under a mutex, drops the expired ones when it issues,
+  and refuses an ID that is not live. After a restart nothing is live, which is
+  right because no action survived either.
+- The pack verifies through a port the deployment hands it
+  (`domain.CredentialVerifier`, implemented by the issuer), so no key reaches
+  the pack. When a pack is split out of the process (section e), an EdDSA public
+  key or an introspection call replaces the port's implementation; the pack's
+  check does not change.
+- The software pack's server refuses an acting call (a tool whose ID starts
+  with `software.act.`) without a valid credential, and a call that outlives its
+  timeout fails within it.
+- Lifecycle signals carry no credential: they only release what the pack holds
+  and act on nothing.
+- A call made for no twin carries no credential, because a credential is scoped
+  to a twin and the issuer refuses an empty one. The gateway still calls the
+  pack: its observe tools and verifiers answer as they do for a twin, and its
+  acting tools refuse the call, by the pack's own check.
+
+**The timeout of a call.** `gateway.call_timeout_seconds` bounds every call the
+gateway routes to a pack, the pack's own longer timeouts included (a coding
+agent's run limit does not outlast it): at the timeout the call fails with an
+error naming the pack, the tool and the timeout, is audited and charged once,
+and its credential is revoked, so a late answer is dropped and a late acting
+call is refused. The pack's context ends the smaller of a tenth of the timeout
+and 30 s earlier, so a pack that honours it answers with its own result. The
+pack's context derives from the caller's, so a stop, a pause or a stop-all of
+the loop ends it at once and a running coding agent is cut then, not at the
+timeout (Phase 37). The stop does not end the wait: the gateway keeps waiting
+for the pack's answer until the timeout, because a cut coding agent still
+reports its process group and its salvage branch.
+
+*Rejected:* reusing the viewer access token with a throwaway principal per call.
+It costs two store writes (principal and binding) and their removal on every
+call, and it gives the pack read access to the API, which it does not need.
+
+**A delegated agent does not reach a pack's acting tools.** The served MCP
+surface stays read-only and ADR 022 Decision 5 is unchanged. The authority
+decision is made on a plan in the loop's decide step; a call served over MCP has
+no plan and no objective, and the delegation credential it arrives with is a
+viewer's. Approval stays off the tool surface (section d). The gateway now
+enforces this: a `CallerMCP` call for any tool a pack's server lists (observe
+tools and verifiers as well as acting tools) fails with an error saying that only
+the reasoning loop calls it. Neither the pack nor an in-process implementation
+runs, no credential is issued, and the call is audited as a failed call and
+charged like any other.
+
+**The in-process path.** A pack with a registered server has no in-process path
+left, and the loop runs none of that pack's environments' `Act` itself. An action
+that resolves to one of its environments but that the server does not list fails,
+naming the pack and the capability. An action that no environment of the
+objective takes is unrouted: the gateway sends it to no pack and issues no
+credential, even when a pack's server lists the capability, and it fails as it
+did before pack servers existed.
+
 ### c. The pack contract, and how it is checked
 
 A pack promises:
@@ -229,6 +312,43 @@ Some of these cannot be proved from outside. A suite can plant a secret and
 search the results for it; it cannot show that a pack never logs one somewhere
 the suite does not look. The suite says which promises it tested and which it
 only asked the pack to declare.
+
+#### Settled by Phase 39 step 7
+
+No in-process check is dropped, and the server suite covers none of them. Its
+checks (`lifecycle_repeat`, `snapshot_stable`, `snapshot_blind`,
+`call_timeout`, `tenant_secrets`, `secret_in_result`, `continuity_isolation`)
+test how a pack's server behaves when called. The in-process checks read what a
+pack declares, which `ListTools` and `CallTool` do not show. So "replaces
+reading the pack's Go values" above holds for the promises of this section, not
+for these:
+
+| In-process check | Why it stays in process |
+|---|---|
+| `id_format` | The call contract does not ask a pack its ID. |
+| `capability_schemas` | `ListTools` names tools without their schemas. |
+| `environment_factories` | The server does not expose environment factories. |
+| `capability_routing` | `Serves` and `Writes` are not visible through a call. |
+| `agent_bounds_behave` | Runs the pack's agent definitions through the orchestrator's own decision policy. |
+| `provenance_escalates` | The same definitions and policy, with third-party evidence. |
+| `agent_capability_refs` | Agent definitions are not served by a tool. |
+| `criterion_verifier_refs` | Objective templates are not served by a tool. |
+| `reserved_namespace` | Also reads each factory's domain and `Serves`, not only tool names. |
+| `no_capability_id_collision` | Reads the declared capability list. |
+| `teardown_no_panic` | `Teardown` is not a tool. |
+| `dangling_verifier` | Compares all enabled packs; it runs at startup, not in the per-pack suite. |
+
+`krk domain test` keeps its name: it still asks whether one pack conforms, and a
+rename would break its users for no gain. It and
+`GET /api/v1/domains/{id}/conformance` return the in-process results and, for a
+pack the gateway serves, the server suite's results after them.
+
+On a live deployment the endpoint plants no secret, sends no credential and
+calls no tool that acts. For the software pack, whose manifest names no snapshot
+tool, only `lifecycle_repeat` is tested there and the other server checks are
+reported as declared. A test of the software pack's server over stub backends
+exercises the tenant, secret, isolation and timeout checks; the two snapshot
+checks are declared there too.
 
 ### d. Where MCP is not used
 

@@ -203,23 +203,27 @@ function CreateRow({
   const [name, setName] = useState('');
   const label = `New ${noun}`;
   return (
-    <div className="row" style={{ marginTop: 8 }}>
+    // A form, so Enter in the field adds rather than doing nothing.
+    <form
+      className="row"
+      style={{ marginTop: 8 }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!name.trim()) return;
+        void onCreate(name.trim());
+        setName('');
+      }}
+    >
       <input
         placeholder={label}
         value={name}
         onChange={(e) => setName(e.target.value)}
         aria-label={label}
       />
-      <button
-        disabled={!name.trim()}
-        onClick={() => {
-          void onCreate(name.trim());
-          setName('');
-        }}
-      >
+      <button type="submit" disabled={!name.trim()}>
         Add {noun}
       </button>
-    </div>
+    </form>
   );
 }
 

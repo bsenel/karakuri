@@ -80,11 +80,36 @@ describe('MemoryPage', () => {
     );
   });
 
+  it('names the results table', () => {
+    render(<MemoryPage />);
+
+    expect(screen.getByRole('table', { name: 'Memory results' })).toBeInTheDocument();
+  });
+
   it('says it is recalling while the request is pending', async () => {
     post.mockReturnValue(new Promise(() => {}));
 
     render(<MemoryPage />);
     recall();
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Recalling…'));
+  });
+
+  it('asks for a Top K rather than sending a cleared one', () => {
+    render(<MemoryPage />);
+    fireEvent.change(screen.getByLabelText('Top K'), { target: { value: '' } });
+    recall();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a whole number of 1 or more for Top K.');
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('asks for a tier rather than sending a recall with none', () => {
+    render(<MemoryPage />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'episodic' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'semantic' }));
+    recall();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Tick at least one tier.');
+    expect(post).not.toHaveBeenCalled();
   });
 });

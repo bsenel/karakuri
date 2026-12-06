@@ -55,7 +55,16 @@ func (e *researchEnv) Observe(_ context.Context, _ environment.ObservationQuery)
 	}, nil
 }
 
+// Act searches. A result that found pages is third party, as act says; one
+// the search adapter failed carries the adapter's error, text a remote service
+// may have written, and is third party too. Any other result holds only the
+// pack's words and the plan's topic and is the operator's.
 func (e *researchEnv) Act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
+	res, err := e.act(ctx, a)
+	return statedOperator(res), err
+}
+
+func (e *researchEnv) act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
 	if a.CapabilityID != CapResearch {
 		return environment.ActionResult{
 			Success: false,
@@ -92,7 +101,7 @@ func (e *researchEnv) Act(ctx context.Context, a environment.Action) (environmen
 
 	findings, err := e.adapter.Search(ctx, topic, sources, depth)
 	if err != nil {
-		return environment.ActionResult{Success: false, Error: err.Error()}, nil
+		return environment.ActionResult{Success: false, Error: err.Error(), Trust: environment.TrustThirdParty}, nil
 	}
 
 	// Confidence descending, then title, so the order is total and stable

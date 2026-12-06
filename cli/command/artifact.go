@@ -9,6 +9,13 @@ func artifactCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "artifact",
 		Short: "Manage artifacts",
+		Long: `Manage artifacts.
+
+An artifact is one output an agent wrote during a loop run: a design doc,
+code, a research report, a review comment. The server stores it once and
+never changes it; its SHA is the SHA-256 of its content, so the same content
+always has the same SHA. Each artifact records the objective and the agent
+that wrote it.`,
 		Example: `  krk artifact list
   krk artifact get <sha>
   krk artifact diff <sha-a> <sha-b>`,
@@ -43,7 +50,7 @@ func artifactListCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&objectiveID, "objective", "", "Show only this objective's artifacts, by objective ID from 'krk objective list'")
-	cmd.Flags().StringVar(&agentID, "agent", "", "Show only artifacts written by this agent, by its agent_id")
+	cmd.Flags().StringVar(&agentID, "agent", "", "Show only artifacts written by this agent, by the agent_id field of 'krk artifact list --output json'")
 	return cmd
 }
 
@@ -51,6 +58,10 @@ func artifactGetCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "get <sha>",
 		Short: "Get artifact content by SHA",
+		Long: `Get artifact content by SHA.
+
+The SHA is the SHA-256 of the artifact's content, as printed in the sha
+field of 'krk artifact list'.`,
 		Example: `  # The SHA is the one printed by "krk artifact list"
   krk artifact get <sha>`,
 		Args: cobra.ExactArgs(1),

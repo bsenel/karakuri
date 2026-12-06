@@ -21,7 +21,7 @@ func TestHealthHandler(t *testing.T) {
 
 	h := &handler.HealthHandler{
 		Providers: reg, Tools: tools.NewRegistry(), Exporters: exporters,
-		Worktrees: nil, RepoPath: ".",
+		RepoPath: ".",
 	}
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
 	w := httptest.NewRecorder()

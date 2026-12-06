@@ -49,4 +49,16 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'Oversight page' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Oversight' })).toHaveAttribute('aria-current', 'page');
   });
+
+  it('says a page does not exist, naming the address and linking to the landing page', () => {
+    auth.ready = true;
+    auth.identity = { principal: { id: 'u1', name: 'Ann' }, roles: [] };
+
+    render(<MemoryRouter initialEntries={['/no/such/page']}><App /></MemoryRouter>);
+
+    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(screen.getByText('/no/such/page')).toBeInTheDocument();
+    // can() allows everything here, so the landing page is the first entry.
+    expect(screen.getByRole('link', { name: 'Go to the start page' })).toHaveAttribute('href', '/twins');
+  });
 });

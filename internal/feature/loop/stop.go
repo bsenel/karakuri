@@ -46,10 +46,10 @@ type StopAction struct {
 	// stop cancels the action and returns without waiting for it, so it is
 	// StopActionEndedUnknown unless the loop saw it end.
 	Ended StopActionEnded `json:"ended,omitempty"`
-	// Workdir and Branch are what a delegated action may have left half
-	// done: the worktree it ran in and the branch it wrote to.
-	Workdir string `json:"workdir,omitempty"`
-	Branch  string `json:"branch,omitempty"`
+	// Branch is what a delegated action may have left half done: the branch
+	// the plan named for it. The worktree it ran in is the pack's and stays
+	// in the pack (Phase 39 step 4).
+	Branch string `json:"branch,omitempty"`
 }
 
 // StopActionEnded is whether a cut action is known to have ended.
@@ -112,6 +112,10 @@ func (s *serviceImpl) Stop(ctx context.Context, loopID, principal, reason string
 	s.closeStopped(ctx, objID, cpID, principal, reason)
 	if cancel != nil {
 		cancel(errLoopStopped)
+	} else if obj, err := s.store.GetObjective(ctx, objID); err == nil {
+		// No runner is left to unwind and signal the packs the run called (a
+		// loop paused at a checkpoint), so the stop does (Phase 39 step 4).
+		s.signalObjectiveEnded(ctx, obj)
 	}
 	if persistErr != nil {
 		return res, fmt.Errorf("loop %q stopped, but its stopped state was not stored: %w", loopID, persistErr)

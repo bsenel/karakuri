@@ -22,7 +22,7 @@ type Environment interface {
 // Trust says who wrote what a payload carries.
 //
 // It is declared by the environment that built the payload, the way
-// Capability.NeedsWorkspace and Factory.Serves are declared, and for the same
+// Capability.Writes and Factory.Serves are declared, and for the same
 // reason: the environment is the only party that knows. The loop does not, and
 // deriving it from an EnvID would be the name-suffix mistake ADR 019 exists to
 // record — `software.env.communication` reads like prose and returns an adapter
@@ -51,6 +51,13 @@ const (
 	// that the label it is given changes the outcome, which is the part that
 	// can be checked.
 	TrustOperator Trust = ""
+
+	// TrustOperatorStated is TrustOperator said out loud. It means the same
+	// thing, and IsThirdParty is false for it, but it survives a gateway that
+	// reads a pack's result stating no trust as third party (ADR 028 section
+	// b): a pack's tool whose result holds only what the pack or the plan
+	// wrote states it, so the gateway does not escalate every later plan.
+	TrustOperatorStated Trust = "operator"
 
 	// TrustThirdParty means the payload carries text somebody outside this
 	// deployment wrote: a pull-request title, an issue body, a chat message, a

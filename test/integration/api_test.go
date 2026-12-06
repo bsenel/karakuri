@@ -25,7 +25,6 @@ import (
 	"github.com/bsenel/karakuri/internal/feature/audit"
 	"github.com/bsenel/karakuri/internal/feature/gateway"
 	platformdb "github.com/bsenel/karakuri/internal/platform/db"
-	"github.com/bsenel/karakuri/internal/platform/git"
 	"github.com/bsenel/karakuri/internal/platform/llm"
 	"github.com/bsenel/karakuri/internal/platform/observability"
 	"github.com/bsenel/karakuri/internal/platform/storage"
@@ -82,6 +81,10 @@ func startServerWith(t *testing.T, configure func(*config.Config), extra ...capa
 		removeDB()
 	}
 }
+
+// onTestGateway, when set, is handed the gateway newTestApp builds, so a test
+// can serve a pack behind it before the app is built.
+var onTestGateway func(*gateway.Gateway)
 
 // newTestApp builds the whole app on a temporary database and returns it with
 // an admin token, without serving it. A test that inspects the router itself
@@ -150,13 +153,6 @@ func newTestApp(t *testing.T, configure func(*config.Config), extra ...capabilit
 	exporters := observability.NewExporterRegistry()
 	otel := observability.NewOTel(exporters)
 
-	// Git worktree manager against the temp dir
-	wt, err := git.NewGoGitWorktreeManager(cfg.Git)
-	if err != nil {
-		os.Remove(dbPath)
-		t.Fatalf("worktree manager: %v", err)
-	}
-
 	toolReg := tools.NewRegistry()
 	hub := event.NewHub()
 	capReg := capability.NewRegistry()
@@ -207,7 +203,11 @@ func newTestApp(t *testing.T, configure func(*config.Config), extra ...capabilit
 	if auditKeep.FloorDays == 0 {
 		auditKeep.FloorDays = audit.FloorDays
 	}
-	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, wt, hub, otel, capReg, envReg, domReg, templates, auditKeep, nil, nil, authDeps, quotaDeps, gateway.New(store, quotaDeps, quotaDeps.Costs))
+	gw := gateway.New(store, quotaDeps, quotaDeps.Costs)
+	if onTestGateway != nil {
+		onTestGateway(gw)
+	}
+	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, hub, otel, capReg, envReg, domReg, templates, auditKeep, nil, nil, authDeps, quotaDeps, gw)
 
 	pair, err := authDeps.Tokens.IssueForPassword(ctx, cfg.Auth.Bootstrap.AdminID, testAdminPassword)
 	if err != nil {

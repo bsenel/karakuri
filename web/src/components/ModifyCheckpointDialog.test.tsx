@@ -50,6 +50,18 @@ describe('ModifyCheckpointDialog', () => {
     );
   });
 
+  it('moves keyboard focus to its first control when it opens', () => {
+    render(<ModifyCheckpointDialog checkpoint={checkpoint()} onClose={vi.fn()} onSubmit={vi.fn()} />);
+
+    expect(screen.getByRole('checkbox', { name: /git\.push/ })).toHaveFocus();
+  });
+
+  it('moves focus to Constraints when there is no action to remove', () => {
+    render(<ModifyCheckpointDialog checkpoint={checkpoint({ actions: [] })} onClose={vi.fn()} onSubmit={vi.fn()} />);
+
+    expect(screen.getByRole('textbox', { name: 'Constraints' })).toHaveFocus();
+  });
+
   it('closes on Escape and on nothing else', () => {
     const onClose = vi.fn();
     render(<ModifyCheckpointDialog checkpoint={checkpoint()} onClose={onClose} onSubmit={vi.fn()} />);
@@ -58,6 +70,19 @@ describe('ModifyCheckpointDialog', () => {
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays open on Escape and a backdrop click while the submit is in flight', () => {
+    const onClose = vi.fn();
+    const onSubmit = vi.fn(() => new Promise<void>(() => {}));
+    render(<ModifyCheckpointDialog checkpoint={checkpoint()} onClose={onClose} onSubmit={onSubmit} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Submit modification' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    // The backdrop is the dialog's parent and has no role to query it by.
+    fireEvent.click(screen.getByRole('dialog').parentElement as HTMLElement);
+
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('announces a failed submit and stays open', async () => {

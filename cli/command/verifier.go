@@ -101,7 +101,7 @@ type shownParam struct {
 func readVerifiers(data []byte) ([]shownVerifier, error) {
 	var caps []shownVerifier
 	if err := json.Unmarshal(data, &caps); err != nil {
-		return nil, fmt.Errorf("read capabilities: %w", err)
+		return nil, fmt.Errorf("read capabilities: the server's answer was not a capability list: %w\n%s", err, checkAPIURL)
 	}
 	verifiers := []shownVerifier{}
 	for _, cp := range caps {

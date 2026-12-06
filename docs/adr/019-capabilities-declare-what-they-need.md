@@ -1,6 +1,6 @@
 # ADR 019 — A capability declares what it needs; the loop does not infer it from the name
 
-**Status:** Accepted
+**Status:** Superseded by [ADR 028](028-packs-are-autonomous-behind-one-gateway.md)
 **Date:** 2026-08-20
 **Relates to:** [ADR 005](005-domain-pack-isolation.md) (domain pack isolation), [ADR 018](018-self-improvement-belongs-to-the-software-pack.md) (self-improvement in the software pack)
 

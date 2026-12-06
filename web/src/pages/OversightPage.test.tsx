@@ -348,7 +348,9 @@ describe('OversightPage', () => {
     renderPage();
     await pickTwin('twin-1');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('report:read is not granted');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not load the oversight report: report:read is not granted',
+    );
     expect(screen.queryByText(/no refusals and no blocks/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/nothing to report/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
@@ -382,5 +384,44 @@ describe('OversightPage', () => {
 
     expect(await screen.findByText(/no standing objectives/i)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('names a failed twins request and asks again on Retry', async () => {
+    let fail = true;
+    get.mockImplementation(() =>
+      fail ? Promise.reject(new Error('API 500: boom')) : Promise.resolve(twins),
+    );
+
+    renderPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load twins: API 500: boom');
+
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByRole('option', { name: 'Ann' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('says how long the default window is', () => {
+    renderPage();
+
+    expect(screen.getByRole('option', { name: 'default (24 hours)' })).toHaveValue('');
+  });
+
+  it('says to pick a twin before one is picked', async () => {
+    renderPage();
+
+    expect(await screen.findByText(/pick a twin to see/i)).toBeInTheDocument();
+    expect(screen.queryByText(/no twins yet/i)).not.toBeInTheDocument();
+  });
+
+  it('says there are no twins yet and links to the Twins page', async () => {
+    get.mockImplementation(() => Promise.resolve([]));
+
+    renderPage();
+
+    expect(await screen.findByText(/no twins yet/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Twins page' })).toHaveAttribute('href', '/twins');
+    expect(screen.queryByText(/pick a twin to see/i)).not.toBeInTheDocument();
   });
 });

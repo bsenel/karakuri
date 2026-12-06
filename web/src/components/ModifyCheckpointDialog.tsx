@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { describe } from '@/api/useApi';
 import type { Checkpoint, CheckpointAction, CheckpointModifications } from '@/api/types';
 
@@ -27,13 +27,19 @@ export function ModifyCheckpointDialog({ checkpoint, onClose, onSubmit }: Modify
   const [err, setErr] = useState<string | null>(null);
 
   // Escape closes the dialog, the same as Cancel and a click on the backdrop.
+  // None of the three does while a request is in flight: closing then would
+  // take a failure with it.
+  const dismiss = useCallback(() => {
+    if (!busy) onClose();
+  }, [busy, onClose]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') dismiss();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [dismiss]);
 
   const toggle = (i: number) => {
     setDropped((arr) => arr.map((v, idx) => (idx === i ? !v : v)));
@@ -62,7 +68,7 @@ export function ModifyCheckpointDialog({ checkpoint, onClose, onSubmit }: Modify
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={dismiss}>
       <div
         className="modal"
         role="dialog"
@@ -86,6 +92,7 @@ export function ModifyCheckpointDialog({ checkpoint, onClose, onSubmit }: Modify
                 <label key={i} className="row" style={{ alignItems: 'flex-start' }}>
                   <input
                     type="checkbox"
+                    autoFocus={i === 0}
                     checked={dropped[i]}
                     onChange={() => toggle(i)}
                   />
@@ -101,6 +108,7 @@ export function ModifyCheckpointDialog({ checkpoint, onClose, onSubmit }: Modify
 
         <h3 style={{ marginTop: 16 }}>Constraints</h3>
         <textarea
+          autoFocus={actions.length === 0}
           aria-label="Constraints"
           value={constraintsText}
           onChange={(e) => setConstraintsText(e.target.value)}

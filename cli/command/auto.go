@@ -46,7 +46,7 @@ objective stay and are shown by 'krk twin list' and 'krk objective list'.`,
 				ID string `json:"id"`
 			}
 			if err := json.Unmarshal(twinData, &twinResp); err != nil {
-				return fmt.Errorf("parse twin response: %w", err)
+				return fmt.Errorf("parse twin response: the server's answer could not be read: %w\n%s; `krk twin list` shows whether the watcher twin was created", err, checkAPIURL)
 			}
 			fmt.Printf("Watcher twin created: %s\n", twinResp.ID)
 
@@ -67,7 +67,7 @@ objective stay and are shown by 'krk twin list' and 'krk objective list'.`,
 				ID string `json:"id"`
 			}
 			if err := json.Unmarshal(objData, &objResp); err != nil {
-				return fmt.Errorf("parse objective response: %w", err)
+				return fmt.Errorf("parse objective response: the server's answer could not be read: %w\nThe watcher twin %s was created; `krk objective list` shows whether the objective was too. %s", err, twinResp.ID, checkAPIURL)
 			}
 			fmt.Printf("Watch objective created: %s\n", objResp.ID)
 
@@ -87,7 +87,7 @@ objective stay and are shown by 'krk twin list' and 'krk objective list'.`,
 				LoopID string `json:"loop_id"`
 			}
 			if err := json.Unmarshal(loopData, &loopResp); err != nil {
-				return fmt.Errorf("parse loop response: %w", err)
+				return fmt.Errorf("parse loop response: the server's answer could not be read: %w\nThe twin %s and objective %s were created; `krk objective list` shows them. %s", err, twinResp.ID, objResp.ID, checkAPIURL)
 			}
 			fmt.Printf("Watch loop started: %s\n", loopResp.LoopID)
 			fmt.Printf("Streaming events for objective %s (Ctrl+C to stop)...\n\n", objResp.ID)

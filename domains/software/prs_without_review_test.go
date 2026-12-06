@@ -126,6 +126,22 @@ func TestPRsWithoutReviewSkipsABranchNoStreamOwns(t *testing.T) {
 	}
 }
 
+// A draft is still being written: its stream pushes to it slice by slice, so a
+// review of each head would review unfinished work. It is listed once it is
+// marked ready.
+func TestPRsWithoutReviewSkipsADraft(t *testing.T) {
+	f := &reviewForge{}
+	draft := reviewPR("306", "karakuri/phase-39-step-07-conformance-from-outside", "h306")
+	draft.Draft = true
+	ready := reviewPR("302", "karakuri/phase-39-step-06-acting-tools", "h302")
+	f.prs = []versioncontrol.PRSummary{draft, ready}
+
+	got := prsWithoutReview(t, observeReviewForge(t, f).State)
+	if len(got) != 1 || got[0].PR != "302" {
+		t.Errorf("prs_without_review = %+v, want only the ready pull request 302", got)
+	}
+}
+
 // A head that was reviewed is not listed; one reviewed only at an older commit
 // is, because the review does not cover what was pushed since.
 func TestPRsWithoutReviewComparesTheHeadWithTheReviewedCommits(t *testing.T) {

@@ -166,6 +166,12 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 		sleep:    s.sleep,
 	}
 
+	// Whichever way the run leaves, the packs its last pass called hear that
+	// the pass ended, and, when the run ended a one-shot objective or a stop
+	// cancelled it, that the objective ended (Phase 39 step 4). A run paused
+	// at a checkpoint has ended neither.
+	defer s.signalRunEnd(ctx, sc)
+
 	// 7. Measure each at_start baseline not measured yet, before the first
 	// plan's work can move it (Phase 41 step 7).
 	s.measureAtStartBaselines(ctx, sc)
@@ -294,6 +300,12 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 				span.End()
 				s.finalizeLoop(ctx, state, obj, iterations, false, p.endErr)
 				return
+			}
+			// A pass given a blocker diagnoses before it acts, and its
+			// diagnosis is the reasoning its plan returned (Phase 40 step
+			// 14c); kept before decide, so a refused plan keeps it too.
+			if sc.unblock != nil {
+				state.recordDiagnosis(p.Reasoning)
 			}
 
 			// decide
@@ -452,6 +464,7 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 		s.persistState(ictx, state, false)
 
 		span.End()
+		s.signalPassEnded(ctx, sc)
 		// Every required criterion met, which an optional one beside them can
 		// leave short of a 1.0 score.
 		if criteriaMet {

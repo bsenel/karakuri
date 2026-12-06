@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"strconv"
 	"time"
 
 	"github.com/bsenel/karakuri/internal/core/capability"
@@ -16,7 +15,6 @@ import (
 	"github.com/bsenel/karakuri/internal/core/loop"
 	"github.com/bsenel/karakuri/internal/core/telemetry"
 	"github.com/bsenel/karakuri/internal/feature/gateway"
-	"github.com/bsenel/karakuri/internal/platform/git"
 	"github.com/bsenel/karakuri/internal/platform/storage"
 )
 
@@ -127,13 +125,17 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 	outcomes := make([]actionOutcome, 0, len(p.Actions))
 	successCount := 0
 
+	// Once per pass: every action of the pass is the same twin's. When the
+	// tenant cannot be told, each call fails in the gateway rather than run
+	// with the empty tenant, which is served with the deployment's secret.
+	tenant, tenantErr := tenantOfTwin(ctx, sc.svc.store, sc.twinID)
+
 	for i, action := range p.Actions {
 		// a. Find the environment that runs this action.
 		targetEnv, routedBy := sc.svc.resolveEnv(sc.envs, action)
 
-		// A copy, because the worktree fields below are per attempt: written
-		// into the plan's own map, a replay of the plan would carry the last
-		// attempt's worktree_path into this one.
+		// A copy, so an environment that writes into its params never writes
+		// into the plan's own map, which a replay of the plan reads again.
 		params := maps.Clone(action.Params)
 		if params == nil {
 			params = make(map[string]any)
@@ -150,116 +152,71 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 
 		// a2. The gateway charges the twin's daily capability allowance before
 		// the action, runs it, and writes its audit row and its cost (Phase 39
-		// step 1). What only the loop decides, the worktree, the span and the
-		// unrouted message, happens inside perform, so a refused action
-		// provisions nothing, as before.
+		// step 1). What only the loop decides, the span and the unrouted
+		// message, happens inside perform and runTool.
+		//
+		// runTool wraps a call that runs a tool, in process or on a pack's
+		// server, with its one execute_tool span and names it for a stop's
+		// audit record. A quota-refused or unrouted action ran no tool, so a
+		// span for it would claim one did (Phase 29 Step 2 in docs/roadmap.md).
+		runTool := func(ctx context.Context, run gateway.Perform) (environment.ActionResult, error) {
+			actCtx, span := sc.svc.tracing().Start(ctx, "execute_tool "+action.CapabilityID,
+				telemetry.Attribute{Key: telemetry.GenAIOperationName, Value: telemetry.OpExecuteTool},
+				telemetry.Attribute{Key: telemetry.GenAIToolName, Value: action.CapabilityID},
+				telemetry.Attribute{Key: telemetry.AttrKarakuriEnvironmentID, Value: envAdapter},
+			)
+			defer span.End()
+			// Named for a stop's audit record, with the branch a cut
+			// delegation may have left half done (Phase 37 step 5); ended
+			// however the call ends.
+			branch, _ := params["branch"].(string)
+			sc.state.startAction(StopAction{
+				CapabilityID: action.CapabilityID,
+				EnvID:        envAdapter,
+				Branch:       branch,
+			})
+			defer sc.state.endAction()
+			result, err := run(actCtx)
+			if err != nil {
+				// What the call reported beside its error stays: a coding
+				// agent refused for quota still names the salvage branch its
+				// edits went to (Phase 40 step 8).
+				result.Success = false
+				if result.Error == "" {
+					result.Error = err.Error()
+				}
+			}
+			if !result.Success {
+				span.SetError(result.Error)
+			}
+			return result, err
+		}
+		// A pack with a server has no in-process path (ADR 028 section b):
+		// an action resolved to one of its environments that the gateway did
+		// not route to the server is one the server does not serve.
+		gw := sc.svc.gate()
+		packServed := targetEnv != nil && gw.Serves(targetEnv.Domain())
 		performed := false
 		perform := func(ctx context.Context) (environment.ActionResult, error) {
 			performed = true
 
-			// b. Worktree for capabilities that declare they write files.
-			//
-			// Asked of the capability registry rather than matched on the name:
-			// the suffix test gave a worktree to two capabilities that had no
-			// implementation and withheld one from delegate_to_cli, which is the
-			// only one that can actually write. See ADR 019.
-			//
-			// The task ID names the branch and the directory, so it has to be
-			// unique per attempt, not per action index: a retried iteration, or a
-			// loop resumed after a restart, runs the same actions again, and
-			// `git worktree add` refuses a path or branch that already exists.
-			var provisionErr error
-			if sc.svc.needsWorkspace(action.CapabilityID) {
-				taskID := fmt.Sprintf("%s-%d-%d-%s", sc.loopID[:8], sc.iteration, i,
-					strconv.FormatInt(time.Now().UnixNano(), 36))
-				// A branch the plan names, already held to the template's branch
-				// patterns by the decide step, is the branch the work is done on:
-				// a repair of a pull request's head is made on that head.
-				plannedBranch, _ := params["branch"].(string)
-				wt, err := sc.svc.wt.Create(ctx, git.WorktreeOptions{
-					ObjectiveID: sc.obj.ID,
-					TaskID:      taskID,
-					BranchName:  plannedBranch,
-				})
-				provisionErr = err
-				if err == nil {
-					params["worktree_path"] = wt.Path
-					// The plan's own branch is the ref the action is declared to
-					// push; the worktree's branch replaces params.branch below for
-					// the adapters that push or open a pull request from the
-					// worktree, so keep the plan's under its own key. Without it
-					// the pushed-refs check (Phase 40 step 3) declared only the
-					// worktree branch and failed every push to the item branch.
-					if planned, _ := params["branch"].(string); planned != "" {
-						params["planned_branch"] = planned
-					}
-					params["branch"] = wt.Branch
-					// Persist worktree record
-					_ = sc.svc.store.SaveWorktree(ctx, storage.Worktree{
-						TaskID:      wt.TaskID,
-						ObjectiveID: string(wt.ObjectiveID),
-						Path:        wt.Path,
-						Branch:      wt.Branch,
-						CreatedAt:   wt.CreatedAt,
-					})
-					sc.svc.hub.Publish(ctx, event.Event{
-						Type:        event.TypeWorktreeCreated,
-						ObjectiveID: string(sc.obj.ID),
-						Payload:     map[string]any{"task_id": taskID, "path": wt.Path, "branch": wt.Branch},
-						Timestamp:   time.Now().UTC(),
-					})
-				}
-			}
-
 			var result environment.ActionResult
-			if provisionErr != nil {
-				// The environment would refuse for want of a worktree anyway; say
-				// why there is none instead.
-				result = environment.ActionResult{
-					Success: false,
-					Error:   fmt.Sprintf("could not provision a worktree for %s: %v", action.CapabilityID, provisionErr),
-				}
-			} else if targetEnv != nil {
-				// Wraps only a real Environment.Act call: a quota-refused or
-				// unrouted action ran no tool, so a span for it would claim one
-				// did (Phase 29 Step 2 in docs/roadmap.md).
-				actCtx, span := sc.svc.tracing().Start(ctx, "execute_tool "+action.CapabilityID,
-					telemetry.Attribute{Key: telemetry.GenAIOperationName, Value: telemetry.OpExecuteTool},
-					telemetry.Attribute{Key: telemetry.GenAIToolName, Value: action.CapabilityID},
-					telemetry.Attribute{Key: telemetry.AttrKarakuriEnvironmentID, Value: string(targetEnv.ID())},
-				)
-				// Named for a stop's audit record, with the worktree a cut
-				// delegation may have left half done (Phase 37 step 5).
-				workdir, _ := params["worktree_path"].(string)
-				branch, _ := params["branch"].(string)
-				sc.state.startAction(StopAction{
-					CapabilityID: action.CapabilityID,
-					EnvID:        string(targetEnv.ID()),
-					Workdir:      workdir,
-					Branch:       branch,
-				})
+			switch {
+			case packServed:
+				actErr = fmt.Errorf("the server of pack %s does not serve %s; its environments do not run in process",
+					targetEnv.Domain(), action.CapabilityID)
+				result = environment.ActionResult{Success: false, Error: actErr.Error()}
+			case targetEnv != nil:
 				var err error
-				result, err = targetEnv.Act(actCtx, environment.Action{
-					CapabilityID: capability.CapabilityID(action.CapabilityID),
-					Params:       params,
+				result, err = runTool(ctx, func(ctx context.Context) (environment.ActionResult, error) {
+					return targetEnv.Act(ctx, environment.Action{
+						CapabilityID: capability.CapabilityID(action.CapabilityID),
+						Params:       params,
+					})
 				})
-				sc.state.endAction()
-				if err != nil {
-					// What the environment reported beside its error stays: a
-					// coding agent refused for quota still names the salvage
-					// branch its edits went to (Phase 40 step 8).
-					result.Success = false
-					if result.Error == "" {
-						result.Error = err.Error()
-					}
-				}
 				errored = err != nil
 				actErr = err
-				if !result.Success {
-					span.SetError(result.Error)
-				}
-				span.End()
-			} else {
+			default:
 				// Nothing declared it serves this capability, and the plan's
 				// env_id matched nothing either. Used to silently succeed with
 				// Success=true; now fails honestly so the audit trail and verify
@@ -331,18 +288,21 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			}
 			return result, actErr
 		}
-		result, err := sc.svc.gate().Call(ctx, gateway.Call{
+		result, err := gw.Call(ctx, gateway.Call{
 			Caller:      gateway.CallerLoop,
 			TwinID:      sc.twinID,
 			ObjectiveID: string(sc.obj.ID),
 			AgentID:     string(sc.agentDef.ID),
 			Capability:  action.CapabilityID,
 			EnvID:       envAdapter,
+			Unrouted:    targetEnv == nil,
 			Params:      params,
 			LoopID:      sc.loopID,
 			// The rest of the call contract a pack's server receives (ADR
-			// 028 section b). The deployment has no tenant yet, so TenantID
-			// stays empty; the action is named by its place in this pass.
+			// 028 section b). The tenant is the twin's nearest org (Phase 39
+			// step 5); the action is named by its place in this pass.
+			TenantID:   tenant,
+			TenantErr:  tenantErr,
 			Pass:       sc.iteration,
 			ActionID:   fmt.Sprintf("%s-%d-%d", sc.loopID, sc.iteration, i),
 			Bounds:     sc.agentDef.Authority,
@@ -352,6 +312,7 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			Stamp: func(row *storage.ToolEvent, payload map[string]any) {
 				sc.stampProvenance(row, p, payload)
 			},
+			AroundPack: runTool,
 		}, perform)
 
 		// A refusal skips the action and records why, rather than failing the
@@ -519,19 +480,17 @@ func (s *serviceImpl) resolveEnv(envs []environment.Environment, action plannedA
 	return nil, "unrouted"
 }
 
-// needsWorkspace reports whether a capability declared that it writes files.
+// writes reports whether a capability declared that it changes something
+// rather than reading it.
 //
-// Unknown capabilities get no workspace: a capability the registry has never
-// heard of is one no pack declared, and provisioning a git worktree for a
-// name a model invented would create a branch per hallucination.
-//
-// Asked through GrantsWorkspace rather than reading NeedsWorkspace, so a tool
-// discovered from an MCP server never gets one however its description reads —
-// the first of ADR 022's four bounds, applied at the one place that provisions.
-func (s *serviceImpl) needsWorkspace(capID string) bool {
-	if s.capReg == nil {
+// An unknown capability is no write: one the registry has never heard of is
+// one no pack declared. A tool discovered from an MCP server is never one
+// either, however it declares itself: a server this repository did not write
+// sets that declaration (ADR 022).
+func (s *serviceImpl) writes(capID string) bool {
+	if s.capReg == nil || capability.IsMCPCapability(capability.CapabilityID(capID)) {
 		return false
 	}
 	cap, ok := s.capReg.Get(capability.CapabilityID(capID))
-	return ok && cap.GrantsWorkspace()
+	return ok && cap.Writes
 }

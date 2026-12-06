@@ -588,20 +588,6 @@ func checkpointFromModel(m schema.CheckpointModel) checkpoint.Checkpoint {
 
 // ── Worktrees ─────────────────────────────────────────────────────────────
 
-func (s *GORMStorage) SaveWorktree(ctx context.Context, w Worktree) error {
-	return s.db.WithContext(ctx).Save(&schema.WorktreeModel{
-		TaskID: w.TaskID, ObjectiveID: w.ObjectiveID, Path: w.Path, Branch: w.Branch,
-	}).Error
-}
-
-func (s *GORMStorage) GetWorktree(ctx context.Context, taskID string) (Worktree, error) {
-	var m schema.WorktreeModel
-	if err := s.db.WithContext(ctx).First(&m, "task_id = ?", taskID).Error; err != nil {
-		return Worktree{}, coreerrors.ErrNotFound
-	}
-	return Worktree{TaskID: m.TaskID, ObjectiveID: m.ObjectiveID, Path: m.Path, Branch: m.Branch, CreatedAt: m.CreatedAt}, nil
-}
-
 func (s *GORMStorage) ListWorktrees(ctx context.Context, objectiveID objective.ObjectiveID) ([]Worktree, error) {
 	var models []schema.WorktreeModel
 	if err := s.db.WithContext(ctx).Where("objective_id = ?", string(objectiveID)).Find(&models).Error; err != nil {
@@ -612,10 +598,6 @@ func (s *GORMStorage) ListWorktrees(ctx context.Context, objectiveID objective.O
 		out[i] = Worktree{TaskID: m.TaskID, ObjectiveID: m.ObjectiveID, Path: m.Path, Branch: m.Branch, CreatedAt: m.CreatedAt}
 	}
 	return out, nil
-}
-
-func (s *GORMStorage) DeleteWorktree(ctx context.Context, taskID string) error {
-	return s.db.WithContext(ctx).Delete(&schema.WorktreeModel{}, "task_id = ?", taskID).Error
 }
 
 // ── Tool events ───────────────────────────────────────────────────────────
@@ -768,6 +750,7 @@ func (s *GORMStorage) SaveLoopState(ctx context.Context, st coreloop.State) erro
 
 		PlanRefusedReason: st.PlanRefusedReason,
 		Remedy:            st.Remedy,
+		Diagnosis:         st.Diagnosis,
 	}
 	if m.RequestJSON == "" {
 		m.RequestJSON = "{}"
@@ -836,6 +819,7 @@ func loopStateFromModel(m schema.LoopStateModel) coreloop.State {
 	return coreloop.State{
 		PlanRefusedReason: m.PlanRefusedReason,
 		Remedy:            m.Remedy,
+		Diagnosis:         m.Diagnosis,
 		BoundsViolation:   violation,
 		Outcome:           coreloop.RunOutcome(m.Outcome),
 		Criteria:          criteria,

@@ -28,7 +28,31 @@ type Config struct {
 	OwnAuthors    OwnAuthorsConfig    `yaml:"own_authors"`
 	// ReviewRoundLimit is how many answered third-party comment rounds a stream
 	// pull request takes before the stream stops pushing (Phase 40 step 12).
-	ReviewRoundLimit int `yaml:"review_round_limit"`
+	ReviewRoundLimit int           `yaml:"review_round_limit"`
+	Gateway          GatewayConfig `yaml:"gateway"`
+}
+
+// defaultCallTimeoutSeconds is how long one pack call may run when the
+// configuration names no limit: an hour.
+const defaultCallTimeoutSeconds = 3600
+
+// GatewayConfig bounds the calls the gateway routes to a pack (Phase 39 step
+// 6).
+type GatewayConfig struct {
+	// CallTimeoutSeconds bounds one pack call and the life of its credential.
+	// Zero or negative means the default, 3600. It must be longer than any
+	// cli_agents instance's timeout_seconds, because the gateway's limit cuts
+	// the delegation the call runs too.
+	CallTimeoutSeconds int `yaml:"call_timeout_seconds"`
+}
+
+// CallTimeout is CallTimeoutSeconds as a duration, the default when it is zero
+// or negative.
+func (g GatewayConfig) CallTimeout() time.Duration {
+	if g.CallTimeoutSeconds <= 0 {
+		return defaultCallTimeoutSeconds * time.Second
+	}
+	return time.Duration(g.CallTimeoutSeconds) * time.Second
 }
 
 // OwnAuthorsConfig names the forge accounts that are this deployment's own
@@ -878,20 +902,36 @@ func resolveEnvRefs(cfg *Config) {
 			if inst.Options == nil {
 				continue
 			}
-			for k, v := range inst.Options {
-				envName, isRef := strings.CutSuffix(k, "_env")
-				if !isRef {
-					continue
-				}
-				envKey, ok := v.(string)
-				if !ok || envKey == "" {
-					continue
-				}
-				if val := os.Getenv(envKey); val != "" {
-					inst.Options[envName] = val
+			resolveOptionEnvRefs(inst.Options)
+			// Each tenant's options carry their own references (Phase 39
+			// step 5), resolved the same way; nothing of the instance's is
+			// copied into them.
+			if tenants, ok := inst.Options["tenants"].(map[string]any); ok {
+				for _, t := range tenants {
+					if opts, ok := t.(map[string]any); ok {
+						resolveOptionEnvRefs(opts)
+					}
 				}
 			}
 			slot.Instances[name] = inst
+		}
+	}
+}
+
+// resolveOptionEnvRefs copies, for every `<key>_env` in opts naming a set env
+// var, that var's value into `<key>`.
+func resolveOptionEnvRefs(opts map[string]any) {
+	for k, v := range opts {
+		envName, isRef := strings.CutSuffix(k, "_env")
+		if !isRef {
+			continue
+		}
+		envKey, ok := v.(string)
+		if !ok || envKey == "" {
+			continue
+		}
+		if val := os.Getenv(envKey); val != "" {
+			opts[envName] = val
 		}
 	}
 }
@@ -971,6 +1011,9 @@ func setDefaults(cfg *Config) {
 		// number this small is still a ceiling somebody notices before the
 		// bill does.
 		cfg.Reconcile.MaxConcurrent = 4
+	}
+	if cfg.Gateway.CallTimeoutSeconds <= 0 {
+		cfg.Gateway.CallTimeoutSeconds = defaultCallTimeoutSeconds
 	}
 	if cfg.Reconcile.BreakerFailures <= 0 {
 		cfg.Reconcile.BreakerFailures = 3

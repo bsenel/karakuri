@@ -78,7 +78,13 @@ export function HealthPage() {
                   <td className="mono small">{a.instance}</td>
                   <td>{a.type}</td>
                   <td>{a.active ? <span className="pill green">yes</span> : <span className="pill">no</span>}</td>
-                  <td>{a.is_default ? '★' : ''}</td>
+                  {/* A bare star is read as "black star" or skipped, and says
+                      nothing about what it marks; an empty cell reads as unknown. */}
+                  <td>
+                    {a.is_default
+                      ? <span role="img" aria-label="default" title="Default">★</span>
+                      : <span role="img" aria-label="not default" />}
+                  </td>
                 </tr>
               ))}
             </tbody>

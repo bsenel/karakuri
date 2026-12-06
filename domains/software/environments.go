@@ -15,7 +15,6 @@ import (
 	"github.com/bsenel/karakuri/internal/core/capability"
 	"github.com/bsenel/karakuri/internal/core/environment"
 	coreerrors "github.com/bsenel/karakuri/internal/core/errors"
-	"github.com/bsenel/karakuri/internal/platform/tools"
 	"github.com/bsenel/karakuri/internal/platform/tools/cliagent"
 	"github.com/bsenel/karakuri/internal/platform/tools/messaging"
 	"github.com/bsenel/karakuri/internal/platform/tools/observability"
@@ -24,14 +23,35 @@ import (
 	"github.com/bsenel/karakuri/internal/platform/tools/versioncontrol"
 )
 
+// boundVC is the twin's bound version control instance in the tenant's tools,
+// or the no-op one when none is configured; the cannot-see error when the
+// tenant has no secret for the bound instance (Phase 39 step 5).
+func boundVC(t tenantTools, ctx environment.BuildContext) (versioncontrol.VersionControlAdapter, error) {
+	binding := ctx.AdapterBindings["versioncontrol"]
+	if err := t.blindFor("versioncontrol", binding); err != nil {
+		return nil, err
+	}
+	if t.reg != nil {
+		if a, ok := t.reg.VC.Resolve(binding); ok {
+			return a, nil
+		}
+	}
+	return versioncontrol.NewNoOp(), nil
+}
+
 // softwareEnvironmentFactories builds the six software environments. The Git,
 // Ticket, and Communication envs dispatch to the tools.Registry adapters
 // (GitHub / Linear / Slack when configured). The observability env reads the
 // twin's bound observability instance and reports itself blind without one;
 // only the CI env is still a no-op.
-// reg may be nil — in that case every adapter-backed env falls back to no-op
-// behavior, except observability, which has no no-op to fall back on.
-func softwareEnvironmentFactories(reg *tools.Registry, ownAuthors config.OwnAuthorsConfig, reviewRoundLimit int) []environment.Factory {
+// toolsFor gives the tools of the tenant a build is for. Their registry may
+// be nil — in that case every adapter-backed env falls back to no-op
+// behavior, except observability, which has no no-op to fall back on. An
+// instance the tenant has no secret for makes the env blind instead.
+func softwareEnvironmentFactories(toolsFor func(environment.BuildContext) tenantTools, ownAuthors config.OwnAuthorsConfig, reviewRoundLimit int) []environment.Factory {
+	vcFor := func(ctx environment.BuildContext) (versioncontrol.VersionControlAdapter, error) {
+		return boundVC(toolsFor(ctx), ctx)
+	}
 	noopFactory := func(id, desc string) environment.Factory {
 		return environment.Factory{
 			EnvID:       environment.EnvironmentID(id),
@@ -41,15 +61,6 @@ func softwareEnvironmentFactories(reg *tools.Registry, ownAuthors config.OwnAuth
 				return &noopEnv{id: environment.EnvironmentID(id)}, nil
 			},
 		}
-	}
-	// boundVC is the twin's bound version control instance, or the no-op one.
-	boundVC := func(ctx environment.BuildContext) versioncontrol.VersionControlAdapter {
-		if reg != nil {
-			if a, ok := reg.VC.Resolve(ctx.AdapterBindings["versioncontrol"]); ok {
-				return a
-			}
-		}
-		return versioncontrol.NewNoOp()
 	}
 	return []environment.Factory{
 		{
@@ -81,7 +92,11 @@ func softwareEnvironmentFactories(reg *tools.Registry, ownAuthors config.OwnAuth
 				CapPathsDeclared,
 			},
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
-				return &gitEnv{id: EnvGit, vc: boundVC(ctx), verifiers: forgeVerifiers, ownAuthors: ownAuthors, reviewRoundLimit: reviewRoundLimit}, nil
+				vc, err := vcFor(ctx)
+				if err != nil {
+					return &blindTenantEnv{id: EnvGit, err: err}, nil
+				}
+				return &gitEnv{id: EnvGit, vc: vc, verifiers: forgeVerifiers, ownAuthors: ownAuthors, reviewRoundLimit: reviewRoundLimit}, nil
 			},
 		},
 		{
@@ -93,7 +108,11 @@ func softwareEnvironmentFactories(reg *tools.Registry, ownAuthors config.OwnAuth
 			Domain:      "software",
 			Description: "Whether delivery has work: Planned items on main, branches and review comments",
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
-				return NewDeliveryWorkEnvironment("software.env.delivery_work", boundVC(ctx), readMainRoadmap(boundVC(ctx)), ownAuthors, nil), nil
+				vc, err := vcFor(ctx)
+				if err != nil {
+					return &blindTenantEnv{id: "software.env.delivery_work", err: err}, nil
+				}
+				return NewDeliveryWorkEnvironment("software.env.delivery_work", vc, readMainRoadmap(vc), ownAuthors, nil), nil
 			},
 		},
 		{
@@ -109,10 +128,14 @@ func softwareEnvironmentFactories(reg *tools.Registry, ownAuthors config.OwnAuth
 			Domain:      "software",
 			Description: "Whether a discovery cycle should start: nothing Planned, no open proposal, minimum time elapsed",
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
-				return NewDiscoveryTriggerEnvironment("software.env.discovery_trigger", boundVC(ctx), DiscoveryTriggerSources{
-					ReadMain:       readMainRoadmap(boundVC(ctx)),
+				vc, err := vcFor(ctx)
+				if err != nil {
+					return &blindTenantEnv{id: "software.env.discovery_trigger", err: err}, nil
+				}
+				return NewDiscoveryTriggerEnvironment("software.env.discovery_trigger", vc, DiscoveryTriggerSources{
+					ReadMain:       readMainRoadmap(vc),
 					OwnAuthors:     ownAuthors,
-					ClosingComment: newClosingComment(boundVC(ctx), ownAuthors, nil),
+					ClosingComment: newClosingComment(vc, ownAuthors, nil),
 					LastCycleEnd: func(context.Context) (time.Time, error) {
 						return time.Time{}, errors.New("no record of the last discovery cycle is wired")
 					},
@@ -126,9 +149,13 @@ func softwareEnvironmentFactories(reg *tools.Registry, ownAuthors config.OwnAuth
 			Description: "Project management: issues, epics, sprints",
 			Serves:      []capability.CapabilityID{"software.act.create_ticket"},
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
+				t := toolsFor(ctx)
+				if err := t.blindFor("projectmgmt", ctx.AdapterBindings["projectmgmt"]); err != nil {
+					return &blindTenantEnv{id: "software.env.ticket", err: err}, nil
+				}
 				var pm projectmgmt.ProjectManagementAdapter = projectmgmt.NewNoOp()
-				if reg != nil {
-					if a, ok := reg.ProjectMgmt.Resolve(ctx.AdapterBindings["projectmgmt"]); ok {
+				if t.reg != nil {
+					if a, ok := t.reg.ProjectMgmt.Resolve(ctx.AdapterBindings["projectmgmt"]); ok {
 						pm = a
 					}
 				}
@@ -141,9 +168,13 @@ func softwareEnvironmentFactories(reg *tools.Registry, ownAuthors config.OwnAuth
 			Description: "Team signals: messages, threads, mentions",
 			Serves:      []capability.CapabilityID{"software.act.send_message"},
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
+				t := toolsFor(ctx)
+				if err := t.blindFor("messaging", ctx.AdapterBindings["messaging"]); err != nil {
+					return &blindTenantEnv{id: "software.env.communication", err: err}, nil
+				}
 				var msg messaging.MessagingAdapter = messaging.NewNoOp()
-				if reg != nil {
-					if a, ok := reg.Messaging.Resolve(ctx.AdapterBindings["messaging"]); ok {
+				if t.reg != nil {
+					if a, ok := t.reg.Messaging.Resolve(ctx.AdapterBindings["messaging"]); ok {
 						msg = a
 					}
 				}
@@ -162,15 +193,23 @@ func softwareEnvironmentFactories(reg *tools.Registry, ownAuthors config.OwnAuth
 				"software.act.write_test",
 			},
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
+				t := toolsFor(ctx)
+				if err := t.blindFor("cli_agents", ctx.AdapterBindings["cli_agents"]); err != nil {
+					return &blindTenantEnv{id: "software.env.cli_agent", err: err}, nil
+				}
+				vc, err := vcFor(ctx)
+				if err != nil {
+					return &blindTenantEnv{id: "software.env.cli_agent", err: err}, nil
+				}
 				var cli cliagent.CLIAgentAdapter = cliagent.NewNoOp()
-				if reg != nil {
-					if a, ok := reg.CLIAgents.Resolve(ctx.AdapterBindings["cli_agents"]); ok {
+				if t.reg != nil {
+					if a, ok := t.reg.CLIAgents.Resolve(ctx.AdapterBindings["cli_agents"]); ok {
 						cli = a
 					}
 				}
-				env := &cliEnv{id: "software.env.cli_agent", cli: cli, twinID: ctx.TwinID, vc: boundVC(ctx), ownAuthors: ownAuthors}
-				if reg != nil {
-					opts := reg.CLIAgents.Options(ctx.AdapterBindings["cli_agents"])
+				env := &cliEnv{id: "software.env.cli_agent", cli: cli, twinID: ctx.TwinID, vc: vc, ownAuthors: ownAuthors}
+				if t.reg != nil {
+					opts := t.reg.CLIAgents.Options(ctx.AdapterBindings["cli_agents"])
 					env.attachMCP, env.mcpURL = cliMCPOptions(opts)
 					env.timeoutSeconds = cliTimeoutSeconds(opts)
 					env.allowedTools = config.InstanceConfig{Options: opts}.OptStrings("allowed_tools")
@@ -194,9 +233,13 @@ func softwareEnvironmentFactories(reg *tools.Registry, ownAuthors config.OwnAuth
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
 				// Left a true nil when nothing resolves: there is no no-op
 				// adapter, and the env says it is blind rather than quiet.
+				t := toolsFor(ctx)
+				if err := t.blindFor("observability", ctx.AdapterBindings["observability"]); err != nil {
+					return &blindTenantEnv{id: "software.env.observability", err: err}, nil
+				}
 				var adapter observability.ObservabilityAdapter
-				if reg != nil {
-					if a, ok := reg.Observability.Resolve(ctx.AdapterBindings["observability"]); ok {
+				if t.reg != nil {
+					if a, ok := t.reg.Observability.Resolve(ctx.AdapterBindings["observability"]); ok {
 						adapter = a
 					}
 				}
@@ -208,12 +251,12 @@ func softwareEnvironmentFactories(reg *tools.Registry, ownAuthors config.OwnAuth
 			Domain:      "software",
 			Description: "External sources: what the field has published on a topic, ranked by confidence",
 			Serves:      []capability.CapabilityID{CapResearch},
-			Build: func(_ environment.BuildContext) (environment.Environment, error) {
+			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
 				// Single-instance slot, so no adapter binding to resolve. The
 				// capability has been declared since Phase 2 and the adapter
 				// built since Phase 6; nothing had introduced them.
 				var rs research.ResearchAdapter
-				if reg != nil {
+				if reg := toolsFor(ctx).reg; reg != nil {
 					rs = reg.Research
 				}
 				return newResearchEnv("software.env.research", rs), nil
@@ -251,7 +294,14 @@ func softwareEnvironmentFactories(reg *tools.Registry, ownAuthors config.OwnAuth
 				capCLIStartup,
 			},
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
-				return newVerifyEnv("software.env.verify", newShellEnv("software.env.verify", "", 600*time.Second), boundVC(ctx)), nil
+				// The forge only tells the pull request's changed files; a
+				// tenant with no secret for it gets none, which the verify env
+				// reports as unknown, not empty, while its local commands run.
+				vc, err := vcFor(ctx)
+				if err != nil {
+					vc = nil
+				}
+				return newVerifyEnv("software.env.verify", newShellEnv("software.env.verify", "", 600*time.Second), vc), nil
 			},
 		},
 		{
@@ -518,18 +568,22 @@ func (e *gitEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	// still draft a roadmap phase for a human to read. Checking the adapter
 	// first would route these to noopAct and report a draft that never
 	// happened.
+	// A draft records the plan's own text, so it is the operator's.
 	switch a.CapabilityID {
 	case CapProposeRoadmap:
-		return recordDraft(a, "problem")
+		res, err := recordDraft(a, "problem")
+		return statedOperator(res), err
 	case CapDraftADR:
-		return recordDraft(a, "decision")
+		res, err := recordDraft(a, "decision")
+		return statedOperator(res), err
 	case "software.act.write_design_doc":
 		// Declared in Phase 2, on two agents' capability lists, and required
 		// by a priority-9 hint before any write_code action — and served by
 		// nothing until Phase 26, so every plan that obeyed the hint got "no
 		// active adapter" for the step the hint made mandatory. It is a draft
 		// like the two above and is recorded the same way.
-		return recordDraft(a, "design")
+		res, err := recordDraft(a, "design")
+		return statedOperator(res), err
 	}
 	// The stream verifiers settle inconclusive, not noopAct's failure, when no
 	// forge is bound, so they check the adapter themselves.
@@ -538,11 +592,14 @@ func (e *gitEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	}
 	// mark_ready names what is missing when no forge is bound, so it also
 	// checks the adapter itself.
+	// Each marks third party a result holding the text of a pull request a
+	// stranger opened, or a forge error, whose text a remote service writes;
+	// anything else it returns is stated as the operator's.
 	if a.CapabilityID == CapMarkReady {
-		return e.markReady(ctx, a), nil
+		return statedOperator(e.markReady(ctx, a)), nil
 	}
 	if a.CapabilityID == CapPostReview {
-		return e.postReview(ctx, a), nil
+		return statedOperator(e.postReview(ctx, a)), nil
 	}
 
 	adapter := e.vc
@@ -646,7 +703,15 @@ func (e *ticketEnv) Observe(ctx context.Context, q environment.ObservationQuery)
 	}, nil
 }
 
+// Act files a ticket. A result holding the tracker's ticket ID and the
+// adapter's name, never a ticket somebody else wrote, is the operator's. An
+// adapter error is third party: a remote service writes its text.
 func (e *ticketEnv) Act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
+	res, err := e.act(ctx, a)
+	return statedOperator(res), err
+}
+
+func (e *ticketEnv) act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
 	adapter := e.pm
 	if adapter == nil || !adapter.Active() {
 		return noopAct(a), nil
@@ -659,7 +724,7 @@ func (e *ticketEnv) Act(ctx context.Context, a environment.Action) (environment.
 		}
 		id, err := adapter.CreateTicket(ctx, ticket)
 		if err != nil {
-			return environment.ActionResult{Success: false, Error: err.Error(),
+			return environment.ActionResult{Success: false, Trust: environment.TrustThirdParty, Error: err.Error(),
 				StateDelta: map[string]any{"adapter": adapter.Name()}}, nil
 		}
 		return environment.ActionResult{Success: true,
@@ -718,7 +783,15 @@ func (e *commsEnv) Observe(ctx context.Context, q environment.ObservationQuery) 
 	}, nil
 }
 
+// Act posts a message. A result holding the adapter's name and the channel the
+// plan named, never a message read back, is the operator's. An adapter error is
+// third party: a remote service writes its text.
 func (e *commsEnv) Act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
+	res, err := e.act(ctx, a)
+	return statedOperator(res), err
+}
+
+func (e *commsEnv) act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
 	adapter := e.msg
 	if adapter == nil || !adapter.Active() {
 		return noopAct(a), nil
@@ -731,7 +804,7 @@ func (e *commsEnv) Act(ctx context.Context, a environment.Action) (environment.A
 			text = asString(a.Params, "message")
 		}
 		if err := adapter.PostMessage(ctx, channel, text); err != nil {
-			return environment.ActionResult{Success: false, Error: err.Error(),
+			return environment.ActionResult{Success: false, Trust: environment.TrustThirdParty, Error: err.Error(),
 				StateDelta: map[string]any{"adapter": adapter.Name()}}, nil
 		}
 		return environment.ActionResult{Success: true,
@@ -883,8 +956,9 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 			Error:   fmt.Sprintf("%s needs a task to delegate: pass params.prompt (or task/instruction)", a.CapabilityID),
 		}, nil
 	}
-	// A capability that declares NeedsWorkspace is given one by stepAct before
-	// it runs. Arriving without it means the provisioning failed, and writing
+	// A file-writing capability is given a worktree by the pack's own server
+	// before it runs (fileWritingTools in pack_workspace.go). Arriving without
+	// one means that provisioning did not happen, and writing
 	// into the checked-out tree instead is the one outcome a planner hint
 	// explicitly forbids — so it refuses rather than guessing a path.
 	worktree := asString(a.Params, "worktree_path")
@@ -1150,6 +1224,18 @@ func noopObservation(id environment.EnvironmentID) environment.Observation {
 		EnvID: id, State: map[string]any{"status": "noop"},
 		Version: "noop-0", Timestamp: time.Now().UTC(),
 	}
+}
+
+// statedOperator states the operator's trust on a result its environment left
+// operator, for the tools the pack's server serves since Phase 39 step 6. The
+// gateway reads a result stating no trust as third party (ADR 028 section b),
+// so a result holding only what the pack or the plan wrote says so out loud;
+// a result the environment marked third party stays third party.
+func statedOperator(res environment.ActionResult) environment.ActionResult {
+	if !res.Trust.IsThirdParty() {
+		res.Trust = environment.TrustOperatorStated
+	}
+	return res
 }
 
 // noopAct used to return Success=true — masking inactive adapters and
