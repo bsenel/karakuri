@@ -274,6 +274,51 @@ https://api.github.com/repos/anthropics/claude-code/issues/21460, read 2026-11-2
 
 <!-- p3:start -->
 ## Part 3: Competitive teardown, first three products
+
+Karakuri's side (README.md and the roadmap phase list, read 2026-12-06): an observe, reason, decide, act, verify, learn loop; checkpoints that escalate to a human; authority bounds; cross-run memory; standing objectives through reconcile; a durable-execution phase (11); MCP (28, 33); audit and cost attribution (18, 19). Phases 50 to 52 (re-check an approved action at run time, one deadline per model call, the model recorded in the audit row) are proposed, not built.
+
+Grades as in Method. All three fetches below are model-written extracts by a web-fetch subagent, not verbatim page text, unless a line says "verbatim". Nothing was tested.
+
+### (a) OpenAI Codex and OpenAI Agents SDK
+
+**Shipped in the window.** Observed (extract): the Codex release list holds only tags from 2026-12-04 to 2026-12-06 in what was read: rust-v0.174.0 (2026-12-04, marked Latest) and about 20 `0.176.0-alpha.N` tags with no notes. The one sentence read from v0.174.0 notes was "`codex exec` honors configured approvals for new chats" (verbatim fragment; notes cut at "Read more"). Codex releases before 2026-12-04 were NOT read: the May to October thin spot stays open.
+
+Agents SDK (openai-agents-python), 2026-08-15 to 2026-12-04, read as extract; entries marked (verbatim) are exact:
+- v0.21.0 (2026-08-15) "resume recursive agent tool approvals" (changelog line, summary); v0.21.1 (08-16) "honor exact call approval decisions" (summary).
+- v0.22.0 (08-19): redacts function-tool output rejected by output guardrails from replayable and persisted state (summary).
+- v0.22.1 (09-08) "preserve serialized approval resume ownership"; v0.22.3 (09-17) "align conditional approvals with validated tool arguments" (summary).
+- v0.23.0 (2026-10-01/02) "**sandbox:** add opt-in Docker removal protection" (verbatim).
+- v0.24.0 (10-15) "Deferred approval history, completed tool outputs, aliases, and compaction state survive supported recovery paths." (verbatim).
+- v0.24.0-alpha.6 to .8 (11-03 to 11-16): resume pending requests from checkpoints; managed function approvals and pending MCP requests stay outside the same-backend restore path (summary).
+- v0.26.0 (11-24) "require application approval for local images in codex_tool" (verbatim); v0.26.1 (11-30) "preserving explicit rejections of other calls to the same function" (verbatim); v0.26.2 (12-01) "preserve per-call decisions when changing tool approval defaults" (verbatim).
+- v1.0.0-alpha.1 to .4 (11-20 to 12-04): a native approval prompt ends the model call (alpha.1, summary); recovery cannot restart terminated commands (alpha.2, summary); "resume saved checkpoints on another worker" (alpha.3, verbatim fragment); "Store session checkpoints in Redis, filter conversation snapshots before storage, and trace streams with OpenTelemetry." (alpha.4, verbatim).
+- Releases 2026-06-06 to 08-14 were NOT read.
+
+**Does that Karakuri does not.** Observed: a per-call approval decision that survives a change of defaults (v0.26.2) and an explicit rejection that is kept for later calls to the same function (v0.26.1); checkpoints resumable on a different worker with a Redis store (alpha.3, alpha.4); a snapshot filter before storage. Inferred: the SDK's approval work (exact decision per call, ownership at resume, validated arguments) is the same ground as the proposed Phase 50; it is evidence that approval-at-resume is a live defect class in a comparable product, not a measurement of demand.
+
+**Does that it does not (Inferred, from absence in what was read).** No sign in the extract of authority bounds written into the request, provenance on observations, standing objectives, or cross-run memory.
+
+**Complaints.** Observed (extract, counts as the page showed them; whether they are thumbs-up only or all reactions is unconfirmed; the page's order did not follow its numbers): openai/codex #14593 "Burning tokens very fast", 630; #59060 "Told to reboot a server, it destroyed systemd, destroyed containers, ran random scripts, cost me $10,000+", 440; #11023 "Codex desktop app for Linux", 207. All three show closed. Duplicate counts were not shown. The two threads were NOT read in full (truncated: bodies and replies). Inferred: #59060 is an authority-and-blast-radius complaint and #14593 a cost-ceiling one; Karakuri has phases for both (14, 23), so neither is a gap, but #59060 is the sort of story a buyer cites.
+
+### (b) LangGraph with LangSmith
+
+truncated: not read in this pass (out of time). The LangGraph April to June 2026 releases and the LangSmith changelog remain thin spots.
+
+### (c) Temporal as durable execution for agents
+
+truncated: not read in this pass (out of time). The August and September 2026 releases remain a thin spot.
+
+### Thin spots and sources (part 3)
+
+Thin: Codex before 2026-12-04; Agents SDK 2026-06-06 to 08-14; the Codex and Agents SDK issue threads (none read in full); (b) and (c) entirely; every Agents SDK entry marked summary is a paraphrase.
+
+| URL | Read | Kind | Form |
+|-----|------|------|------|
+| https://github.com/openai/codex/releases (pages 1, 2) | 2026-12-06 | primary | extract, model-written |
+| https://github.com/openai/openai-agents-python/releases (pages 1, 2) | 2026-12-06 | primary | extract, model-written, truncated |
+| https://github.com/openai/codex/issues?q=is%3Aissue+sort%3Areactions-%2B1-desc | 2026-12-06 | primary | extract, model-written |
+| https://github.com/langchain-ai/langgraph/releases | 2026-12-06 | primary | [N] not read |
+| https://github.com/temporalio/temporal/releases | 2026-12-06 | primary | [N] not read |
 <!-- p3:end -->
 
 <!-- p4:start -->
