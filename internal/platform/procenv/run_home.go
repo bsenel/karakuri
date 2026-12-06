@@ -76,6 +76,16 @@ func RunHome(ctx context.Context, extra map[string]string) (env map[string]strin
 			env[name] = v
 		}
 	}
+	// gh reads no keyring in a run whose HOME is new and has no session bus, so
+	// it logs in through GH_TOKEN, named for the run; the server holds the
+	// token as GITHUB_TOKEN when config filled it from `gh auth token`.
+	if _, ok := env["GH_TOKEN"]; !ok {
+		if v, ok := os.LookupEnv("GH_TOKEN"); ok && v != "" {
+			env["GH_TOKEN"] = v
+		} else if v := os.Getenv("GITHUB_TOKEN"); v != "" {
+			env["GH_TOKEN"] = v
+		}
+	}
 	for name, value := range goCacheVars(ctx) {
 		env[name] = value
 	}
