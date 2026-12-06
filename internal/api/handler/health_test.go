@@ -10,6 +10,7 @@ import (
 	"github.com/bsenel/karakuri/internal/platform/llm"
 	"github.com/bsenel/karakuri/internal/platform/observability"
 	"github.com/bsenel/karakuri/internal/platform/tools"
+	"github.com/bsenel/karakuri/internal/version"
 )
 
 func TestHealthHandler(t *testing.T) {
@@ -74,6 +75,9 @@ func TestHealthHandlerPublicAndDetails(t *testing.T) {
 			if _, ok := body[k]; !ok {
 				t.Errorf("health details has no %q field: %v", k, body)
 			}
+		}
+		if body["version"] != version.Version {
+			t.Errorf("health details version = %v, want %q", body["version"], version.Version)
 		}
 	})
 }

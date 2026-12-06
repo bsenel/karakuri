@@ -12,14 +12,16 @@
 IMAGE      := karakuri:latest
 NAMESPACE  := karakuri
 RELEASE    := karakuri
+VERSION    := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS    := -X github.com/bsenel/karakuri/internal/version.Version=$(VERSION)
 CHART      := deploy
 K3S_VALUES := $(CHART)/values-k3s.yaml
 
 # ── Local binary ─────────────────────────────────────────────────────────────
 
 build:
-	go build -o bin/server ./cmd/server/
-	go build -o bin/krk ./cmd/krk/
+	go build -ldflags "$(LDFLAGS)" -o bin/server ./cmd/server/
+	go build -ldflags "$(LDFLAGS)" -o bin/krk ./cmd/krk/
 
 test:
 	go test ./... -count=1

@@ -6940,6 +6940,9 @@ components:
       properties:
         status:
           type: string
+        version:
+          type: string
+          description: The server build's version (`dev` for an unstamped build).
         providers:
           type: object
           nullable: true
