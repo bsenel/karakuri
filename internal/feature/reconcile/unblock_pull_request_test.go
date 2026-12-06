@@ -26,7 +26,7 @@ func (f *fixture) listUnmergeablePRs(prs map[string]int) {
 		branches = append(branches, b)
 	}
 	for _, e := range f.envs {
-		if e.id == branchEnvironment {
+		if e.id == refEnvironment {
 			e.state = map[string]any{"unmergeable_prs": branches, "unmergeable_pr_numbers": prs}
 		}
 	}

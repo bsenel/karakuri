@@ -96,13 +96,13 @@ func blockerBefore(a, b reconcile.Blocker) bool {
 }
 
 // noProgressPasses is how many passes that had work, with no new commit on the
-// stream's branch, make the stream blocked with no_progress (Phase 40 step
+// stream's ref, make the stream blocked with no_progress (Phase 40 step
 // 14a). No objective or template field declares it yet, so it is a constant.
 const noProgressPasses = 3
 
-// branchEnvironment is the environment whose fingerprint is the stream's
-// branch tip.
-const branchEnvironment = "git"
+// refEnvironment is the environment whose fingerprint is the stream's
+// ref tip.
+const refEnvironment = "git"
 
 // noteBlockers records on the stream's state what a finished pass raised or
 // cleared (Phase 40 step 14a). It reads only signals the pass already
@@ -147,11 +147,11 @@ func (s *Service) noteBlockers(st *reconcile.State, outcome reconcile.Outcome, f
 		raise(reconcile.BlockerPushedRefsViolation, v.Refs[0])
 	}
 
-	// A sensed fingerprint lists the stream's unmergeable branches; one it no
+	// A sensed fingerprint lists the stream's unmergeable refs; one it no
 	// longer lists is repaired, or its proposal is gone.
 	if fp != nil {
-		for _, branch := range fp.Unmergeable {
-			raise(reconcile.BlockerUnmergeable, branch)
+		for _, ref := range fp.Unmergeable {
+			raise(reconcile.BlockerUnmergeable, ref)
 		}
 	}
 
@@ -188,15 +188,15 @@ func (s *Service) noteBlockers(st *reconcile.State, outcome reconcile.Outcome, f
 	return cleared
 }
 
-// noteNoProgress counts passes with work that left the branch's tip where the
+// noteNoProgress counts passes with work that left the ref's tip where the
 // previous one found it. A converged pass is work done, and a stream whose
-// environment cannot see its branch is not counted: blind is not quiet. It
+// environment cannot see its ref is not counted: blind is not quiet. It
 // returns the no_progress blocker it cleared, if it cleared one.
 func noteNoProgress(st *reconcile.State, outcome reconcile.Outcome, fp *reconcile.Fingerprint, at time.Time) (reconcile.Clear, bool) {
 	obj := string(outcome.ObjectiveID)
 	sha := ""
 	if fp != nil {
-		sha = fp.Environments[branchEnvironment]
+		sha = fp.Environments[refEnvironment]
 	}
 	if sha == "" {
 		return reconcile.Clear{}, false

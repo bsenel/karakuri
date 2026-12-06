@@ -75,13 +75,13 @@ func TestAClearedSignalClearsTheBlockerAndResetsItsAttempts(t *testing.T) {
 
 		f.loops.remedy = "merge main into the branch, keep both sides, push"
 		f.listUnmergeable()
-		f.move(branchEnvironment, "tip-after-merge")
+		f.move(refEnvironment, "tip-after-merge")
 		f.again(t, obj.ID)
 		wantBlockers(t, f.state(t, obj.ID))
 
 		f.listUnmergeable("karakuri/phase-99-x")
 		f.loops.remedy = ""
-		f.move(branchEnvironment, "tip-after-main-moved")
+		f.move(refEnvironment, "tip-after-main-moved")
 		f.again(t, obj.ID)
 		if b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, "karakuri/phase-99-x"); b.Attempts != 0 {
 			t.Errorf("attempts = %d on a branch that became unmergeable again, want 0", b.Attempts)

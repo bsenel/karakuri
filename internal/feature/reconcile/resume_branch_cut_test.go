@@ -5,7 +5,7 @@ package reconcile
 // before it.
 //
 // What the code does today, read before writing these (2026-11-21):
-//   - plannedBranch (branch_commits.go) reads the branch from the objective's
+//   - plannedRef (ref_commits.go) reads the branch from the objective's
 //     newest LoopIteration whose Step is "learn".
 //   - The loop saves that row in stepLearn only. A loop cut by the quota
 //     returns right after stepAct (loop/runner.go, the outOfQuota exit comes
@@ -171,7 +171,7 @@ func TestTheBriefNamesTheCutPassBranchNotThePreviousPassBranch(t *testing.T) {
 		branchA: {{SHA: "aaa111", Message: "feat: previous pass"}},
 		branchB: {{SHA: "bbb222", Message: "feat: cut pass first"}, {SHA: "ccc333", Message: "feat: cut pass second"}},
 	}}
-	f.svc.branchCommits = readerFor(f, forge)
+	f.svc.refCommits = readerFor(f, forge)
 
 	loopID := realCutLoop(t, f, obj)
 	if err := f.store.SaveReconcileOutcome(ctx, reconcile.Outcome{
@@ -215,7 +215,7 @@ func TestTheBriefOfACutPassWithNoSavedPlanSaysItsBranchIsUnknown(t *testing.T) {
 	forge := &forgeByBranch{commits: map[string][]versioncontrol.Commit{
 		branchA: {{SHA: "aaa111", Message: "feat: previous pass"}},
 	}}
-	r.svc.branchCommits = readerFor(r.fixture, forge)
+	r.svc.refCommits = readerFor(r.fixture, forge)
 
 	// The fake loop saves no learn row, as a loop cut before learn saves none.
 	endsWaitingForQuota(t, r)

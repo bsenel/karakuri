@@ -139,7 +139,7 @@ func TestEachSignalYieldsOneBlocker(t *testing.T) {
 // stream's pull requests that cannot be merged; none clears the list.
 func (f *fixture) listUnmergeable(branches ...string) {
 	for _, e := range f.envs {
-		if e.id == branchEnvironment {
+		if e.id == refEnvironment {
 			e.state = map[string]any{"unmergeable_prs": branches}
 		}
 	}
@@ -163,14 +163,14 @@ func TestAnUnmergeableBranchNoLongerListedClearsItsBlocker(t *testing.T) {
 
 	// The repair merged main into the first branch; the second is still broken.
 	f.listUnmergeable("karakuri/phase-99-y")
-	f.move(branchEnvironment, "tip-after-first-repair")
+	f.move(refEnvironment, "tip-after-first-repair")
 	f.again(t, obj.ID)
 	wantBlockers(t, f.state(t, obj.ID),
 		reconcile.Blocker{Kind: reconcile.BlockerUnmergeable, Subject: "karakuri/phase-99-y", Count: 2},
 	)
 
 	f.listUnmergeable()
-	f.move(branchEnvironment, "tip-after-second-repair")
+	f.move(refEnvironment, "tip-after-second-repair")
 	f.again(t, obj.ID)
 	if st := f.state(t, obj.ID); len(st.Blockers) != 0 {
 		t.Errorf("blockers = %+v after no branch is listed, want none", st.Blockers)
