@@ -45,10 +45,10 @@ func (s *Service) Assemble(ctx context.Context, twinID string, since, until time
 
 	// Read once: the forge is asked one question per twin, not one per stream.
 	// Skipped for a twin with no standing objective, which has nothing to list.
-	var pulls []StreamPullRequest
+	var pulls []StreamProposal
 	var pullsErr error
 	if len(objectives) > 0 {
-		pulls, pullsErr = s.readPullRequests(ctx, twinID)
+		pulls, pullsErr = s.readProposals(ctx, twinID)
 	}
 
 	titles := make(map[objective.ObjectiveID]string, len(objectives))

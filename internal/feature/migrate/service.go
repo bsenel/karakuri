@@ -73,7 +73,7 @@ func Run(ctx context.Context, p Plan) (Report, error) {
 	if err := copyTable[schema.BlobModel](ctx, src, dst, p.BatchSize, "blobs", report.Tables); err != nil {
 		return report, err
 	}
-	if err := copyTable[schema.WorktreeModel](ctx, src, dst, p.BatchSize, "worktrees", report.Tables); err != nil {
+	if err := copyTable[schema.WorkspaceModel](ctx, src, dst, p.BatchSize, schema.WorkspaceModel{}.TableName(), report.Tables); err != nil {
 		return report, err
 	}
 	if err := copyTable[schema.ToolEventModel](ctx, src, dst, p.BatchSize, "tool_events", report.Tables); err != nil {

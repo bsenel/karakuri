@@ -148,7 +148,7 @@ func (s *Service) noteBlockers(st *reconcile.State, outcome reconcile.Outcome, f
 	}
 
 	// A sensed fingerprint lists the stream's unmergeable branches; one it no
-	// longer lists is repaired, or its pull request is gone.
+	// longer lists is repaired, or its proposal is gone.
 	if fp != nil {
 		for _, branch := range fp.Unmergeable {
 			raise(reconcile.BlockerUnmergeable, branch)

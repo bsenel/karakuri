@@ -15,19 +15,19 @@ import (
 	karakuriquota "github.com/bsenel/karakuri/internal/quota"
 )
 
-// fakePulls is a PullRequestReader that returns what it was given.
+// fakePulls is a ProposalReader that returns what it was given.
 type fakePulls struct {
-	prs []StreamPullRequest
+	prs []StreamProposal
 	err error
 }
 
-func (f *fakePulls) StreamPullRequests(_ context.Context, _ string) ([]StreamPullRequest, error) {
+func (f *fakePulls) StreamProposals(_ context.Context, _ string) ([]StreamProposal, error) {
 	return f.prs, f.err
 }
 
 // newServiceWithPulls is newService with a pull request reader injected (nil
 // for none).
-func newServiceWithPulls(t *testing.T, r PullRequestReader) (*Service, storage.StorageAdapter, time.Time) {
+func newServiceWithPulls(t *testing.T, r ProposalReader) (*Service, storage.StorageAdapter, time.Time) {
 	t.Helper()
 	db, err := platformdb.Open("sqlite", filepath.Join(t.TempDir(), "report.db"))
 	if err != nil {
@@ -40,7 +40,7 @@ func newServiceWithPulls(t *testing.T, r PullRequestReader) (*Service, storage.S
 	clock := time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)
 	var opts []Option
 	if r != nil {
-		opts = append(opts, WithPullRequestReader(r))
+		opts = append(opts, WithProposalReader(r))
 	}
 	svc := NewService(store, nil, nil, karakuriquota.Deps{}, Config{}, opts...)
 	svc.now = func() time.Time { return clock }
@@ -79,7 +79,7 @@ func equalInts(a, b []int) bool {
 // Phase 40 step 14: the digest lists, per stream, the open pull requests
 // waiting for a merge with the latest review's result, ordered by number.
 func TestDigestListsPullRequestsWaitingForAMergeWithTheReview(t *testing.T) {
-	reader := &fakePulls{prs: []StreamPullRequest{
+	reader := &fakePulls{prs: []StreamProposal{
 		// Deliberately out of order: the digest orders by number.
 		{ObjectiveID: "obj-a", Number: 240, Title: "feat(web): view", URL: "https://forge/pr/240", State: "open", Review: "changes_requested"},
 		{ObjectiveID: "obj-a", Number: 231, Title: "feat(report): oversight", URL: "https://forge/pr/231", State: "open", Review: "approved", ReviewedHead: true},
@@ -141,7 +141,7 @@ func TestDigestListsPullRequestsWaitingForAMergeWithTheReview(t *testing.T) {
 // be read are a block on the stream, not an empty list that reads as nothing
 // waiting.
 func TestDigestSaysWhenPullRequestsCannotBeRead(t *testing.T) {
-	cases := map[string]PullRequestReader{
+	cases := map[string]ProposalReader{
 		"the reader fails":     &fakePulls{err: errors.New("forge returned 502")},
 		"no reader configured": nil,
 	}
@@ -162,8 +162,8 @@ func TestDigestSaysWhenPullRequestsCannotBeRead(t *testing.T) {
 				if !ok {
 					t.Fatalf("%s blocks = %+v, want a remote_unreadable block: an empty list must not read as nothing waiting", id, s.Blocks)
 				}
-				if !strings.Contains(b.Reason, "pull requests") {
-					t.Errorf("%s block reason = %q, want it to name the pull requests", id, b.Reason)
+				if !strings.Contains(b.Reason, "proposals") {
+					t.Errorf("%s block reason = %q, want it to name the proposals", id, b.Reason)
 				}
 			}
 		})

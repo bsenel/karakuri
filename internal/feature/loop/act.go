@@ -485,7 +485,7 @@ func (s *serviceImpl) resolveEnv(envs []environment.Environment, action plannedA
 //
 // An unknown capability is no write: one the registry has never heard of is
 // one no pack declared. A tool discovered from an MCP server is never one
-// either, however it declares itself: a server this repository did not write
+// either, however it declares itself: a server this codebase did not write
 // sets that declaration (ADR 022).
 func (s *serviceImpl) writes(capID string) bool {
 	if s.capReg == nil || capability.IsMCPCapability(capability.CapabilityID(capID)) {

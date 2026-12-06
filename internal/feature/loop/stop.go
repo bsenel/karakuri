@@ -47,7 +47,7 @@ type StopAction struct {
 	// StopActionEndedUnknown unless the loop saw it end.
 	Ended StopActionEnded `json:"ended,omitempty"`
 	// Branch is what a delegated action may have left half done: the branch
-	// the plan named for it. The worktree it ran in is the pack's and stays
+	// the plan named for it. The workspace it ran in is the pack's and stays
 	// in the pack (Phase 39 step 4).
 	Branch string `json:"branch,omitempty"`
 }

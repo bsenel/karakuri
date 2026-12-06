@@ -329,7 +329,7 @@ func (s *Service) reconcileNow(
 	if brief != nil {
 		brief.Recalled = s.recalledRemedies(ctx, def.ID, brief.Kind)
 		// An unmergeable_pr blocker's subject is the branch; the pass posts
-		// its diagnosis on the open pull request whose head that branch is.
+		// its diagnosis on the open proposal whose head that branch is.
 		if brief.Kind == string(reconcile.BlockerUnmergeable) {
 			brief.Proposal = fp.Proposals[brief.Subject]
 		}
@@ -905,7 +905,7 @@ func (s *Service) finish(
 			if fp != nil {
 				st.Converged = *fp
 				st.Converged.TakenAt = now
-				// What the pass itself did to the world (a pull request it
+				// What the pass itself did to the world (a proposal it
 				// opened) is part of what it converged on; read again, or the
 				// next tick sees its own work as drift and plans against an
 				// item only a merge can finish (Phase 40 step 13). A world
@@ -1095,7 +1095,7 @@ func (s *Service) recordAutonomyChange(ctx context.Context, obj objective.Object
 // Without this, reconcile.default_min_interval is a setting that reads as a
 // guardrail and does nothing: schedule.Allowed only ever sees the cadence, and
 // a cadence with no min_interval imposes no floor at all. An objective sensing
-// every 30 seconds against a busy repository would then drive a paid loop on
+// every 30 seconds against a busy source would then drive a paid loop on
 // every push, which is the exact thing the setting claims to prevent.
 func (s *Service) effectiveCadence(c objective.Cadence) objective.Cadence {
 	if c.MinIntervalDuration() <= 0 && s.cfg.DefaultMinInterval > 0 {

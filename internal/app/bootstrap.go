@@ -376,7 +376,7 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	}
 
 	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, hub, otel, capReg, envReg, domReg, allTemplates, auditKeep, semanticBackend, promHandler, authDeps, quotaDeps, gw,
-		featurereport.WithPullRequestReader(streamPullRequests{store: store, tools: toolReg}))
+		featurereport.WithProposalReader(streamPullRequests{store: store, tools: toolReg}))
 
 	// Resume any non-completed loops left behind by a previous server process
 	// (Phase 11). Failures are logged but don't block startup — a working

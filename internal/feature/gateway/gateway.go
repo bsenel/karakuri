@@ -59,7 +59,7 @@ type Call struct {
 	// credential is issued. The call is charged and audited as any other.
 	Unrouted bool
 	// Params is read after the call runs, so an entry the call adds (a
-	// worktree path) reaches the audit row.
+	// workspace path) reaches the audit row.
 	Params map[string]any
 
 	// LoopID names the loop in the quota log lines.

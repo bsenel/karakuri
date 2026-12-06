@@ -79,7 +79,7 @@ func TestThePlannerIsShownTheBlockerAndToldToDiagnoseBeforeActing(t *testing.T) 
 	// Diagnose first: what to read, to write the finding down, then the
 	// smallest bounded fix, inside limits it never widens.
 	for _, want := range []string{
-		"diagnos", "pull request", "checks", "audit log", "branch",
+		"diagnos", "proposal", "checks", "audit log", "branch",
 		"write", "smallest", "failing test", "limits", "never widen",
 	} {
 		if !strings.Contains(lower, want) {

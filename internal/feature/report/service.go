@@ -49,7 +49,7 @@ type Service struct {
 	quota   karakuriquota.Deps
 	cfg     Config
 	holder  string
-	pulls   PullRequestReader
+	pulls   ProposalReader
 	now     func() time.Time
 }
 
