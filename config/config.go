@@ -419,6 +419,9 @@ type ExporterConfig struct {
 	Path     string            `yaml:"path,omitempty"`
 	Formats  map[string]string `yaml:"formats,omitempty"`
 	Rotation RotationConfig    `yaml:"rotation,omitempty"`
+	// ScrapeTokenEnv names the environment variable holding the bearer token
+	// the Prometheus exporter's scrape endpoint requires.
+	ScrapeTokenEnv string `yaml:"scrape_token_env,omitempty"`
 }
 
 type RotationConfig struct {

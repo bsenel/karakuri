@@ -207,7 +207,7 @@ func newTestApp(t *testing.T, configure func(*config.Config), extra ...capabilit
 	if onTestGateway != nil {
 		onTestGateway(gw)
 	}
-	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, hub, otel, capReg, envReg, domReg, templates, auditKeep, nil, nil, authDeps, quotaDeps, gw)
+	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, hub, otel, capReg, envReg, domReg, templates, auditKeep, nil, nil, "", authDeps, quotaDeps, gw)
 
 	pair, err := authDeps.Tokens.IssueForPassword(ctx, cfg.Auth.Bootstrap.AdminID, testAdminPassword)
 	if err != nil {

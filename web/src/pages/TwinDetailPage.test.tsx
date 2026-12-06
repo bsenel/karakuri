@@ -18,8 +18,8 @@ const renderPage = () => render(<MemoryRouter><TwinDetailPage /></MemoryRouter>)
 
 const twin = { id: 't1', name: 'Platform team', kind: 'team', domain: 'software', created_at: '', updated_at: '' };
 const health = { status: 'ok', adapters: [], providers: {} };
-// The page asks for the twin and for /health; answer each by path.
-const answer = (path: string) => Promise.resolve(path === '/health' ? health : twin);
+// The page asks for the twin and for /health/details; answer each by path.
+const answer = (path: string) => Promise.resolve(path === '/health/details' ? health : twin);
 
 describe('TwinDetailPage', () => {
   // Braces matter: mockReset returns the mock, and vitest runs a function
@@ -83,7 +83,7 @@ describe('TwinDetailPage', () => {
       ...health,
       adapters: [{ slot: 'git', instance: 'github-main', type: 'github', active: true, is_default: true }],
     };
-    get.mockImplementation((path: string) => Promise.resolve(path === '/health' ? withAdapters : twin));
+    get.mockImplementation((path: string) => Promise.resolve(path === '/health/details' ? withAdapters : twin));
 
     renderPage();
     await waitFor(() =>

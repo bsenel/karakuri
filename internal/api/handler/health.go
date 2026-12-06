@@ -16,7 +16,15 @@ type HealthHandler struct {
 	RepoPath  string
 }
 
+// ServeHTTP is the public probe: without a login it says only that the server is
+// up, so an anonymous caller learns nothing about what runs behind it.
 func (h *HealthHandler) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok"})
+}
+
+// Details describes what the server runs with, for a logged-in caller.
+func (h *HealthHandler) Details(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"status":    "ok",
