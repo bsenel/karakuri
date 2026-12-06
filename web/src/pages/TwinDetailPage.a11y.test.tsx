@@ -17,8 +17,8 @@ const renderPage = () => render(<MemoryRouter><TwinDetailPage /></MemoryRouter>)
 
 const twin = { id: 't1', name: 'Platform team', kind: 'team', domain: 'software', created_at: '', updated_at: '' };
 const health = { status: 'ok', adapters: [], providers: {} };
-// The page asks for the twin and for /health; answer each by path.
-const answer = (path: string) => Promise.resolve(path === '/health' ? health : twin);
+// The page asks for the twin and for /health/details; answer each by path.
+const answer = (path: string) => Promise.resolve(path === '/health/details' ? health : twin);
 
 describe('TwinDetailPage accessibility', () => {
   // Braces matter: mockReset returns the mock, and vitest runs a function

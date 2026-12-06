@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"crypto/subtle"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/bsenel/karakuri/auth"
 	"github.com/bsenel/karakuri/config"
@@ -93,6 +95,20 @@ func (d AuthDeps) Resolver() auth.TokenResolver {
 	return auth.ChainResolver{local, external}
 }
 
+// requireScrapeToken admits only requests carrying `Authorization: Bearer
+// <token>`. An empty token admits nothing.
+func requireScrapeToken(token string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		presented, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || token == "" || subtle.ConstantTimeCompare([]byte(presented), []byte(token)) != 1 {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func NewApp(
 	cfg *config.Config,
 	store storage.StorageAdapter,
@@ -107,7 +123,8 @@ func NewApp(
 	templates []coreobjective.Template,
 	auditKeep audit.Retention, // the resolved audit retention the export reports
 	semanticBackend corememory.Memory, // optional override; nil → default SQLite keyword
-	prometheusHandler http.Handler, // optional; mounted at /metrics outside auth when non-nil
+	prometheusHandler http.Handler, // optional; mounted at /metrics behind scrapeToken when non-nil
+	scrapeToken string, // the bearer token /metrics requires
 	authDeps AuthDeps,
 	quotaDeps karakuriquota.Deps,
 	gw *gateway.Gateway, // the one path the loop's tool calls take (Phase 39 step 1)
@@ -192,10 +209,10 @@ func NewApp(
 	// is public so unauthenticated visitors can reach the login screen.
 
 	// Prometheus scrape endpoint at /metrics, mounted at the router root
-	// outside the authenticated scope. Prometheus scrapers don't authenticate,
-	// so /metrics has to be publicly readable when the exporter is enabled.
+	// outside the /api/v1 login: a scraper holds no account, so it presents the
+	// scrape token instead (Phase 47 step 2).
 	if prometheusHandler != nil {
-		r.Handle("/metrics", prometheusHandler)
+		r.Handle("/metrics", requireScrapeToken(scrapeToken, prometheusHandler))
 	}
 
 	// require is the per-route permission gate. Every /api/v1 route below is
@@ -248,7 +265,7 @@ func NewApp(
 		karakuriauth.ActionCostRead, karakuriauth.CollectionResource("cost"))
 	containerRes := karakuriauth.ContainerResource(containerSvc)
 
-	healthH := &handler.HealthHandler{Providers: providers, Tools: toolReg, Exporters: exporters, Details: cfg.HealthDetails()}
+	healthH := &handler.HealthHandler{Providers: providers, Tools: toolReg, Exporters: exporters, Sections: cfg.HealthDetails()}
 	twinH := &handler.TwinHandler{Twins: twinSvc, Scopes: authDeps.Authorizer}
 	objH := &handler.ObjectiveHandler{Objectives: objSvc, Scopes: authDeps.Authorizer}
 	loopH := &handler.LoopHandler{
@@ -370,6 +387,10 @@ func NewApp(
 			// identity and ending your own session need no permission.
 			r.Get("/auth/me", authH.Me)
 			r.Post("/auth/revoke", authH.Revoke)
+
+			// What the server runs with is told only to a login. domain:read is
+			// a catalogue permission every built-in role holds.
+			r.With(require(karakuriauth.ActionDomainRead, nil)).Get("/health/details", healthH.Details)
 
 			r.Route("/auth", func(r chi.Router) {
 				r.With(require(karakuriauth.ActionAuthRead, nil)).Get("/users", authH.ListUsers)

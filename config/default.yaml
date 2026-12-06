@@ -23,6 +23,13 @@ observability:
       rotation:
         max_size_mb: 100
         max_age_days: 30
+    # Serves GET /metrics. scrape_token_env names the environment variable
+    # holding the bearer token a scraper must present; the token itself never
+    # goes in this file. Enabled with that variable empty, the server refuses
+    # to start.
+    - name: prometheus
+      enabled: false
+      scrape_token_env: KARAKURI_METRICS_SCRAPE_TOKEN
 
 providers:
   default: claude

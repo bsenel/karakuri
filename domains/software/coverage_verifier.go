@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bsenel/karakuri/internal/platform/procenv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -123,6 +124,12 @@ func (e *verifyEnv) coverage(ctx context.Context, a environment.Action) environm
 	args := append([]string{"test", "-count=1", "-coverprofile=" + profilePath}, patterns...)
 	c := exec.CommandContext(cmdCtx, "go", args...) // #nosec G204 -- every pattern passed packagePatterns, the profile path is our own temp file, and no shell is involved
 	c.Dir = workdir
+	runEnv, cleanupHome, err := procenv.RunHome(ctx, nil)
+	if err != nil {
+		return failureResult(e.id, a.CapabilityID, "create the run's home: "+err.Error(), nil)
+	}
+	defer cleanupHome()
+	c.Env = childEnv(runEnv)
 	var stderr bytes.Buffer
 	c.Stderr = &stderr
 	source := "go test -count=1 -coverprofile " + strings.Join(patterns, " ")

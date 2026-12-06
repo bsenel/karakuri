@@ -14,11 +14,19 @@ type HealthHandler struct {
 	Providers *llm.Registry
 	Tools     *tools.Registry
 	Exporters *observability.ExporterRegistry
-	// Details are further sections of the response, keyed by name.
-	Details map[string]any
+	// Sections are further parts of the details response, keyed by name.
+	Sections map[string]any
 }
 
+// ServeHTTP is the public probe: without a login it says only that the server is
+// up, so an anonymous caller learns nothing about what runs behind it.
 func (h *HealthHandler) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok"})
+}
+
+// Details describes what the server runs with, for a logged-in caller.
+func (h *HealthHandler) Details(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	body := map[string]any{
 		"status":    "ok",
@@ -32,6 +40,6 @@ func (h *HealthHandler) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		"mcp":       h.Tools.MCPHealth(),
 		"exporters": h.Exporters.Names(),
 	}
-	maps.Copy(body, h.Details)
+	maps.Copy(body, h.Sections)
 	_ = json.NewEncoder(w).Encode(body)
 }

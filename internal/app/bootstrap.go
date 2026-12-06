@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/bsenel/karakuri/auth"
@@ -75,6 +76,13 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	// below it is refused here, before anything starts, the way a missing
 	// signing key is — a misconfiguration is never silently exceeded.
 	auditKeep, err := auditRetention(cfg.Audit.Retention)
+	if err != nil {
+		return nil, err
+	}
+
+	// Refused before anything starts, as a missing signing key is: there is no
+	// unauthenticated scrape endpoint to fall back to (Phase 47 step 2).
+	scrapeToken, err := metricsScrapeToken(cfg.Observability.Exporters)
 	if err != nil {
 		return nil, err
 	}
@@ -375,7 +383,7 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 		return nil, err
 	}
 
-	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, hub, otel, capReg, envReg, domReg, allTemplates, auditKeep, semanticBackend, promHandler, authDeps, quotaDeps, gw,
+	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, hub, otel, capReg, envReg, domReg, allTemplates, auditKeep, semanticBackend, promHandler, scrapeToken, authDeps, quotaDeps, gw,
 		featurereport.WithProposalReader(streamPullRequests{store: store, tools: toolReg}))
 
 	// Resume any non-completed loops left behind by a previous server process
@@ -507,6 +515,27 @@ func auditRetention(rc config.AuditRetentionConfig) (audit.Retention, error) {
 		return audit.Retention{}, fmt.Errorf("audit.retention: %w", err)
 	}
 	return r, nil
+}
+
+// metricsScrapeToken reads the bearer token /metrics requires from the variable
+// an enabled prometheus exporter names in scrape_token_env. It returns "" when
+// no prometheus exporter is enabled, and an error naming the setting when one is
+// and there is no token to require.
+func metricsScrapeToken(exporters []config.ExporterConfig) (string, error) {
+	var token string
+	for _, ec := range exporters {
+		if !ec.Enabled || ec.Name != "prometheus" {
+			continue
+		}
+		if ec.ScrapeTokenEnv == "" {
+			return "", fmt.Errorf("observability.exporters: prometheus is enabled without scrape_token_env: name the environment variable holding the /metrics bearer token")
+		}
+		token = strings.TrimSpace(os.Getenv(ec.ScrapeTokenEnv))
+		if token == "" {
+			return "", fmt.Errorf("observability.exporters: prometheus scrape_token_env names %s, which is empty: set it to the /metrics bearer token", ec.ScrapeTokenEnv)
+		}
+	}
+	return token, nil
 }
 
 // startAuditRetention prunes the audit log on a daily tick and reports whether

@@ -55,7 +55,8 @@ func RunCut(err error) (cut, groupExited bool) {
 
 // runStreaming launches a CLI subprocess and forwards each stdout line to
 // `onLine`. Stderr is collected separately and returned in the final report.
-// Honors in.WorktreePath as cwd, in.Env (merged onto os.Environ()), and
+// Honors in.WorktreePath as cwd, in.Env (added to procenv's allow-list and
+// in.providerEnv; the rest of the server's environment is withheld), and
 // in.TimeoutSeconds (overrides ctx deadline when > 0).
 //
 // Returns exit code + accumulated stderr + any execution error. A non-zero
@@ -74,7 +75,13 @@ func runStreaming(ctx context.Context, in DelegateInput, name string, args []str
 	// whole process group, and CommandContext kills the direct child only.
 	cmd := exec.Command(name, args...) // #nosec G204 -- name is the adapter's configured binary; args are built by the adapter, no shell
 	cmd.Dir = in.WorktreePath
-	cmd.Env = procenv.ScrubNestedSession(procenv.Merge(in.Env))
+	// The agent's HOME is its own, removed after the run, whatever the outcome.
+	runEnv, removeHome, err := procenv.RunHome(ctx, in.Env)
+	if err != nil {
+		return -1, "", err
+	}
+	defer removeHome()
+	cmd.Env = procenv.ScrubNestedSession(procenv.Allow(runEnv, in.providerEnv...))
 	startInOwnGroup(cmd)
 
 	// Pipes of our own rather than StdoutPipe: Wait runs beside the reads here,
@@ -102,6 +109,9 @@ func runStreaming(ctx context.Context, in DelegateInput, name string, args []str
 	if startErr != nil {
 		return -1, "", fmt.Errorf("start %s: %w", name, startErr)
 	}
+	// Runs before removeHome (defers unwind last in, first out): whatever the
+	// agent left in its group must not write into the HOME being removed.
+	defer signalGroup(cmd.Process, true)
 
 	waitCh := make(chan error, 1)
 	go func() { waitCh <- cmd.Wait() }()
