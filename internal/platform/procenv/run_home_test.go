@@ -178,6 +178,41 @@ func TestRunHomeSkipsLoginDirectoriesThatDoNotExist(t *testing.T) {
 	}
 }
 
+// gh without a keyring logs in through GH_TOKEN: the run gets it by name, from
+// GITHUB_TOKEN when the server has no GH_TOKEN, and GH_TOKEN wins when both are set.
+func TestRunHomeNamesGHTokenForTheRun(t *testing.T) {
+	cases := []struct {
+		name, ghToken, githubToken, want string
+		wantSet                          bool
+	}{
+		{"from GITHUB_TOKEN", "", "from-github-token", "from-github-token", true},
+		{"GH_TOKEN wins", "from-gh-token", "from-github-token", "from-gh-token", true},
+		{"neither set", "", "", "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			serverHomeWithLogins(t)
+			t.Setenv("GH_TOKEN", c.ghToken)
+			t.Setenv("GITHUB_TOKEN", c.githubToken)
+			if c.ghToken == "" {
+				_ = os.Unsetenv("GH_TOKEN")
+			}
+			if c.githubToken == "" {
+				_ = os.Unsetenv("GITHUB_TOKEN")
+			}
+			env, cleanup, err := RunHome(context.Background(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(cleanup)
+			got, ok := env["GH_TOKEN"]
+			if ok != c.wantSet || got != c.want {
+				t.Errorf("GH_TOKEN passed = %v, matches expectation = %v (value not printed)", ok, got == c.want)
+			}
+		})
+	}
+}
+
 // A value the server sets explicitly wins over the default from its home.
 func TestRunHomeExplicitLoginDirectoriesWin(t *testing.T) {
 	serverHomeWithLogins(t)
