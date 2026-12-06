@@ -302,11 +302,29 @@ Agents SDK (openai-agents-python), 2026-08-15 to 2026-12-04, read as extract; en
 
 ### (b) LangGraph with LangSmith
 
-truncated: not read in this pass (out of time). The LangGraph April to June 2026 releases and the LangSmith changelog remain thin spots.
+Extract (model-written, one changelog bullet per row; years inferred as 2026). LangGraph pages 1 and 2 cover 2026-11-03 to 12-01 only.
+
+**Shipped.** Observed (bullets quoted as the extract gave them): langgraph 1.2.20 (11-05) "feat(langgraph): add a strict resume mode that refuses stale interrupt answers"; langgraph-sdk 0.4.14 (11-06) "feat(sdk-py): add strict_resume to runs.create, stream and wait"; langgraph 1.2.21 (11-12) "docs(langgraph): say each interrupt() call has its own id in UnknownInterruptError"; langgraph 1.2.22 (11-14) a perf fix on pending writes; 1.2.23 (11-19) "fix(langgraph,prebuilt): give Send-dispatched tool calls the same state as an edge"; 1.2.25 (12-01) live tool-event streaming.
+
+**Does that Karakuri does not.** Observed: a resume mode that refuses a stale answer to an interrupt (1.2.20). Inferred: this is the same defect class as the proposed Phase 50 (an answer applied to something that has changed); a second vendor shipping it within weeks of the Agents SDK's per-call approval fixes is a pattern, not a measurement of demand.
+
+**Does that it does not.** Inferred only; nothing read about authority bounds, provenance or standing objectives.
+
+**Complaints.** Top issues by the page, counts probably comments and NOT reactions (the page showed no reaction counts): #740 InvalidUpdateError, 35; #5023 config.configurable to context, feedback wanted, 14; #5891 msgpack not serializable: Send, 7. All closed; none read in full. Duplicate counts not shown. Not usable as demand evidence.
+
+truncated: LangGraph April to June 2026 and 2026-08-01 to 11-02 releases; the LangSmith changelog (not fetched); two issue threads in full.
 
 ### (c) Temporal as durable execution for agents
 
-truncated: not read in this pass (out of time). The August and September 2026 releases remain a thin spot.
+Extract (model-written). Page 1 of releases read, 2026-07-08 to 11-02.
+
+**Shipped.** v1.32.0 (2026-09-11), notes cut at "Read more": Standalone Nexus Operations "provides durable retries, timeouts, cancellation, result retrieval, and Visibility" (pre-release), and "Operator APIs can pause or resume an Activity, reset its attempt state with optional heartbeat cleanup or option restoration". Patch and security releases: v1.30.7 and v1.31.3 (09-18); v1.32.1, v1.31.4, v1.30.8 (10-08 to 10-12); v1.32.2, v1.31.5, v1.30.9 (11-02); none with notes in the extract.
+
+**Does that Karakuri does not.** Observed: operator-level pause and resume of a single activity; retries and timeouts owned by the platform. Inferred: Phase 51 (one deadline per model call, retries included) is a thing a general durable-execution engine already gives at the activity level; Karakuri's Phase 11 durability is not compared here.
+
+**Does that it does not.** Inferred: Temporal has no notion of authority, approval or provenance for agents in what was read.
+
+**Complaints.** Not read: no issue page was fetched. truncated: Temporal issues sorted by reactions, two threads in full.
 
 ### Thin spots and sources (part 3)
 
