@@ -1,29 +1,26 @@
 // Package flakyfixture is the module the flaky-test verifier's test runs over
 // and over: one test fails exactly one run in three, the other always passes.
 //
-// The flaky test is deterministic. It counts its runs in the file named by
-// KARAKURI_FLAKYFIXTURE_COUNTER, which the outer test sets with t.Setenv to a
-// file in its own t.TempDir(), and fails on the second of every three.
+// The flaky test is deterministic. It counts its runs in a file in TMPDIR,
+// which the outer test sets with t.Setenv to its own t.TempDir(), and fails on
+// the second of every three. TMPDIR because a verifier's child gets only an
+// allow-list of the server's variables (Phase 47 step 4), and TMPDIR is on it.
 package flakyfixture
 
 import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-const counterEnv = "KARAKURI_FLAKYFIXTURE_COUNTER"
-
 func TestFailsOneRunInThree(t *testing.T) {
-	path := os.Getenv(counterEnv)
-	if path == "" {
-		t.Fatalf("%s is not set: the outer test names the counter file", counterEnv)
-	}
+	path := filepath.Join(os.TempDir(), "karakuri-flakyfixture-counter")
 	n := 0
-	b, err := os.ReadFile(path) // #nosec G304 -- the path is a file in the outer test's own t.TempDir()
+	b, err := os.ReadFile(path) // #nosec G304 -- a fixed name in the TMPDIR the outer test chose
 	switch {
 	case err == nil:
 		n, err = strconv.Atoi(strings.TrimSpace(string(b)))
