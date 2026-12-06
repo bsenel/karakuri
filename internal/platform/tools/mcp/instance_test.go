@@ -289,3 +289,99 @@ func TestCloseReapsTheServer(t *testing.T) {
 		})
 	}
 }
+
+// Phase 42 steps 1 to 3: an MCP call carries only what the tool declared.
+//
+// The schema reading, recorded here because the roadmap leaves it open: a
+// schema that declares properties and sets additionalProperties to false
+// accepts only those keys; additionalProperties true, or absent (the JSON
+// Schema default, which allows extras), passes every argument unchanged; a
+// schema that declares an empty "properties" and forbids extras is a tool
+// without parameters and receives none. The server is the in-process HTTP fake
+// so the test can see exactly which arguments crossed the wire.
+//
+// Step 1 found, on main, that secret_param reaches the server; the refusal
+// and no-parameter cases are red until Call filters.
+func TestCallSendsAnMCPToolOnlyTheArgumentsItDeclared(t *testing.T) {
+	pathProps := map[string]any{"path": map[string]any{"type": "string"}}
+	cases := []struct {
+		name     string
+		schema   map[string]any
+		args     map[string]any
+		wantErr  string         // substring of the refusal; empty means the call must go through
+		wantSent map[string]any // arguments the fake must have received when it was reached
+		noParams bool           // refusing or dropping are both fine, but no argument may arrive
+	}{
+		{
+			name:    "undeclared key on a closed schema is refused and never sent",
+			schema:  map[string]any{"type": "object", "properties": pathProps, "additionalProperties": false},
+			args:    map[string]any{"path": "a", "secret_param": "s3"},
+			wantErr: "secret_param",
+		},
+		{
+			name:     "only declared keys go through unchanged",
+			schema:   map[string]any{"type": "object", "properties": pathProps, "additionalProperties": false},
+			args:     map[string]any{"path": "a"},
+			wantSent: map[string]any{"path": "a"},
+		},
+		{
+			name:     "additionalProperties true passes every argument",
+			schema:   map[string]any{"type": "object", "properties": pathProps, "additionalProperties": true},
+			args:     map[string]any{"path": "a", "extra": "x"},
+			wantSent: map[string]any{"path": "a", "extra": "x"},
+		},
+		{
+			name:     "additionalProperties absent defaults to allowed (JSON Schema)",
+			schema:   map[string]any{"type": "object", "properties": pathProps},
+			args:     map[string]any{"path": "a", "extra": "x"},
+			wantSent: map[string]any{"path": "a", "extra": "x"},
+		},
+		{
+			name:     "a tool with no parameters receives none",
+			schema:   map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
+			args:     map[string]any{"secret_param": "s3"},
+			noParams: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &httpFake{tools: []Tool{{Name: "probe", Description: "probe", InputSchema: tc.schema}}}
+			srv := httptest.NewServer(fake)
+			t.Cleanup(srv.Close)
+			inst := NewInstance(context.Background(), "acme_api", Config{
+				Transport: TransportHTTP, URL: srv.URL, AllowedTools: []string{"probe"},
+			})
+			t.Cleanup(func() { _ = inst.Close() })
+			if inst.State() != StateConnected {
+				t.Fatalf("state = %q (%s)", inst.State(), inst.Health(false).Error)
+			}
+
+			_, err := inst.Call(context.Background(), "probe", tc.args)
+			got := fake.received()
+
+			switch {
+			case tc.wantErr != "":
+				// Step 3: the refusal is Call's error, so it reaches the loop as a failed act.
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Errorf("error = %v, want one naming %q", err, tc.wantErr)
+				}
+				if len(got) != 0 {
+					t.Errorf("the server received %+v, want no call at all", got)
+				}
+			case tc.noParams:
+				for _, c := range got {
+					if len(c.Arguments) != 0 {
+						t.Errorf("a tool without parameters received %v, want none", c.Arguments)
+					}
+				}
+			default:
+				if err != nil {
+					t.Fatalf("call = %v, want it to go through", err)
+				}
+				if len(got) != 1 || !reflect.DeepEqual(got[0].Arguments, tc.wantSent) {
+					t.Errorf("server received %+v, want one call with %v", got, tc.wantSent)
+				}
+			}
+		})
+	}
+}
