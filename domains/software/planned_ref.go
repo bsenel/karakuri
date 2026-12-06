@@ -8,6 +8,11 @@ import (
 )
 
 var _ domain.RefPlanner = (*Pack)(nil)
+var _ domain.CutRefNamer = (*Pack)(nil)
+
+// CutRefParam implements domain.CutRefNamer: a delegated action names its
+// line of work under params.branch.
+func (p *Pack) CutRefParam() string { return "branch" }
 
 // PlannedRef implements domain.RefPlanner.
 func (p *Pack) PlannedRef(id capability.CapabilityID, params map[string]any) (repo, base, branch string, ok bool) {

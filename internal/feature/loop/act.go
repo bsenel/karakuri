@@ -169,11 +169,14 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			// Named for a stop's audit record, with the branch a cut
 			// delegation may have left half done (Phase 37 step 5); ended
 			// however the call ends.
-			branch, _ := params["branch"].(string)
+			ref := ""
+			if name := sc.svc.cutRefParam(targetEnv); name != "" {
+				ref, _ = params[name].(string)
+			}
 			sc.state.startAction(StopAction{
 				CapabilityID: action.CapabilityID,
 				EnvID:        envAdapter,
-				Branch:       branch,
+				Ref:          ref,
 			})
 			defer sc.state.endAction()
 			result, err := run(actCtx)
