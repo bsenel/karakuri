@@ -12,7 +12,7 @@ This report continues [discovery-2026-11-22.md](discovery-2026-11-22.md) (writte
 | 4 | Competitive teardown, other products; capability matrix | complete for D, E, F (action 2 of 6); truncated: Claude Code and Phoenix before 11-19, no issue thread in full, step 3 not attempted; part 3 present at 0ad5e86 |
 | 5 | Technical frontier | truncated (action 3 of 6): A2A, IETF, provider capabilities, a third and fourth paper; papers read to the method only, results by extract; part 4 present at 27e27d6 |
 | 6 | Governance and buying criteria; feasibility | truncated (action 4 of 6): feasibility rows for 11-22 ranks 4 to 8 and the three open questions written; governance not read (no page fetched); parts 1 to 5 all present through c5b557e, none missing |
-| 7 | Fit, bets and ranking; what changed since the last report | not started |
+| 7 | Fit, bets and ranking; what changed since the last report | in progress (action 5 of 6); parts 3 to 6 all present at 4c18ab2 (3, 4, 5 truncated; 6 governance unread); no web page read |
 | 8 | Proposed phases; sources | not started |
 | Verification of Phases 50 to 52 | read at ee81792, in part 6 | complete: 50, 51 and 52 NARROWED |
 
@@ -639,6 +639,18 @@ opened for this purpose.
 
 <!-- p7:start -->
 ## Part 7: Fit, bets and ranking; what changed since the last report
+
+Part 7 status: in progress. This part reasons over parts 1 to 6 and [discovery-2026-11-22.md](discovery-2026-11-22.md) part 7; no web page was read, nothing was built or run. Parts 3 to 5 are truncated and part 6 has no governance reading, so the ranking covers what exists. "Observed" means a source or file named in an earlier part; "Inferred" is this part's conclusion.
+
+### 1. Fit
+
+Part 1 added no segment; the lines below are Inferred from the capability matrix in 11-22 part 7 A, parts 3 to 6 here, and part 1's segment table.
+
+- (a) Team that ran an agent in an incident or on call. Strong (Inferred): alert and chat text is third-party text, and Karakuri marks it (`internal/core/environment/environment.go:55-59`, cited in 11-22). Weak (Observed, 11-22 matrix): no incident path and no paging integration. Would NOT want it: incident.io already sells approval before a change inside the incident tool (part 4 E); Karakuri would be a second place to approve. Still no first-hand account from a responder (eight cycles, part 1).
+- (b) People who review and merge agent PRs. Strong (Inferred): checkpoints refuse a stale answer (`internal/feature/checkpoint/service.go:195-197`) and delivery uses worktrees. Weak: part 1 observed that in gh-aw the agent's review lands after the merge; Karakuri is not where that PR lives. Would NOT want it: GitHub-native agents sit where the PR already is. Mostly irrelevant until a source says what these maintainers need from a second system.
+- (c) Self-hosters of agent platforms. Strong (Inferred): one server process (ADR 001), several exporters, a budget per objective run. Weak: no poster in n8n 300885 states they self-host (part 1), and Karakuri is pre-alpha (Phase 47 gate). Would NOT want it: Temporal and LangGraph give a durable base they trust (part 3 B, C); the demand they voiced (tool failure read as success, a dead trigger read as zero) is not checked in Karakuri's code (part 2).
+- (d) Regulated organisation whose agent acts on its own authority. Strong (Inferred): audit row with model, rung and approver, evidence export (`internal/feature/audit/export.go:34-98`, from 11-22). Weak: governance was not read this cycle (part 6), so no requirement is mapped to a file. Would NOT want it: the only example found (Klarna, part 1) is marketing, not an engineering account; nothing here shows a buyer asking for these controls.
+- Product teams and enterprises: not attempted (six cycles); no fit is claimed.
 <!-- p7:end -->
 
 <!-- p8:start -->
