@@ -458,6 +458,7 @@ func (w *Workspaces) git(ctx context.Context, args ...string) error {
 	defer cancel()
 	cmd := exec.CommandContext(gctx, "git", args...) // #nosec G204 -- fixed binary; worktree and branch subcommands built here
 	cmd.Dir = w.repoRoot
+	cmd.Env = childEnv(gitExtras(nil))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("git %s: %s: %w", strings.Join(args, " "), out, err)
 	}

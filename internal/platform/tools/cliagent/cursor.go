@@ -25,6 +25,9 @@ func NewCursorCLI(bin string) *CursorCLI {
 	return &CursorCLI{bin: bin}
 }
 
+// cursorEnv is the Cursor CLI's key, for a deployment with no stored login.
+var cursorEnv = []string{"CURSOR_API_KEY"}
+
 func (c *CursorCLI) Name() string { return "cursor_cli" }
 
 func (c *CursorCLI) Active() bool { return binaryAvailable(c.bin) }
@@ -70,6 +73,7 @@ func (c *CursorCLI) Stream(ctx context.Context, in DelegateInput) (<-chan Delega
 	go func() {
 		defer close(ch)
 
+		in.providerEnv = cursorEnv
 		exitCode, stderr, err := runStreaming(ctx, in, c.bin, args, func(line string) {
 			parseCursorStreamLine(line, ch)
 		})

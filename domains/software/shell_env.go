@@ -120,6 +120,10 @@ func (e *shellEnv) run(ctx context.Context, a environment.Action) (environment.A
 
 	c := exec.CommandContext(cmdCtx, "/bin/sh", "-c", cmd) // #nosec G204 -- running a planned command is this capability's purpose; it is gated by the blocked patterns above and the authority bounds
 	c.Dir = workdir
+	// params.env is how a plan's action names a variable its command needs. It
+	// gives the value itself: a bare name would let a plan read any variable of
+	// the server's.
+	c.Env = childEnv(stringMap(a.Params["env"]))
 	// The limit is for the whole command, not for /bin/sh alone: go test runs
 	// each package's test binary as a child, and a child that outlives its
 	// shell keeps stdout open, so the result waited for the child to end. The
@@ -243,6 +247,18 @@ func isDangerous(cmd string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// stringMap is the string entries of a params object; anything else is dropped.
+func stringMap(v any) map[string]string {
+	m, _ := v.(map[string]any)
+	out := map[string]string{}
+	for k, val := range m {
+		if s, ok := val.(string); ok {
+			out[k] = s
+		}
+	}
+	return out
 }
 
 func asInt(m map[string]any, key string) int {

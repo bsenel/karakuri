@@ -115,15 +115,20 @@ func sameDir(a, b string) bool {
 	return ra == rb
 }
 
-// gitOutput runs git in dir with env added to the server's own environment and
-// returns its trimmed stdout. A failure carries git's first line of stderr,
+// gitOutput runs git in dir with env added to the allow-listed environment and
+// gitExtras, and returns its trimmed stdout. A failure carries git's first line of stderr,
 // with any URL credentials removed.
 func gitOutput(ctx context.Context, dir string, env []string, args ...string) (string, error) {
 	c := exec.CommandContext(ctx, "git", args...) // #nosec G204 -- fixed git subcommands; the variable arguments are SHAs git printed and a branch name built from the worktree's path; no shell
 	c.Dir = dir
 	// A push that needs a password fails rather than waiting on a terminal
 	// nobody is watching.
-	c.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0"), env...)
+	own := map[string]string{"GIT_TERMINAL_PROMPT": "0"}
+	for _, e := range env {
+		name, value, _ := strings.Cut(e, "=")
+		own[name] = value
+	}
+	c.Env = childEnv(gitExtras(own))
 	c.WaitDelay = 5 * time.Second
 	var stdout, stderr bytes.Buffer
 	c.Stdout = &stdout

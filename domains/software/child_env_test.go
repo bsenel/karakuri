@@ -108,6 +108,17 @@ func TestChildEnvExtraReplacesAnAllowedVariable(t *testing.T) {
 	}
 }
 
+// A variable a plan's action gives in params.env reaches its command.
+func TestShellActionGetsTheEnvItsParamsGive(t *testing.T) {
+	res, out := newTestShellEnv(t).run(t.Context(), environment.Action{
+		CapabilityID: capability.CapabilityID("software.act.shell_exec"),
+		Params:       map[string]any{"cmd": "env", "env": map[string]any{"STEP4_FROM_PARAMS": "yes"}},
+	})
+	if !res.Success || !strings.Contains(out, "STEP4_FROM_PARAMS=yes") {
+		t.Errorf("the command did not get params.env: %s", res.Error)
+	}
+}
+
 // run, not Act: the result keeps only the head of stdout, which could hide a
 // leak.
 func TestSentinelShellActionDoesNotSeeIt(t *testing.T) {

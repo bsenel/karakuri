@@ -104,6 +104,7 @@ func (e *verifyEnv) cliStartupMs(ctx context.Context, a environment.Action) envi
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, path, args...) // #nosec G204 -- a regular file resolved inside params.workdir through os.Root; no shell
 	cmd.Dir = workdir
+	cmd.Env = childEnv(nil)
 	cmd.WaitDelay = 5 * time.Second
 	start := time.Now()
 	err = cmd.Run()

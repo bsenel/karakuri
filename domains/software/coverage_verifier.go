@@ -123,6 +123,7 @@ func (e *verifyEnv) coverage(ctx context.Context, a environment.Action) environm
 	args := append([]string{"test", "-count=1", "-coverprofile=" + profilePath}, patterns...)
 	c := exec.CommandContext(cmdCtx, "go", args...) // #nosec G204 -- every pattern passed packagePatterns, the profile path is our own temp file, and no shell is involved
 	c.Dir = workdir
+	c.Env = childEnv(nil)
 	var stderr bytes.Buffer
 	c.Stderr = &stderr
 	source := "go test -count=1 -coverprofile " + strings.Join(patterns, " ")
