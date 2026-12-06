@@ -34,12 +34,12 @@ jobs:
           cache: true
       # The decision is software.ValidPullRequestTitle, the same function the
       # pack's planner hint is tested against; nothing here repeats the
-      # pattern. cmd/prtitle does not import the embedded SPA, so there is no
-      # frontend build to wait for.
+      # pattern. domains/software/cmd/prtitle does not import the embedded SPA,
+      # so there is no frontend build to wait for.
       #
       # The title is text the author controls. It reaches the step through
       # the environment and is never interpolated into the script.
       - name: Check the title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
-        run: go run ./cmd/prtitle
+        run: go run ./domains/software/cmd/prtitle

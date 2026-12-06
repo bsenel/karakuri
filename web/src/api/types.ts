@@ -425,7 +425,7 @@ export interface DigestObjective {
   escalations: number;
   failures: number;
   actions: number;
-  waiting_pull_requests?: WaitingPullRequest[];
+  waiting_proposals?: WaitingPullRequest[];
   refusals?: Refusal[];
   blocks?: Block[];
   autonomy?: AutonomyLevel;

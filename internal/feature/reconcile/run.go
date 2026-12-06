@@ -328,10 +328,10 @@ func (s *Service) reconcileNow(
 	brief := unblockBrief(st.Blockers, tmpl)
 	if brief != nil {
 		brief.Recalled = s.recalledRemedies(ctx, def.ID, brief.Kind)
-		// An unmergeable_pr blocker's subject is the branch; the pass posts
-		// its diagnosis on the open pull request whose head that branch is.
-		if brief.Kind == string(reconcile.BlockerUnmergeablePR) {
-			brief.PullRequest = fp.PullRequests[brief.Subject]
+		// An unmergeable_pr blocker's subject is the ref; the pass posts
+		// its diagnosis on the open proposal whose head that ref is.
+		if brief.Kind == string(reconcile.BlockerUnmergeable) {
+			brief.Proposal = fp.Proposals[brief.Subject]
 		}
 	}
 
@@ -457,7 +457,7 @@ func (s *Service) reconcileNow(
 }
 
 // resumeBrief is what the pass after a cut-off one is given (Phase 40 step
-// 9a): the commits already on the stream's branch and the criteria the cut-off
+// 9a): the commits already on the stream's ref and the criteria the cut-off
 // loop had not settled as met. Nil unless the stream's latest pass ended
 // waiting_for_quota or interrupted_by_restart; any other ending starts clean.
 func (s *Service) resumeBrief(ctx context.Context, obj objective.Objective) *coreloop.Resume {
@@ -492,12 +492,12 @@ func (s *Service) resumeBrief(ctx context.Context, obj objective.Objective) *cor
 			}
 		}
 	}
-	if s.branchCommits == nil {
-		resume.CommitsUnreadable = "no reader for the stream's branch is configured"
+	if s.refCommits == nil {
+		resume.CommitsUnreadable = "no reader for the stream's ref is configured"
 		return resume
 	}
-	branch, commits, rerr := s.branchCommits(withCutLoop(ctx, prev.LoopID), obj)
-	resume.Branch = branch
+	ref, commits, rerr := s.refCommits(withCutLoop(ctx, prev.LoopID), obj)
+	resume.Ref = ref
 	if rerr != nil {
 		resume.CommitsUnreadable = rerr.Error()
 		return resume
@@ -905,7 +905,7 @@ func (s *Service) finish(
 			if fp != nil {
 				st.Converged = *fp
 				st.Converged.TakenAt = now
-				// What the pass itself did to the world (a pull request it
+				// What the pass itself did to the world (a proposal it
 				// opened) is part of what it converged on; read again, or the
 				// next tick sees its own work as drift and plans against an
 				// item only a merge can finish (Phase 40 step 13). A world
@@ -1095,7 +1095,7 @@ func (s *Service) recordAutonomyChange(ctx context.Context, obj objective.Object
 // Without this, reconcile.default_min_interval is a setting that reads as a
 // guardrail and does nothing: schedule.Allowed only ever sees the cadence, and
 // a cadence with no min_interval imposes no floor at all. An objective sensing
-// every 30 seconds against a busy repository would then drive a paid loop on
+// every 30 seconds against a busy source would then drive a paid loop on
 // every push, which is the exact thing the setting claims to prevent.
 func (s *Service) effectiveCadence(c objective.Cadence) objective.Cadence {
 	if c.MinIntervalDuration() <= 0 && s.cfg.DefaultMinInterval > 0 {

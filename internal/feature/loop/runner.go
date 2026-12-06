@@ -51,7 +51,7 @@ type stepContext struct {
 	// and never inferred: empty for a one-shot run.
 	rung objective.AutonomyLevel
 
-	// resume is what the request said the cut-off pass left: the branch's
+	// resume is what the request said the cut-off pass left: the ref's
 	// commits and the criteria not settled. Nil for a pass that follows no
 	// cut-off one (Phase 40 step 9a).
 	resume *loop.Resume
@@ -325,7 +325,7 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 				// remains in-memory — a new Resume() call will recreate it.
 				s.persistState(ictx, state, false)
 
-				// Wait for resume signal. Phase 13.5: branch on Choice.
+				// Wait for resume signal. Phase 13.5: switch on Choice.
 				// Approve falls through with the draft. Reject finalizes
 				// the loop. Modify trims actions + runs a revise pass +
 				// re-enters stepDecide once; a second escalation

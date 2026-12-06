@@ -89,7 +89,7 @@ run_end, plan, refusal, supersession.`,
 		},
 	}
 	cmd.Flags().StringVar(&objectiveID, "objective", "", "Show only this objective's entries, by objective ID from 'krk objective list'")
-	cmd.Flags().StringVar(&agentID, "agent", "", "Show only entries recorded by this agent, by its agent_id")
+	cmd.Flags().StringVar(&agentID, "agent", "", "Show only entries recorded by this agent, by the agent_id field of 'krk audit --output json'")
 	cmd.Flags().StringVar(&kind, "kind", "", "Filter by one event kind: execute|escalation|approval|modification|rejection|authz_denied|promotion|demotion|stop|baseline|target|measurement|run_end|plan|refusal|supersession")
 	cmd.Flags().StringVar(&provider, "provider", "", "Filter by the provider that drafted the plan")
 	cmd.Flags().StringVar(&model, "model", "", "Filter by the model that drafted the plan")

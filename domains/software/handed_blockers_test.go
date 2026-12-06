@@ -52,7 +52,7 @@ func handedStates() []reconcile.State {
 					Cleared: []time.Time{handedAt, handedAt.Add(time.Hour)}, At: handedAt.Add(time.Hour),
 				},
 				{
-					Kind: reconcile.BlockerUnmergeablePR, Subject: "karakuri/ux-2026-11-20", Reason: reconcile.HandoverRecurring,
+					Kind: reconcile.BlockerUnmergeable, Subject: "karakuri/ux-2026-11-20", Reason: reconcile.HandoverRecurring,
 					Cleared: []time.Time{handedAt, handedAt.Add(3 * time.Hour), handedAt.Add(5 * time.Hour)}, At: handedAt.Add(5 * time.Hour),
 				},
 			},

@@ -17,16 +17,27 @@ import (
 // The manifest nominates verifiers and grants nothing: the orchestrator still
 // decides which verifiers it trusts (ADR 028 section a).
 type Manifest struct {
-	Verifiers          []capability.CapabilityID
-	SnapshotTool       capability.CapabilityID
+	Verifiers    []capability.CapabilityID
+	SnapshotTool capability.CapabilityID
+	// BlindContract is a contract under which SnapshotTool cannot look, so the
+	// server suite can see that it says so with an error. Nil if none is named.
+	BlindContract      *CallContract
 	ObjectiveTemplates []objective.Template
 	AgentDefinitions   []agent.Definition
 	PlannerHints       []PlannerHint
 }
 
+// SnapshotNamer is implemented by a pack whose server has a tool that reads its
+// snapshot value. blind is a contract under which that tool cannot look, or nil
+// if the pack can name none.
+type SnapshotNamer interface {
+	SnapshotProbe() (tool capability.CapabilityID, blind *CallContract)
+}
+
 // ManifestOf builds a manifest from what a compiled-in pack returns today. Its
-// verifiers are the pack's verifiable capabilities. SnapshotTool stays empty:
-// a compiled-in pack snapshots through its environments, not through a tool.
+// verifiers are the pack's verifiable capabilities. SnapshotTool and
+// BlindContract come from a SnapshotNamer; any other pack snapshots through its
+// environments, not through a tool.
 func ManifestOf(p Pack) Manifest {
 	var verifiers []capability.CapabilityID
 	for _, c := range p.Capabilities() {
@@ -34,12 +45,16 @@ func ManifestOf(p Pack) Manifest {
 			verifiers = append(verifiers, c.ID)
 		}
 	}
-	return Manifest{
+	m := Manifest{
 		Verifiers:          verifiers,
 		ObjectiveTemplates: p.ObjectiveTemplates(),
 		AgentDefinitions:   p.AgentDefinitions(),
 		PlannerHints:       p.PlannerHints(),
 	}
+	if namer, ok := p.(SnapshotNamer); ok {
+		m.SnapshotTool, m.BlindContract = namer.SnapshotProbe()
+	}
+	return m
 }
 
 // RegisterManifest registers a pack from its tools and its manifest. A tool,

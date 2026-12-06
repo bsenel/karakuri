@@ -352,6 +352,9 @@ domains:
     enabled: true
   - id: healthcare
     enabled: true
+  # Phase 39 step 8: a pack with no workspace and no secrets, the test of the decoupling.
+  - id: tally
+    enabled: false
   # Karakuri's own telemetry and repository as environments, so it can improve
   # itself (Phase 22). Off by default: it does nothing until somebody declares
   # an objective in it, but turning it on is a decision worth making rather

@@ -23,14 +23,14 @@ type streamPullRequests struct {
 	tools *tools.Registry
 }
 
-var _ featurereport.PullRequestReader = streamPullRequests{}
+var _ featurereport.ProposalReader = streamPullRequests{}
 
-// StreamPullRequests lists the open pull requests of the twin's streams. A
+// StreamProposals lists the open pull requests of the twin's streams. A
 // pull request belongs to the standing objective whose template owns its head
 // branch, the rule the git observation uses (domainsw.StreamOfBranch); one no
 // stream owns is left out. An inactive forge or a failed read is an error, never
 // an empty list (AGENTS.md rule 10).
-func (r streamPullRequests) StreamPullRequests(ctx context.Context, twinID string) ([]featurereport.StreamPullRequest, error) {
+func (r streamPullRequests) StreamProposals(ctx context.Context, twinID string) ([]featurereport.StreamProposal, error) {
 	if r.tools == nil {
 		return nil, errors.New("no tool registry")
 	}
@@ -60,7 +60,7 @@ func (r streamPullRequests) StreamPullRequests(ctx context.Context, twinID strin
 	if err != nil {
 		return nil, fmt.Errorf("list pull requests: %w", err)
 	}
-	var out []featurereport.StreamPullRequest
+	var out []featurereport.StreamProposal
 	for _, pr := range prs {
 		id, ok := byTemplate[domainsw.StreamOfBranch(pr.HeadBranch)]
 		if !ok {
@@ -71,7 +71,7 @@ func (r streamPullRequests) StreamPullRequests(ctx context.Context, twinID strin
 			return nil, fmt.Errorf("list reviews of #%s: %w", pr.ID, err)
 		}
 		state, atHead := latestReview(reviews, pr.HeadSHA)
-		out = append(out, featurereport.StreamPullRequest{
+		out = append(out, featurereport.StreamProposal{
 			ObjectiveID: string(id), Number: pr.Number, Title: pr.Title, URL: pr.URL,
 			State: "open", Draft: pr.Draft, Review: state, ReviewedHead: atHead,
 		})
