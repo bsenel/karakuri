@@ -43,7 +43,10 @@ type Pack struct {
 	value int
 }
 
-var _ domain.Pack = (*Pack)(nil)
+var (
+	_ domain.Pack          = (*Pack)(nil)
+	_ domain.SnapshotNamer = (*Pack)(nil)
+)
 
 // New builds a pack holding the value zero.
 func New() *Pack { return &Pack{} }
@@ -79,6 +82,12 @@ func (p *Pack) Capabilities() []capability.Capability {
 		tool(toolSnapshot, "Snapshot the tally", "The value, for drift detection", object),
 		atLeast,
 	}
+}
+
+// SnapshotProbe names the snapshot tool. A call that names no twin is where the
+// server cannot look (MCPServer.CallTool).
+func (p *Pack) SnapshotProbe() (capability.CapabilityID, *domain.CallContract) {
+	return toolSnapshot, &domain.CallContract{}
 }
 
 func (p *Pack) EnvironmentFactories() []environment.Factory {
