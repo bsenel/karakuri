@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/bsenel/karakuri/internal/platform/procenv"
 	"math"
 	"os/exec"
 	"sort"
@@ -237,7 +238,12 @@ func (e *verifyEnv) goTestJSON(ctx context.Context, workdir string, args []strin
 	defer cancel()
 	c := exec.CommandContext(cmdCtx, "go", args...) // #nosec G204 -- every package pattern passed packagePatterns, the other arguments are constants, and no shell is involved
 	c.Dir = workdir
-	c.Env = childEnv(nil)
+	runEnv, cleanupHome, err := procenv.RunHome(cmdCtx, nil)
+	if err != nil {
+		return "", "", fmt.Errorf("create the run's home: %w", err)
+	}
+	defer cleanupHome()
+	c.Env = childEnv(runEnv)
 	var out, errOut bytes.Buffer
 	c.Stdout = &out
 	c.Stderr = &errOut

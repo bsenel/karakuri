@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/bsenel/karakuri/internal/platform/procenv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -128,7 +129,12 @@ func gitOutput(ctx context.Context, dir string, env []string, args ...string) (s
 		name, value, _ := strings.Cut(e, "=")
 		own[name] = value
 	}
-	c.Env = childEnv(gitExtras(own))
+	extra, cleanup, err := procenv.RunHome(ctx, gitExtras(own))
+	if err != nil {
+		return "", err
+	}
+	defer cleanup()
+	c.Env = childEnv(extra)
 	c.WaitDelay = 5 * time.Second
 	var stdout, stderr bytes.Buffer
 	c.Stdout = &stdout

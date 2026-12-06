@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bsenel/karakuri/internal/platform/procenv"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -123,7 +124,12 @@ func (e *shellEnv) run(ctx context.Context, a environment.Action) (environment.A
 	// params.env is how a plan's action names a variable its command needs. It
 	// gives the value itself: a bare name would let a plan read any variable of
 	// the server's.
-	c.Env = childEnv(stringMap(a.Params["env"]))
+	extra, cleanupHome, err := procenv.RunHome(ctx, stringMap(a.Params["env"]))
+	if err != nil {
+		return failureResult(e.id, a.CapabilityID, "create the run's home: "+err.Error(), nil), ""
+	}
+	defer cleanupHome()
+	c.Env = childEnv(extra)
 	// The limit is for the whole command, not for /bin/sh alone: go test runs
 	// each package's test binary as a child, and a child that outlives its
 	// shell keeps stdout open, so the result waited for the child to end. The

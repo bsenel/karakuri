@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/bsenel/karakuri/internal/platform/procenv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -104,7 +105,12 @@ func (e *verifyEnv) cliStartupMs(ctx context.Context, a environment.Action) envi
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, path, args...) // #nosec G204 -- a regular file resolved inside params.workdir through os.Root; no shell
 	cmd.Dir = workdir
-	cmd.Env = childEnv(nil)
+	runEnv, cleanupHome, err := procenv.RunHome(runCtx, nil)
+	if err != nil {
+		return failureResult(e.id, a.CapabilityID, "create the run's home: "+err.Error(), nil)
+	}
+	defer cleanupHome()
+	cmd.Env = childEnv(runEnv)
 	cmd.WaitDelay = 5 * time.Second
 	start := time.Now()
 	err = cmd.Run()

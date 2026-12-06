@@ -154,7 +154,7 @@ func newRunHomeProbe(t *testing.T) *runHomeProbe {
 	script := filepath.Join(t.TempDir(), "probe.sh")
 	body := "printf '%s' \"$HOME\" > " + filepath.Join(out, "home") + "\n" +
 		"printf '%s' \"$KARAKURI_CREDENTIALS\" > " + filepath.Join(out, "creds") + "\n" +
-		"krk --api-url " + apiURL + " checkpoint list > " + filepath.Join(out, "output") + " 2>&1\n"
+		"krk --api-url " + apiURL + " checkpoint list > " + filepath.Join(out, "output") + " 2>&1; true\n"
 	if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}

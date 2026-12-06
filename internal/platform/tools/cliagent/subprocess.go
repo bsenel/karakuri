@@ -75,7 +75,13 @@ func runStreaming(ctx context.Context, in DelegateInput, name string, args []str
 	// whole process group, and CommandContext kills the direct child only.
 	cmd := exec.Command(name, args...) // #nosec G204 -- name is the adapter's configured binary; args are built by the adapter, no shell
 	cmd.Dir = in.WorktreePath
-	cmd.Env = procenv.ScrubNestedSession(procenv.Allow(in.Env, in.providerEnv...))
+	// The agent's HOME is its own, removed after the run, whatever the outcome.
+	runEnv, removeHome, err := procenv.RunHome(ctx, in.Env)
+	if err != nil {
+		return -1, "", err
+	}
+	defer removeHome()
+	cmd.Env = procenv.ScrubNestedSession(procenv.Allow(runEnv, in.providerEnv...))
 	startInOwnGroup(cmd)
 
 	// Pipes of our own rather than StdoutPipe: Wait runs beside the reads here,
