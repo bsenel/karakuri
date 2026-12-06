@@ -6374,7 +6374,7 @@ Not verified:
 
 ---
 
-## Phase 42 — An MCP Call Carries Only What the Tool Declared (Planned)
+## Phase 42 — An MCP Call Carries Only What the Tool Declared (Completed)
 
 **Kind: FRONTIER BET.** The bet: when Karakuri's MCP client forwards an
 argument the tool never declared, it hands the platform's own parameters to a
@@ -6432,6 +6432,16 @@ opened.
   reaches it unchanged; `go test ./...` passes.
 - If the kill criterion fires: the phase is marked Dropped here with what
   `client.go` does.
+
+**Shipped.** Step 1's test found that an undeclared key reached the server, so
+the kill criterion did not fire. Steps 2 and 3 shipped in #312 (7df0f9c tests,
+f9acb41 code): `Call` refuses a call carrying undeclared keys when the schema
+declares properties and sets `additionalProperties` to false, with an error
+naming every undeclared key, and the loop sees it as a failed act.
+
+Not verified: only the in-process fake MCP server was exercised, and no real
+MCP server was called. Argument types and values are not checked, only which
+keys are sent. The stdio fake was not extended.
 
 **What this is not.** Not Phase 39 (Planned, one MCP gateway for every tool
 call): this checks arguments against a schema, not where calls route. Not
