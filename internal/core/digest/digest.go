@@ -111,7 +111,7 @@ type ObjectiveSummary struct {
 	// WaitingProposals lists the stream's open proposals waiting for a
 	// merge, by number, each with the result of its latest review (Phase 40
 	// step 14).
-	WaitingProposals []WaitingProposal `json:"waiting_pull_requests,omitempty"`
+	WaitingProposals []WaitingProposal `json:"waiting_proposals,omitempty"`
 	// Refusals lists the plans and actions the bounds refused in the window
 	// (Phase 40 steps 2 and 3), read from the audit log's refusal rows,
 	// oldest first.

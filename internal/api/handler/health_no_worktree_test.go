@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bsenel/karakuri/config"
 	"github.com/bsenel/karakuri/internal/api/handler"
 	"github.com/bsenel/karakuri/internal/platform/llm"
 	"github.com/bsenel/karakuri/internal/platform/observability"
@@ -22,7 +23,7 @@ func TestHealthNamesNoWorktree(t *testing.T) {
 		Providers: llm.NewRegistry(nil),
 		Tools:     tools.NewRegistry(),
 		Exporters: observability.NewExporterRegistry(),
-		RepoPath:  "/srv/karakuri",
+		Details:   (&config.Config{Git: config.GitConfig{RepoPath: "/srv/karakuri"}}).HealthDetails(),
 	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))

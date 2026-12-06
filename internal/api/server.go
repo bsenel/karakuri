@@ -162,8 +162,8 @@ func NewApp(
 	if cfg.Reconcile.CheckpointTTLDuration() > 0 {
 		reconcileSvc.WithCheckpointSweeper(cpSvc)
 	}
-	// A resumed pass reads its stream's branch from the forge bound to the twin.
-	reconcileSvc.WithBranchCommits(featurereconcile.NewBranchCommitsReader(store,
+	// A resumed pass reads its stream's line of work from the forge bound to the twin.
+	reconcileSvc.WithResumeReader(featurereconcile.NewResumeReader(store, domReg.PlannedRef,
 		func(ctx context.Context, obj coreobjective.Objective) versioncontrol.VersionControlAdapter {
 			if obj.TwinID != "" && toolReg != nil {
 				if t, err := store.GetTwin(ctx, obj.TwinID); err == nil {
@@ -248,7 +248,7 @@ func NewApp(
 		karakuriauth.ActionCostRead, karakuriauth.CollectionResource("cost"))
 	containerRes := karakuriauth.ContainerResource(containerSvc)
 
-	healthH := &handler.HealthHandler{Providers: providers, Tools: toolReg, Exporters: exporters, RepoPath: cfg.Git.RepoPath}
+	healthH := &handler.HealthHandler{Providers: providers, Tools: toolReg, Exporters: exporters, Details: cfg.HealthDetails()}
 	twinH := &handler.TwinHandler{Twins: twinSvc, Scopes: authDeps.Authorizer}
 	objH := &handler.ObjectiveHandler{Objectives: objSvc, Scopes: authDeps.Authorizer}
 	loopH := &handler.LoopHandler{

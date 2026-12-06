@@ -21,7 +21,7 @@ const oversightDigest = `{
     {"id": "obj_delivery", "title": "Deliver phase 40", "status": "active",
      "senses": 6, "reconciles": 3, "converged": 1, "escalations": 1, "failures": 1,
      "actions": 4, "criteria_met": 0.5,
-     "waiting_pull_requests": [
+     "waiting_proposals": [
        {"number": 231, "title": "feat(report): oversight", "review": "changes requested"}
      ],
      "refusals": [
