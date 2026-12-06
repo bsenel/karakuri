@@ -11,7 +11,7 @@ This report continues [discovery-2026-11-22.md](discovery-2026-11-22.md) (writte
 | 3 | Competitive teardown, first three products | in progress (action 1 of 6); truncated: no product read yet |
 | 4 | Competitive teardown, other products; capability matrix | complete for D, E, F (action 2 of 6); truncated: Claude Code and Phoenix before 11-19, no issue thread in full, step 3 not attempted; part 3 present at 0ad5e86 |
 | 5 | Technical frontier | truncated (action 3 of 6): A2A, IETF, provider capabilities, a third and fourth paper; papers read to the method only, results by extract; part 4 present at 27e27d6 |
-| 6 | Governance and buying criteria; feasibility | not started |
+| 6 | Governance and buying criteria; feasibility | truncated (action 4 of 6): feasibility rows for 11-22 ranks 4 to 8 and the three open questions written; governance not read (no page fetched); parts 1 to 5 all present through c5b557e, none missing |
 | 7 | Fit, bets and ranking; what changed since the last report | not started |
 | 8 | Proposed phases; sources | not started |
 | Verification of Phases 50 to 52 | read at ee81792, in part 6 | complete: 50, 51 and 52 NARROWED |
@@ -590,6 +590,51 @@ Inferred: the re-check that the code lacks is "may the approved actions
 still run under the bounds as they are now": a refusal (`Verdict.Refuse`,
 `limits.go:142`) should stop the action; an escalation the human already
 answered should not ask again.
+### Feasibility (11-22 part 7 ranks 4 to 9), read at the branch tip, 2026-12-06
+
+Read by opening the files named; nothing was built or run. Rank 9 (rewind) is
+not assessed: `grep -rni 'rewind\|revert' internal --include=*.go` finds only a
+comment at `conformance/suite.go:323` and one at `feature/reconcile/sense.go:110`,
+so nothing exists; no first slice was designed (truncated).
+
+| Rank | What exists | Missing | First slice | Not verified |
+|------|-------------|---------|-------------|--------------|
+| 4 Resume and interrupt | `Resume` refuses a stopped loop (`internal/feature/loop/service.go:460`), validates the choice against the checkpoint's options (`:568-579`), refuses when the loop is not waiting (`:581-587`); `ResumeStoredLoops` replays stored loops (`:716`) | A resume that carries no decision is not refused by name; whether state survives the checkpoint was not traced | Test that a bare `Resume` with an empty choice is rejected by `corecheckpoint.ValidateChoice` | `ValidateChoice` body not opened; no test run |
+| 5 Delegation record like a transaction token | `AuthorityBounds.CanDelegate` (`internal/core/agent/agent.go:43`), cleared at `internal/feature/reconcile/authority.go:45,77` | No signed or attenuable record of a delegation | Write the delegation (who, bounds, parent run) into the audit row; no token format | Whether any code names a delegate was not traced |
+| 6 Revocation cascades | Stopping an objective cancels its pass (`internal/feature/reconcile/service.go:161,422`; `stopall.go:28,125`) | Whether a delegate holds a credential; none found | None until a delegate holds a credential | Absence of delegate credentials not proved |
+| 7 CIMD for MCP | Client takes static `Headers` such as a bearer (`internal/platform/tools/mcp/client.go:45-48`) | No OAuth code in `internal/platform/tools/mcp/` (grep for oauth and client_id found nothing) | None before an MCP server asks for OAuth | The MCP spec text was not read |
+| 8 Pin OTel GenAI version | Attribute keys (`internal/core/telemetry/genai.go:7-12`) | No version constant or schema URL found by grep for SchemaURL and semconv | One constant plus a test that names the version | Which version the keys match was not checked |
+
+Also named by parts 2 to 5 and not assessed: pass^k by run length (part 5), tool
+failure read as success and a dead trigger (part 2 item 3). Truncated.
+
+### Open questions on Phases 50 to 52
+
+(a) Does langchaingo expose the model id the provider answered with? **Not
+verified.** go.mod pins `github.com/tmc/langchaingo v0.1.15` (line 58). The
+module cache is outside the worktree and this session could not list it, so
+the llms package source was not read. Phase 52 stays NARROWED as written.
+
+(b) Do model-call deadlines hold? **Partly.** The CLI adapters run through
+`internal/platform/tools/cliagent/subprocess.go`, where `in.TimeoutSeconds > 0`
+wraps the context in `context.WithTimeout` (`:59-69`). For the provider path in
+`internal/platform/llm/` a grep for `Timeout` finds nothing, and
+`google/generative-ai-go v0.15.1` is an indirect dependency (go.mod:114).
+Whether that client cancels its retries on the caller's context was not read.
+Phase 51 keeps its scope.
+
+(c) Can a running twin's bounds change between approval and act? **Not
+verified** by a further reading; the verification above (no re-check at restore)
+stands. No correction to Phase 50.
+
+### Governance and buying criteria
+
+**Truncated: not read.** No page was fetched in this action. EU AI Act Article
+113 and any amendment, Colorado SB 24-205, NIST AI RMF, UK public-sector AI
+procurement guidance and a published AI-vendor questionnaire are all unread, so
+no requirement is mapped to a file and no source is recorded. Karakuri's
+evidence surfaces (audit log, checkpoints, authority bounds, telemetry) were not
+opened for this purpose.
 <!-- p6:end -->
 
 <!-- p7:start -->
