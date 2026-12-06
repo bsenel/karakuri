@@ -505,7 +505,7 @@ func buildObservationLines(ws loop.WorldState) string {
 }
 
 // buildResumeNotice tells the planner what the pass before this one, which was
-// cut off (quota, restart), already left on the stream's branch and which
+// cut off (quota, restart), already left on the stream's ref and which
 // success criteria it had not settled (Phase 40 step 9a). Empty when this pass
 // follows no cut-off one, so the ordinary prompt is byte-identical.
 func buildResumeNotice(sc *stepContext) string {
@@ -515,17 +515,17 @@ func buildResumeNotice(sc *stepContext) string {
 	r := sc.resume
 	var b strings.Builder
 	b.WriteString("The previous pass on this objective was cut off before it finished. " +
-		"Continue it; do not start the work again, and do not open a second branch or a second proposal.\n")
+		"Continue it; do not start the work again, and do not open a second ref or a second proposal.\n")
 	if r.Ref != "" {
-		fmt.Fprintf(&b, "Its branch is %s. Push further work to that branch.\n", r.Ref)
+		fmt.Fprintf(&b, "Its ref is %s. Push further work to that ref.\n", r.Ref)
 	}
 	switch {
 	case r.CommitsUnreadable != "":
-		fmt.Fprintf(&b, "What that branch holds could not be read (%s). It is unknown, not empty.\n", r.CommitsUnreadable)
+		fmt.Fprintf(&b, "What that ref holds could not be read (%s). It is unknown, not empty.\n", r.CommitsUnreadable)
 	case len(r.Commits) == 0:
-		b.WriteString("That branch holds no commits yet.\n")
+		b.WriteString("That ref holds no commits yet.\n")
 	default:
-		b.WriteString("Commits already on that branch, which you must not plan again:\n")
+		b.WriteString("Commits already on that ref, which you must not plan again:\n")
 		for _, c := range r.Commits {
 			fmt.Fprintf(&b, "  - %s\n", c)
 		}
@@ -553,7 +553,7 @@ func buildUnblockNotice(sc *stepContext) string {
 	fmt.Fprintf(&b, "This stream is blocked: %s on %s, seen %d time(s) since %s (last %s).\n",
 		u.Kind, u.Subject, u.Count, u.FirstSeen.UTC().Format(time.RFC3339), u.LastSeen.UTC().Format(time.RFC3339))
 	b.WriteString("Diagnose it before you act. Read the proposal and its checks, the audit log for this objective, " +
-		"and the branch it is about, then write the finding down in your reasoning. " +
+		"and the ref it is about, then write the finding down in your reasoning. " +
 		"Then make the smallest fix that clears it, and add a failing test first where the cause is in code. " +
 		"Stay inside your authority limits; never widen them to get past the blocker.\n")
 	// Only a blocked pass is asked to name a remedy (Phase 40 step 14b): a pass
