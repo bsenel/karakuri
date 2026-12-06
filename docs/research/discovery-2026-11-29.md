@@ -12,7 +12,7 @@ This report continues [discovery-2026-11-22.md](discovery-2026-11-22.md) (writte
 | 4 | Competitive teardown, other products; capability matrix | complete for D, E, F (action 2 of 6); truncated: Claude Code and Phoenix before 11-19, no issue thread in full, step 3 not attempted; part 3 present at 0ad5e86 |
 | 5 | Technical frontier | truncated (action 3 of 6): A2A, IETF, provider capabilities, a third and fourth paper; papers read to the method only, results by extract; part 4 present at 27e27d6 |
 | 6 | Governance and buying criteria; feasibility | truncated (action 4 of 6): feasibility rows for 11-22 ranks 4 to 8 and the three open questions written; governance not read (no page fetched); parts 1 to 5 all present through c5b557e, none missing |
-| 7 | Fit, bets and ranking; what changed since the last report | in progress (action 5 of 6); parts 3 to 6 all present at 4c18ab2 (3, 4, 5 truncated; 6 governance unread); no web page read |
+| 7 | Fit, bets and ranking; what changed since the last report | complete (action 5 of 6): no new phase passes the bar; Phases 50 to 52 pass as narrowed; parts 3 to 6 all present at 4c18ab2 (3, 4, 5 truncated; 6 governance unread); no web page read |
 | 8 | Proposed phases; sources | not started |
 | Verification of Phases 50 to 52 | read at ee81792, in part 6 | complete: 50, 51 and 52 NARROWED |
 
@@ -640,7 +640,7 @@ opened for this purpose.
 <!-- p7:start -->
 ## Part 7: Fit, bets and ranking; what changed since the last report
 
-Part 7 status: in progress. This part reasons over parts 1 to 6 and [discovery-2026-11-22.md](discovery-2026-11-22.md) part 7; no web page was read, nothing was built or run. Parts 3 to 5 are truncated and part 6 has no governance reading, so the ranking covers what exists. "Observed" means a source or file named in an earlier part; "Inferred" is this part's conclusion.
+Part 7 status: complete (see the end). This part reasons over parts 1 to 6 and [discovery-2026-11-22.md](discovery-2026-11-22.md) part 7; no web page was read, nothing was built or run. Parts 3 to 5 are truncated and part 6 has no governance reading, so the ranking covers what exists. "Observed" means a source or file named in an earlier part; "Inferred" is this part's conclusion.
 
 ### 1. Fit
 
@@ -688,7 +688,39 @@ Bar for a roadmap phase (Observed, from the task): a primary source behind the c
 9. Ranks 6 and 7: nothing to build yet; the rows say so.
 10. Dead trigger, rewind, and the one-organisation items: not enough.
 
+Declined by a human: none; #285 is still open with no readable review (part 1), so Phases 50 to 52 are unjudged, not declined.
+
 Inferred: three of the 14 candidates already stand as Phases 50 to 52 on this branch; two small slices (rank 4, rank 8) pass but should be folded in. No new phase passes. That is what the evidence supports; no candidate is proposed that no source and no row stand behind.
+### 3. What changed since the last report
+
+Compared with [discovery-2026-11-22.md](discovery-2026-11-22.md) part 7 C; not repeated.
+
+**Confirmed.**
+- Observed: resume and approval-binding trouble recurs outside LangGraph: openai-agents-python #5413, adk-python #7997 and Temporal t/19610 (part 2 item 1), and the Agents SDK release notes keep fixing approval resume (part 3 A). Inferred: the 11-22 rank 1 stands.
+- Observed: the hook half of subagent inheritance was fixed by Anthropic in May (claude-code #21460); #18950 stays open (part 2 item 5). The 11-22 reading, that one organisation asks, holds.
+
+**Contradicted or narrowed.**
+- Observed: part 6 read the code and narrowed all three phases: Phase 52's `Model` holds neither id as first written, Phase 51's retries are in the loop, and Phase 50's two approve paths act without observing. The 11-22 feasibility notes (F1, F4, F6) were partly wrong in scope, not in direction.
+- Observed: part 2 counted Phase 50's demand as individuals, not two clean organisations, and Phase 51's provider-call demand as one thread. Inferred: 11-22 part 7 rated both "passes the bar" on slightly stronger demand than a close read supports.
+
+**Filled.**
+- Feasibility rows for 11-22 ranks 4 to 8 (part 6); the verification of Phases 50 to 52.
+- Part 1 (b) and (c) partly: gh-aw merge order (three PRs) and n8n topic 300885.
+- A second organisation for "tool failure read as success" (adk-python #8210); a Google source for resume after a wait (#7997).
+- Codex and Agents SDK releases from August to December (part 3 A, extract).
+
+**Still thin.**
+- Incident postmortem by the team that ran the agent: eight cycles; the PocketOS article was unreadable (part 1).
+- Regulated organisation acting on its own authority: seven cycles; governance (AI Act Article 113, NIST, procurement) was not read at all in part 6.
+- Product teams and enterprises: six cycles, not attempted. Rewind (rank 9): no row. A2A, IETF drafts, provider capabilities: truncated in part 5. Both papers' results came by extract. langchaingo's model-id exposure (open question (a)) and the provider-path deadline (question (b)) are unverified.
+
+**New.**
+- Observed: two reliability preprints (part 5) say failure grows with run length and memory scaffolds do not help; Inferred: Karakuri's memory is untested against a no-memory run.
+- Observed: Google ADK shipped A2A as stable and releases weekly (part 5 1d); the first implementer evidence in three cycles, one vendor.
+- Observed: the OpenAI Agents SDK keeps a per-call rejection across later calls (v0.26.1, part 3 A), a capability Karakuri's matrix row for per-call decisions does not show.
+- Inferred: no new phase candidate passes; the open job is verification, not proposals.
+
+Part 7 status: complete. Parts 3 to 5 truncated and governance unread, so the ranking is of what exists; no web page read; nothing built or run.
 <!-- p7:end -->
 
 <!-- p8:start -->
