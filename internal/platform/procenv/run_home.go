@@ -70,7 +70,7 @@ func RunHome(ctx context.Context, extra map[string]string) (env map[string]strin
 		return nil, nil, err
 	}
 
-	env = map[string]string{}
+	env = loginDirVars()
 	for _, name := range namedFromOperator {
 		if v, ok := os.LookupEnv(name); ok {
 			env[name] = v
@@ -103,6 +103,31 @@ func switchGoTelemetryOff(home string) error {
 		return fmt.Errorf("switch the run's go telemetry off: %w", err)
 	}
 	return nil
+}
+
+// loginDirVars gives CLAUDE_CONFIG_DIR and GH_CONFIG_DIR the directories the
+// server's own claude and gh read their logins from, for a deployment that sets
+// neither variable: ~/.claude, and $XDG_CONFIG_HOME/gh or ~/.config/gh. It runs
+// before HOME is replaced, and passes only a directory that exists. A variable
+// the server sets is passed by namedFromOperator and wins over these defaults.
+func loginDirVars() map[string]string {
+	out := map[string]string{}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return out
+	}
+	candidates := map[string]string{"CLAUDE_CONFIG_DIR": filepath.Join(home, ".claude")}
+	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
+		candidates["GH_CONFIG_DIR"] = filepath.Join(xdg, "gh")
+	} else {
+		candidates["GH_CONFIG_DIR"] = filepath.Join(home, ".config", "gh")
+	}
+	for name, dir := range candidates {
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			out[name] = dir
+		}
+	}
+	return out
 }
 
 // goCacheVars gives GOCACHE, GOMODCACHE and GOPATH the values the server's own
