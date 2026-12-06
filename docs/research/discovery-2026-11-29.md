@@ -9,7 +9,7 @@ This report continues [discovery-2026-11-22.md](discovery-2026-11-22.md) (writte
 | 1 | State of earlier reports; users and jobs | complete |
 | 2 | What they ask for and complain about | complete: Phase 50's demand comes from individuals, not two clean orgs; Phase 51's provider-call demand is one thread (litellm #49751) |
 | 3 | Competitive teardown, first three products | in progress (action 1 of 6); truncated: no product read yet |
-| 4 | Competitive teardown, other products; capability matrix | not started |
+| 4 | Competitive teardown, other products; capability matrix | complete for D, E, F (action 2 of 6); truncated: Claude Code and Phoenix before 11-19, no issue thread in full, step 3 not attempted; part 3 present at 0ad5e86 |
 | 5 | Technical frontier | not started |
 | 6 | Governance and buying criteria; feasibility | not started |
 | 7 | Fit, bets and ranking; what changed since the last report | not started |
@@ -341,6 +341,68 @@ Thin: Codex before 2026-12-04; Agents SDK 2026-06-06 to 08-14; the Codex and Age
 
 <!-- p4:start -->
 ## Part 4: Competitive teardown, other products, and capability matrix
+
+Part 4 status: written for D, E and F; truncated: see thin spots. Part 3 was present when part 4 started (commit 0ad5e86; its LangGraph and Temporal rows are extracts and truncated). Nothing was built, run or tested. The three product pages were read through a web-fetch subagent that returns model-written reports; quotes marked V are verbatim page text as the subagent reported them (not re-checked), P is paraphrase, S is from a model summary of the page. Observed means read on the page; Inferred means my reasoning.
+
+### Capability matrix (2026-12-06)
+
+Legend: **O** observed (code or page read); **V** claimed by the vendor in release notes or a changelog; **?** unknown; **no** observed absent. "p3" is this report's part 3; "11-22 p7" is the matrix in docs/research/discovery-2026-11-22.md part 7. Claude Code, incident.io and Phoenix cells were updated this pass from the pages in D, E, F.
+
+| Capability | Karakuri | Codex / Agents SDK | LangGraph | Temporal | Claude Code | incident.io | Arize Phoenix |
+|---|---|---|---|---|---|---|---|
+| Standing objectives on a cadence | O: reconciler, AGENTS.md rule 8 (11-22 p7) | ? (p3 a) | ? (p3 b) | ? (p3 c) | V: `/loop` and session-only scheduled tasks; a recurring prompt (v2.1.337 fix, D) | V: the agent "as a step in any workflow" (E 1); not a standing objective | no (11-22 p4 F) |
+| Human checkpoints with earned autonomy | O: checkpoints, `AutonomyRung` in the audit row (11-22 p7) | V: per-call approval, ownership at resume (p3 a, summaries); earned ? | V: strict resume refuses stale answers (p3 b, extract) | no, left to the application (p3 c) | V: permission prompts, auto mode asks when its safety check cannot run (D, P); earned ? | V: "approve any change before it runs" (E 2); earned ? | no |
+| Audit log and evidence export | O: `internal/feature/audit/export.go:34-98` (11-22 p7) | ? | ? | V: principal attribution (11-22 p3) | no audit-log bullet in the entries read (D) | ? | V: traces and annotations; no regulatory export read |
+| Durable execution and resume | O; Phase 50 narrowed (part 6) | V: resume on another worker, Redis checkpoints (p3 a) | V: strict resume (p3 b) | V: durable retries, activity pause (p3 c) | V: resume fixes in 2.1.334 to 2.1.337, incl. a finished tool call re-running on a repeated permission answer (D) | ? | V: persistent agent sessions (11-22 p4 F) |
+| MCP client and server | O: both (11-22 p7) | ? | ? | ? | V: client, `claude mcp add --web`, skills from MCP servers (D) | V: hosted MCP server GA, plugin (E 7 to 10, 4) | V: remote MCP (11-22 p4 F) |
+| GenAI telemetry | O: `gen_ai.*`; Phase 52: model id empty on the audit row (part 6) | V: OTel stream traces (p3 a) | V: `trace_policy` (11-22 p3 B) | ? | V: OTel metrics, `assistant_response` event (D, S) | ? | V: DECISION spans now costed (v22.0.0, F) |
+| SRE remediation | no: no incident package | ? | ? | ? | ? | V: Investigations GA, agent in workflows, change approval (E) | no |
+| Domain packs and self-improving streams | O: packs, standing streams | ? | ? | ? | V: plugins / mods; no self-improvement read | V: customer skills and tools plugged in (E 2, 3) | V: skills for evals and Harbor tasks (F, P) |
+| Cost per decision span (new row) | partial: budget for objective runs (11-22 p7) | ? | ? | ? | ? | ? | V: "cost-tracking: calculate costs for DECISION spans" (F) |
+| Response to a sub-agent waiting on a human, from a remote surface (new row) | no remote approval surface read | ? | ? | ? | V: "answering an in-process agent teammate's permission prompt from Remote Control" (D) | ? | ? |
+
+### D. Claude Code
+
+Read 2026-12-06, https://github.com/anthropics/claude-code/releases, primary, first ~40,000 characters verbatim then a model summary (S). The CHANGELOG.md fetch returned only page chrome. Dates show day and month; the year is inferred from the footer.
+
+**Shipped (window 2026-06-06 to 12-06; only 11-19 to 12-04 reached).** Observed (V): v2.1.337 (04 Dec) "Fixed `/loop` and other session-only scheduled tasks running twice after forking a session that is still open"; v2.1.336 (03 Dec) "Fixed a finished tool call running again when its permission answer was repeated in a session whose transcript is over 5 MB" and "Added answering an in-process agent teammate's permission prompt from Remote Control"; v2.1.335 (03 Dec) "Added an `Interrupt` hook event that fires when a turn is interrupted" and "Added `claude mcp add --web` to add a remote MCP server as a claude.ai connector from your terminal, on paid plans". (S) 2.1.334 (01 Dec) OTLP exports sent an expired token; 2.1.333 (30 Nov) `claude_code.plugin_event` OTel records; 2.1.332 (25 Nov) `PreSkillShellCommand` hook, skills from MCP servers (beta); 2.1.331 (23 Nov) auto mode refused a call to stop a `/loop`.
+
+**Does that Karakuri does not.** Observed: a remote surface for answering a teammate's permission prompt; hook events (`Interrupt`, `PreSkillShellCommand`). Inferred: the 12-03 fix for a finished tool call that re-ran when its permission answer was repeated is the same defect class as Phase 50 (an answer applied after the world moved); a third vendor.
+
+**Does that it does not.** Inferred from absence: nothing read ties approval to the provenance of the evidence, to authority bounds in the request, or to a declared standing objective. No audit-log bullet read.
+
+**Complaints.** Not read: no issue thread opened this pass (truncated: two threads in full). The 2026-11-29 part 2 carried #97854, #103832, #102136 and #98159 for approval prompts.
+
+### E. incident.io AI SRE
+
+Read 2026-12-06, https://incident.io/changelog, primary, full page in two chunks (second through a model, so exact wording likely not guaranteed). **The page shows no dates.** Newest-first order is an inference.
+
+**Shipped.** No entry can be placed in 2026-06 to 12-06. Observed (V, undated): "Run the incident.io agent in your workflows" / "You can now add the incident.io agent as a step in any workflow."; "Plug your skills and tools into the agent" / "Connect your own systems, teach the agent how your team works, and approve any change before it runs."; "Investigations now available, powered by Nexus" / "Investigations is now generally available."; "Investigations are 2x faster"; "MCP Server" / "We've just released our hosted MCP Server in Public Beta."; "The incident.io plugin: our skills, in your agent" / "Install our plugin into whatever coding harness you use."
+
+**Does that Karakuri does not.** Observed: an investigation that starts when an incident is declared ("The moment an incident is declared, it works out what broke and why", V); a hosted MCP server GA. **Does that it does not.** Inferred only: nothing read about provenance-based escalation, bounds, or self-hosting. **Complaints.** Not read [N].
+
+### F. Arize Phoenix
+
+Read 2026-12-06, https://github.com/Arize-ai/phoenix/releases, primary, model-written report. Only page 1 of 93 (2026-11-19 to 11-26) was reached; the window 06-06 to 11-18 was not (the 11-22 report read the release notes page for those months).
+
+**Shipped.** v22.1.0 (2026-11-26) "api: add GET /spans/{span_identifier} endpoint to fetch a single span" and "cli: add px setup doctor to diagnose connection problems" (V); v22.0.0 (11-20) "cost-tracking: calculate costs for DECISION spans" (V); client 8.0.3 (11-23) acceptance criteria report `eligibleRunCount` (V).
+
+**Does that Karakuri does not.** Observed: cost on DECISION spans. Inferred: Karakuri's budget (11-22 p7) is per objective run, not per decision. **Does that it does not.** Inferred: Phoenix records decisions; Karakuri gates them (11-22 p4 F). **Complaints.** Issues sorted by reactions, page 1: five items, all closed, oldest 2024 (#3289 "Feature request: add authentication", closed 2024-10-25; the number shown per row is unlabeled and may be comments). Not usable as current demand; none read in full.
+
+### Thin spots and sources (part 4)
+
+- truncated: Claude Code 2026-06-06 to 11-18 (page 1 only), with no year on the page; incident.io has no dates at all; Phoenix 06-06 to 11-18; no issue thread read in full for any of D, E, F (no thread opened; time).
+- truncated: step 3 (PagerDuty agents, Resolve.ai or an agent governance platform) not attempted. Listed as thin.
+- Step 1's skeleton was first blocked by a permission prompt on a compound shell command, so the skeleton and products land in one commit.
+- Matrix cells for Codex, LangGraph and Temporal are carried from part 3 and 11-22 p7, not re-read.
+
+| URL | Read | Kind | Form |
+|-----|------|------|------|
+| https://github.com/anthropics/claude-code/releases | 2026-12-06 | primary | first ~40,000 chars verbatim, rest model summary |
+| https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md | 2026-12-06 | primary | [N] page chrome only |
+| https://incident.io/changelog | 2026-12-06 | primary | full, undated, second chunk model-processed |
+| https://github.com/Arize-ai/phoenix/releases | 2026-12-06 | primary | page 1 of 93, model-written report |
+| https://github.com/Arize-ai/phoenix/issues?q=is%3Aissue+sort%3Areactions-%2B1-desc | 2026-12-06 | primary | page 1, model-written, counts unlabeled |
 <!-- p4:end -->
 
 <!-- p5:start -->
