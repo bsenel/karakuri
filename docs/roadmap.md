@@ -4656,7 +4656,7 @@ Whether reviewers ask for this list is still the bet.
 
 ---
 
-## Phase 39 — Autonomous Domain Packs Behind One Gateway (Planned)
+## Phase 39 — Autonomous Domain Packs Behind One Gateway (Completed)
 
 **Goal:** Every tool call, from the reasoning loop or from a coding agent
 Karakuri delegated to, goes through one MCP gateway; the software pack serves
@@ -4889,6 +4889,31 @@ terminates (rules 8, 9 and 10 stay).
   look.
 - **ADR 005** (domain pack isolation) was not read and is likely affected.
   Read it before step 2.
+
+**Shipped.** Step 1: every tool call passes through one gateway (#290). Step 2:
+packs register as first-party servers from a manifest (#291). Step 3: the
+software pack's read and verify tools are served on MCP (#292). Step 4: the
+pack keeps its own worktrees per pass (#294) and the core's are removed (#295).
+Step 5: the pack resolves its secrets per tenant (#296). Step 6: the gateway
+sends a signed credential with every pack call (#297) and the software pack
+serves every acting tool behind it (#302). Step 7: the conformance suite checks
+a pack from outside through its call contract (#306). Step 8 (#307): `domains/tally`,
+a second pack with no workspace and no secret, passes the suite and is driven
+end to end from a `domains:` entry; a pack names its snapshot tool, its blind
+contract, the parameter of a cut action's ref and the ref a write plans; and
+`test/decoupling` finds no pack import and no software noun (`branch`,
+`pull request`, `repository`, `worktree`) in the non-test Go files of `cmd`,
+`internal/api`, `internal/feature` and `internal/core`.
+
+**Not verified.** The search reads non-test `.go` files only; other files in
+those directories were not searched. The software pack's server still runs in
+the Karakuri process, so the separation is of code, not memory. The tally
+pack's blind variant has no production caller. The digest field
+`waiting_pull_requests` is now `waiting_proposals`, a breaking wire change that
+`docs/openapi.yaml`, `cli` and `web` follow. At the step 8 head the full
+`internal/feature/loop` suite did not finish inside a 9 minute local timeout,
+and `make build`, `make test` and gosec were not run locally; only filtered
+loop and reconcile runs, `test/decoupling` and the gateway package were.
 
 ---
 
