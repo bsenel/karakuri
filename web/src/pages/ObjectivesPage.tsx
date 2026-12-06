@@ -15,6 +15,9 @@ export function ObjectivesPage() {
   // Title of the objective just created, so a successful create is announced
   // rather than leaving the user to spot a new row in the table.
   const [created, setCreated] = useState<string | null>(null);
+  // A create in flight: the button stays disabled so a second press cannot
+  // make a duplicate objective.
+  const [creating, setCreating] = useState(false);
 
   // Create form
   const [title, setTitle] = useState('');
@@ -53,6 +56,7 @@ export function ObjectivesPage() {
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreated(null);
+    setCreating(true);
     try {
       await api.post<Objective>('/objectives/', {
         title,
@@ -66,6 +70,8 @@ export function ObjectivesPage() {
       await load();
     } catch (e) {
       setErr(`Could not create objective “${title}”: ${describe(e)}`);
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -105,7 +111,9 @@ export function ObjectivesPage() {
                 {templates.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
               </select>
             </div>
-            <button className="primary" type="submit">Create</button>
+            <button className="primary" type="submit" disabled={creating}>
+              {creating ? 'Creating…' : 'Create'}
+            </button>
           </div>
           {created && <p className="muted small" role="status">Created objective “{created}”.</p>}
         </form>
