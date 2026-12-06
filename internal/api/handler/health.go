@@ -7,6 +7,7 @@ import (
 	"github.com/bsenel/karakuri/internal/platform/llm"
 	"github.com/bsenel/karakuri/internal/platform/observability"
 	"github.com/bsenel/karakuri/internal/platform/tools"
+	"github.com/bsenel/karakuri/internal/version"
 )
 
 type HealthHandler struct {
@@ -38,5 +39,6 @@ func (h *HealthHandler) Details(w http.ResponseWriter, _ *http.Request) {
 		"mcp":       h.Tools.MCPHealth(),
 		"exporters": h.Exporters.Names(),
 		"git":       map[string]any{"repo_path": h.RepoPath},
+		"version":   version.Version,
 	})
 }
