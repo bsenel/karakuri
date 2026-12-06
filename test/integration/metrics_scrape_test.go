@@ -47,7 +47,7 @@ auth:
         active: true
         secret: %q
   bootstrap:
-    env_var: KARAKURI_TEST_ADMIN_PASSWORD
+    password_env: KARAKURI_TEST_ADMIN_PASSWORD
 reconcile:
   enabled: false
 observability:
