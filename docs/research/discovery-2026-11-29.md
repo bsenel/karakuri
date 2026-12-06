@@ -651,6 +651,44 @@ Part 1 added no segment; the lines below are Inferred from the capability matrix
 - (c) Self-hosters of agent platforms. Strong (Inferred): one server process (ADR 001), several exporters, a budget per objective run. Weak: no poster in n8n 300885 states they self-host (part 1), and Karakuri is pre-alpha (Phase 47 gate). Would NOT want it: Temporal and LangGraph give a durable base they trust (part 3 B, C); the demand they voiced (tool failure read as success, a dead trigger read as zero) is not checked in Karakuri's code (part 2).
 - (d) Regulated organisation whose agent acts on its own authority. Strong (Inferred): audit row with model, rung and approver, evidence export (`internal/feature/audit/export.go:34-98`, from 11-22). Weak: governance was not read this cycle (part 6), so no requirement is mapped to a file. Would NOT want it: the only example found (Klarna, part 1) is marketing, not an engineering account; nothing here shows a buyer asking for these controls.
 - Product teams and enterprises: not attempted (six cycles); no fit is claimed.
+
+### 2. Bets and ranking
+
+Bar for a roadmap phase (Observed, from the task): a primary source behind the candidate AND a feasibility row in part 6. A source in an earlier report counts when cited. Part 6 rows: Phases 50, 51, 52 (verification, all NARROWED) and 11-22 ranks 4 to 8. Observed: no row for rank 9, pass^k, tool failure read as success, or a dead trigger.
+
+**Pass/fail table (action 6 builds phases only from this).**
+
+| Candidate | Kind | Passes the bar? | Why |
+|---|---|---|---|
+| Phase 50: approved action re-checked when it runs | DEMAND | PASS, as NARROWED in part 6 | Sources: openai-agents-python #5413, adk-python #7997, Temporal t/19610 (part 2 item 1), langgraph #8102 (11-22). Row: part 6 verification, both approve paths act without observing. Already on this branch. |
+| Phase 51: one deadline on a model call, retries included | DEMAND | PASS, as NARROWED in part 6 | Sources: litellm #49751, claude-code #110211, #112366 (part 2). Row: part 6 verification and open question (b): no timeout under `internal/platform/llm/`, retries are in the loop. Already on this branch. |
+| Phase 52: audit row records the model that answered | FRONTIER BET | PASS, as NARROWED in part 6 | Source: Gemini changelog 2026-11-02 (11-22 C3). Row: part 6 verification (`Model` holds neither the requested nor, as read, the answering id); open question (a) unverified. Already on this branch. |
+| Rank 4: refuse a bare resume | DEMAND | PASS, as a small slice | Sources: langgraph #9706, #9491, #9480, #9277, agents-python #5413 (11-22 / part 2). Row: part 6 rank 4 (test that `ValidateChoice` rejects an empty choice). Fold into Phase 50; not its own phase. |
+| Rank 5: delegation recorded in the audit row | FRONTIER BET | PASS on the letter, weak | Source: `draft-araut-oauth-transaction-tokens-for-agents-03` (11-22 A4; an IETF draft, not adopted). Row: part 6 rank 5, first slice is an audit field, no token format. Overlaps Phase 49. Not recommended as its own phase. |
+| Rank 8: pin the OTel GenAI version | FRONTIER BET | PASS on the letter, too small | Source: semantic-conventions-genai v0.1.0 (11-22 A3). Row: part 6 rank 8, one constant and a test. Fold into any telemetry change. |
+| Rank 6: revocation cascades | FRONTIER BET | FAIL | Row says no first slice until a delegate holds a credential; none found. |
+| Rank 7: CIMD for MCP | FRONTIER BET | FAIL | Row says no first slice before an MCP server asks for OAuth; there is no OAuth code. |
+| Rank 9: rewind a delivered change | DEMAND (older cycles) | FAIL | No source re-read; part 6 found nothing built and designed no slice. |
+| pass^k by run length | FRONTIER BET | FAIL | Sources are two preprints, results by extract (part 5); no feasibility row. |
+| Tool failure read as success | DEMAND | FAIL | n8n 300885 and adk-python #8210 are two organisations, but part 6 has no row and whether Karakuri records a nonzero exit as failure was never checked. |
+| Dead trigger told from a quiet day | DEMAND | FAIL | One organisation (n8n), no row. |
+| Subagent inheritance (permissions, hooks) | DEMAND | FAIL | One organisation; the phase exists (Phase 49). |
+| Fewer approval prompts; per-run money budget; Windows sandbox; superseded-checkpoint refusal | DEMAND | FAIL | One organisation each; the budget and the refusal are built (11-22 F3, F2); the sandbox is out of scope. |
+
+**Ranking by expected value, with reasoning (Inferred unless marked).**
+
+1. Phase 50, DEMAND. Observed: three vendors' trackers each hold a thread about an approval and its resume, and part 6 read both Karakuri approve paths acting without observing again. It touches the core claim, that authority is checked before an action. Weak side (Observed): the threads come from individuals with 0 to 2 reactions, not organisations asking.
+2. Phase 51, DEMAND. Small slice, one recent provider-call thread (closed as fixed) plus two timeout threads for other tools. Part 6 narrowed it: the retries live in the loop, so the gap is smaller than first written. Lower than 50 because the demand is a neighbour's complaint, not a Karakuri failure seen.
+3. Phase 52, FRONTIER BET. Bet: a silently rerouted model breaks audit and baselines. Source: Gemini changelog 2026-11-02 (11-22 C3). Proved wrong if the langchaingo response never exposes the answering id (open question (a), unverified) or if no provider reroutes silently. Cheap, but may be unbuildable on langchaingo v0.1.15.
+4. Rank 4 slice, DEMAND. Cheap test; most value as part of Phase 50.
+5. Rank 5 delegation record, FRONTIER BET. Bet: auditors will want a chain of delegation. Source: an unadopted IETF draft. Proved wrong if no draft is adopted or no delegate exists in Karakuri. It rests on the same thing Phase 49 stops.
+6. Rank 8, pin OTel version, FRONTIER BET. Bet: the GenAI conventions will change under users. Source: a v0.1.0 release. Proved wrong if the convention stays stable. Tiny.
+7. Tool failure read as success, DEMAND, two organisations, no row. Highest of the failing set; one code reading (does a nonzero exit become a failed `ActionResult`) would give it a row.
+8. pass^k by run length, FRONTIER BET. Bet: reliability decays with run length on Karakuri's own transcripts. Sources: arXiv 2603.29231, 2604.11978. Proved wrong if Karakuri's transcripts show no decay. Preprints; results by extract.
+9. Ranks 6 and 7: nothing to build yet; the rows say so.
+10. Dead trigger, rewind, and the one-organisation items: not enough.
+
+Inferred: three of the 14 candidates already stand as Phases 50 to 52 on this branch; two small slices (rank 4, rank 8) pass but should be folded in. No new phase passes. That is what the evidence supports; no candidate is proposed that no source and no row stand behind.
 <!-- p7:end -->
 
 <!-- p8:start -->
