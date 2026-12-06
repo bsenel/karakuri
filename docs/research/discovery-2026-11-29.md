@@ -10,7 +10,7 @@ This report continues [discovery-2026-11-22.md](discovery-2026-11-22.md) (writte
 | 2 | What they ask for and complain about | complete: Phase 50's demand comes from individuals, not two clean orgs; Phase 51's provider-call demand is one thread (litellm #49751) |
 | 3 | Competitive teardown, first three products | in progress (action 1 of 6); truncated: no product read yet |
 | 4 | Competitive teardown, other products; capability matrix | complete for D, E, F (action 2 of 6); truncated: Claude Code and Phoenix before 11-19, no issue thread in full, step 3 not attempted; part 3 present at 0ad5e86 |
-| 5 | Technical frontier | not started |
+| 5 | Technical frontier | truncated (action 3 of 6): A2A, IETF, provider capabilities, a third and fourth paper; papers read to the method only, results by extract; part 4 present at 27e27d6 |
 | 6 | Governance and buying criteria; feasibility | not started |
 | 7 | Fit, bets and ranking; what changed since the last report | not started |
 | 8 | Proposed phases; sources | not started |
@@ -407,6 +407,66 @@ Read 2026-12-06, https://github.com/Arize-ai/phoenix/releases, primary, model-wr
 
 <!-- p5:start -->
 ## Part 5: Technical frontier
+
+Part 5 status: truncated: A2A and the IETF agent-identity drafts not re-checked; provider capabilities (subsection 4) not searched; no third or fourth paper beyond the two below. Parts 1 to 4 are present in the last eight commits (part 4 at 27e27d6). Every page came through a fetch tool: text marked verbatim was returned as page text, anything else is an extract [E]. Date read for every source: 2026-12-06. Nothing was built, run or tested. This extends part 5 of discovery-2026-11-22 (A1 to A5, B1, B2, C1 to C3), which is not repeated. That report did not name its papers 3 and 4; the two read here are the repeated-run reliability papers its "Still thin" line asked for.
+
+### 1. Thin spots
+
+**1a. "Beyond pass@1: A Reliability Science Framework for Long-Horizon LLM Agents"** (arXiv 2603.29231v1, 2026-03-31, https://arxiv.org/html/2603.29231v1). Read verbatim: abstract and sections 1 to 3.6 (method). Results and limits (sections 4 to 8) came as an extract [E]; verbatim text ended near 40,000 of 106,000 characters. Maturity: preprint, three authors, open-weight models only.
+- Method (verbatim): 396 tasks, four duration buckets, three domains; 10 open-source models; two scaffolds (ReAct, memory-augmented); k=3 repeats; 23,392 episodes. Metrics: a reliability decay curve (pass^k by duration), a variance amplification factor, a graded deviation score, and a meltdown onset metric (tool-call entropy in a sliding window).
+- Results (abstract, verbatim): the software-engineering graded score falls 0.90 to 0.44 with duration; the variance factor is at least 2.37 for frontier models; meltdown rates reach 19% for frontier models; memory scaffolds are negative or neutral for all 10 models. Extract only, not relied on: the mean pass@1 drop (the extract gives 52.1% and 52.0%), and the limits: duration is a human estimate, meltdown thresholds are auto-calibrated with no precision or recall, no significance test.
+- Inferred from verbatim Definition 4: the variance factor is variance across tasks, not across repeated runs.
+- What it would let Karakuri do that nobody does well: draw a reliability-by-duration curve from its own loop transcripts, and treat a meltdown (repeating or incoherent tool calls) as an early stop signal. Not a FRONTIER BET: one preprint, unvalidated thresholds.
+
+**1b. "The Long-Horizon Task Mirage? Diagnosing Where and Why Agentic Systems Break"** (arXiv 2604.11978v1, 2026-04-13, https://arxiv.org/html/2604.11978). Read verbatim: abstract, sections 1, 2, 3.1 and the start of 3.2. The rest came as an extract [E]; about 33,000 characters at the end were not read. Maturity: preprint, ten authors.
+- Method (verbatim): horizon extended by depth (insert needed subtasks) or breadth (combine independent tasks); a seven-category failure taxonomy; an LLM judge. 3,100+ trajectories, four domains; judge agreement kappa 0.61 between annotators, 0.84 human to judge (abstract). Extract only: two models, three runs per setting, judge checked on 40 trajectories.
+- Results: verbatim intro: planning and memory failures become dominant as horizon grows. Extract only, not relied on: 72.5% of failed traces process-level, 27.5% design-level; embodied success falling from 0.93 to 0.07 over four horizons. The extract's model list disagrees with the abstract.
+- What it would let Karakuri do: tag each failed run with a failure category and show which category rises with run length, so an "act or ask" threshold (11-22 B1) can be set per category. Not a FRONTIER BET: two models, a judge checked on 40 traces.
+- Inferred across 1a and 1b: both preprints say failure grows with horizon and that memory does not help. Karakuri's memory feature should be measured against a no-memory run before it is trusted on long objectives.
+
+**1c. OpenTelemetry error recording** (https://opentelemetry.io/docs/specs/semconv/general/recording-errors/, primary, status Development, paraphrase [E]). Span status stays Unset when an operation ends without error. On error, status SHOULD be Error and `error.type` SHOULD be set. Errors that were retried or handled, where the operation then completes, SHOULD NOT be recorded on the span or metrics. Exceptions are recorded once, as a log record. The GenAI spans page (https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-spans/) is now a "Moved" notice pointing to github.com/open-telemetry/semantic-conventions-genai; that repository was not fetched, so whether `invoke_agent` and `execute_tool` are Development or Stable is still not read. What it would let Karakuri do: Phase 29's spans follow one rule, Unset on success and a retried provider call not marked as an error, so a dashboard does not show a green run as red. Not checked in code: whether Karakuri marks retried calls as errors.
+
+**1d. Google Agent Development Kit** (https://github.com/google/adk-python/releases, primary, first 40,000 characters verbatim and the rest extract [E]; docs at https://adk.dev/, reached by 301 from google.github.io/adk-docs, primary, extract [E]). ADK is an open-source framework (Python, TypeScript, Go, Java, Kotlin) with graph workflows, multi-agent orchestration, MCP and OpenAPI tools, sessions, memory, A2A, evaluation and a CLI. Latest releases (verbatim headers): v2.16.0 (2026-12-03), v2.15.1 (2026-11-24), v2.15.0 (2026-11-19). Extract only: v2.14.0 (2026-11-04) made its A2A integration stable; v2.15.0 added pass@k and pass^k in `multi_run_config` and per-argument partial credit for tool calls; v2.16.0 bounds the in-memory A2A task store and scopes tasks to their creator; v2.12.0 added `require_confirmation` before workflow nodes. Maturity: shipped by one vendor, widely used. What it would let Karakuri do: ADK ships repeated-run evaluation, so Phase 30's evaluation should report pass^k, not a single pass, to be level with it. Scoring repeated runs of a standing objective across days is not shipped by anyone this pass found.
+
+### 2. Protocols and standards (since 2026-11-27)
+
+- MCP: nothing new. The draft changelog (https://modelcontextprotocol.io/specification/draft/changelog, primary, extract [E], undated) holds the same two entries as 11-22 A1. No revision after 2026-07-28 found; the spec repository and SEP list were not read.
+- A2A: truncated, release page not re-read. ADK's A2A integration is stable (1d, extract): the first implementer evidence in three cycles, from one vendor.
+- OpenTelemetry GenAI: see 1c; releases after v0.1.0 not re-read: truncated.
+- Agent identity (IETF): truncated, not re-checked since 11-22 A4.
+
+### 3. Research
+
+The two papers (1a, 1b) are the research read; both date from March and April 2026, not from 2026-09 onward. A topic search returned no paper from 2026-09 to 2026-12; that is not evidence that none exist. Truncated: the Anthropic, OpenAI and DeepMind publication pages, and any memory, multi-agent or oversight paper.
+
+### 4. Model and provider capabilities
+
+Truncated: not searched. 11-22 C1 to C3 stand.
+
+### Candidate frontier bets (part 5)
+
+None of the open bets from 11-22 changed. One addition:
+- Report pass^k by run length for standing objectives. Sources: arXiv 2603.29231 (verbatim method) and ADK v2.15.0 (extract). Proved wrong if reliability by duration on Karakuri's own transcripts shows no decay, or if the meltdown signal does not precede failure on them. Weak: the method is verbatim but the results are an extract, so it is not yet marked a FRONTIER BET.
+
+### Still thin (part 5)
+
+- Both papers' results came as an extract; the judge, thresholds and per-domain tables are unverified.
+- The OTel GenAI repository pages, A2A, the IETF drafts and the lab pages were not read.
+- Subsection 4 was not searched.
+- Not checked in code: whether retried provider calls are recorded as errors on Karakuri's spans.
+
+### Sources (part 5)
+
+| Source | Read | Primary or secondary | Full text or extract |
+|---|---|---|---|
+| https://arxiv.org/html/2603.29231v1 | 2026-12-06 | primary | verbatim to section 3.6, extract after |
+| https://arxiv.org/html/2604.11978 | 2026-12-06 | primary | verbatim to start of 3.2, extract after |
+| https://opentelemetry.io/docs/specs/semconv/general/recording-errors/ | 2026-12-06 | primary | extract (paraphrase) |
+| https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-spans/ | 2026-12-06 | primary | "Moved" notice only |
+| https://github.com/google/adk-python/releases | 2026-12-06 | primary | 40,000 characters verbatim, rest extract |
+| https://adk.dev/ | 2026-12-06 | primary | extract |
+| https://modelcontextprotocol.io/specification/draft/changelog | 2026-12-06 | primary | extract, undated |
+| semantic-conventions-genai repository; A2A releases; IETF datatracker; lab pages | not read | n/a | n/a |
 <!-- p5:end -->
 
 <!-- p6:start -->
