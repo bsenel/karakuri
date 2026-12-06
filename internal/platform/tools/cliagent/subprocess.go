@@ -109,6 +109,9 @@ func runStreaming(ctx context.Context, in DelegateInput, name string, args []str
 	if startErr != nil {
 		return -1, "", fmt.Errorf("start %s: %w", name, startErr)
 	}
+	// Runs before removeHome (defers unwind last in, first out): whatever the
+	// agent left in its group must not write into the HOME being removed.
+	defer signalGroup(cmd.Process, true)
 
 	waitCh := make(chan error, 1)
 	go func() { waitCh <- cmd.Wait() }()

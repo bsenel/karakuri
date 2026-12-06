@@ -46,6 +46,23 @@ func TestRunHomeCleanupRemovesTheHomeWhileAChildStillWrites(t *testing.T) {
 	}
 }
 
+// The Go command's telemetry is off in the run's home, so no process of the
+// run writes there after the home is removed.
+func TestRunHomeSwitchesGoTelemetryOff(t *testing.T) {
+	env, cleanup, err := RunHome(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	mode, err := os.ReadFile(filepath.Join(env["HOME"], ".config", "go", "telemetry", "mode"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(mode), "off ") {
+		t.Errorf("go telemetry mode file = %q, want \"off <date>\"", mode)
+	}
+}
+
 // A removal that fails is reported, not swallowed.
 func TestRunHomeCleanupReportsARemovalThatFailed(t *testing.T) {
 	if os.Geteuid() == 0 {

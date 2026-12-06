@@ -256,11 +256,21 @@ func TestRunHomeCodingAgentHasNoOperatorSession(t *testing.T) {
 			}
 			if home != "" && home != r.serverHome {
 				if _, err := os.Stat(home); !os.IsNotExist(err) {
-					t.Errorf("the run's HOME %q still exists after the run (stat error %v)", home, err)
+					t.Errorf("the run's HOME %q still exists after the run (stat error %v); left: %s", home, err, leftover(home))
 				}
 			}
 		})
 	}
+}
+
+// leftover lists what is still under dir, for a failure message.
+func leftover(dir string) string {
+	var paths []string
+	_ = filepath.WalkDir(dir, func(p string, _ os.DirEntry, _ error) error {
+		paths = append(paths, p)
+		return nil
+	})
+	return strings.Join(paths, " ")
 }
 
 // The run's HOME is removed after the run even when the agent fails.

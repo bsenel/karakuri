@@ -3,11 +3,39 @@ package procenv
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
+
+// removeBound is how long removeHome keeps trying while something still writes
+// into the directory; removePoll is the pause between tries.
+const (
+	removeBound = 2 * time.Second
+	removePoll  = 20 * time.Millisecond
+)
+
+// removeHome removes the run's home, trying again until it is gone or
+// removeBound is up: a process the run left behind can create a file while the
+// tree is being walked, which makes one RemoveAll fail with "directory not
+// empty". A removal that still fails is logged, never dropped silently.
+func removeHome(home string) {
+	deadline := time.Now().Add(removeBound)
+	for {
+		err := os.RemoveAll(home)
+		if _, statErr := os.Stat(home); err == nil && os.IsNotExist(statErr) {
+			return
+		}
+		if !time.Now().Before(deadline) {
+			slog.Warn("run home not removed", "home", home, "error", err)
+			return
+		}
+		time.Sleep(removePoll)
+	}
+}
 
 // namedFromOperator are the variables a run needs from the operator's home and
 // gets by name, each only when set on the server (Phase 47 step 8): where gh
@@ -36,7 +64,11 @@ func RunHome(ctx context.Context, extra map[string]string) (env map[string]strin
 	if err != nil {
 		return nil, nil, fmt.Errorf("create the run's home: %w", err)
 	}
-	cleanup = func() { _ = os.RemoveAll(home) }
+	cleanup = func() { removeHome(home) }
+	if err := switchGoTelemetryOff(home); err != nil {
+		cleanup()
+		return nil, nil, err
+	}
 
 	env = map[string]string{}
 	for _, name := range namedFromOperator {
@@ -53,6 +85,24 @@ func RunHome(ctx context.Context, extra map[string]string) (env map[string]strin
 	env["HOME"] = home
 	env["KARAKURI_CREDENTIALS"] = filepath.Join(home, ".config", "karakuri", "credentials.json")
 	return env, cleanup, nil
+}
+
+// switchGoTelemetryOff writes the Go command's telemetry mode file into the
+// run's home. A `go` the run starts hands its counters to a child that outlives
+// the run's process group and writes under $HOME/.config/go/telemetry after
+// the home was removed, which brought the directory back (observed on Phase 47
+// step 8, TestRunHomeCodingAgentHasNoOperatorSession). In mode "off" nothing is
+// written. The file is "<mode> <date>", as golang.org/x/telemetry writes it.
+func switchGoTelemetryOff(home string) error {
+	dir := filepath.Join(home, ".config", "go", "telemetry")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return fmt.Errorf("create the run's go telemetry directory: %w", err)
+	}
+	mode := "off " + time.Now().UTC().Format("2006-01-02")
+	if err := os.WriteFile(filepath.Join(dir, "mode"), []byte(mode), 0o600); err != nil {
+		return fmt.Errorf("switch the run's go telemetry off: %w", err)
+	}
+	return nil
 }
 
 // goCacheVars gives GOCACHE, GOMODCACHE and GOPATH the values the server's own
