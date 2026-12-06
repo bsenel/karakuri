@@ -267,9 +267,46 @@ func (i *Instance) Call(ctx context.Context, tool string, args map[string]any) (
 	if !i.allow[tool] {
 		return ToolResult{}, fmt.Errorf("tool %q is not on instance %q's allowlist", tool, i.name)
 	}
+	if undeclared := i.undeclaredKeys(tool, args); len(undeclared) > 0 {
+		return ToolResult{}, fmt.Errorf("tool %q does not declare the argument(s) %s; send only what its schema declares",
+			tool, strings.Join(undeclared, ", "))
+	}
 	// Returned as it is, not wrapped in a sentence of this instance's: the
 	// environment matches *InputRequiredError on it (ADR 027).
 	return client.CallTool(ctx, tool, args)
+}
+
+// undeclaredKeys returns, sorted, the argument keys a closed schema does not
+// declare. A schema is closed when it declares properties and sets
+// additionalProperties to false; anything else (absent, true, a sub-schema)
+// allows extras, as JSON Schema does, and yields none.
+//
+// Call refuses rather than silently drops these keys, so the planner reads
+// the failed result and learns which argument it invented.
+func (i *Instance) undeclaredKeys(tool string, args map[string]any) []string {
+	if len(args) == 0 {
+		return nil
+	}
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	for _, t := range i.tools {
+		if t.Name != tool {
+			continue
+		}
+		props, declared := t.InputSchema["properties"].(map[string]any)
+		if open, set := t.InputSchema["additionalProperties"].(bool); !declared || !set || open {
+			return nil
+		}
+		var out []string
+		for k := range args {
+			if _, ok := props[k]; !ok {
+				out = append(out, k)
+			}
+		}
+		sort.Strings(out)
+		return out
+	}
+	return nil
 }
 
 // Close releases the server. Called for every instance at shutdown, including
