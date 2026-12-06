@@ -444,7 +444,7 @@ func (g *Gateway) Call(ctx context.Context, call Call, perform Perform) (environ
 	}
 	if err != nil {
 		// What the call reported beside its error stays: a coding agent
-		// refused for quota still names the salvage branch its edits went to
+		// refused for quota still names the salvage ref its edits went to
 		// (Phase 40 step 8).
 		result.Success = false
 		if result.Error == "" {

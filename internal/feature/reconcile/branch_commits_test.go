@@ -62,7 +62,7 @@ func savePlan(t *testing.T, store storage.StorageAdapter, obj objective.Objectiv
 	}
 }
 
-func readerFor(f *fixture, vc versioncontrol.VersionControlAdapter) BranchCommitsFunc {
+func readerFor(f *fixture, vc versioncontrol.VersionControlAdapter) RefCommitsFunc {
 	return NewResumeReader(f.store, software.PlannedRef, func(context.Context, objective.Objective) versioncontrol.VersionControlAdapter { return vc })
 }
 

@@ -21,7 +21,7 @@ import (
 // savePlanBeforeAct stores the plan with the loop it belongs to before any of
 // its actions runs (Phase 40 step 9a). A loop cut during act, by the quota or a
 // restart, never reaches stepLearn, so without this row the pass that resumes
-// it cannot tell which branch the plan named. Best effort, like the learn row.
+// it cannot tell which ref the plan named. Best effort, like the learn row.
 func savePlanBeforeAct(ctx context.Context, sc *stepContext, p plan) {
 	in, err := json.Marshal(map[string]any{"loop_id": sc.loopID, "plan": p})
 	if err != nil {
@@ -166,20 +166,24 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 				telemetry.Attribute{Key: telemetry.AttrKarakuriEnvironmentID, Value: envAdapter},
 			)
 			defer span.End()
-			// Named for a stop's audit record, with the branch a cut
+			// Named for a stop's audit record, with the ref a cut
 			// delegation may have left half done (Phase 37 step 5); ended
-			// however the call ends.
-			branch, _ := params["branch"].(string)
+			// however the call ends. Which parameter names it is the
+			// pack's to say, so the pack reads it.
+			var ref string
+			if sc.svc.domReg != nil {
+				_, _, ref, _ = sc.svc.domReg.PlannedRef(capability.CapabilityID(action.CapabilityID), params)
+			}
 			sc.state.startAction(StopAction{
 				CapabilityID: action.CapabilityID,
 				EnvID:        envAdapter,
-				Branch:       branch,
+				Ref:          ref,
 			})
 			defer sc.state.endAction()
 			result, err := run(actCtx)
 			if err != nil {
 				// What the call reported beside its error stays: a coding
-				// agent refused for quota still names the salvage branch its
+				// agent refused for quota still names the salvage ref its
 				// edits went to (Phase 40 step 8).
 				result.Success = false
 				if result.Error == "" {

@@ -328,8 +328,8 @@ func (s *Service) reconcileNow(
 	brief := unblockBrief(st.Blockers, tmpl)
 	if brief != nil {
 		brief.Recalled = s.recalledRemedies(ctx, def.ID, brief.Kind)
-		// An unmergeable_pr blocker's subject is the branch; the pass posts
-		// its diagnosis on the open proposal whose head that branch is.
+		// An unmergeable_pr blocker's subject is the ref; the pass posts
+		// its diagnosis on the open proposal whose head that ref is.
 		if brief.Kind == string(reconcile.BlockerUnmergeable) {
 			brief.Proposal = fp.Proposals[brief.Subject]
 		}
@@ -457,7 +457,7 @@ func (s *Service) reconcileNow(
 }
 
 // resumeBrief is what the pass after a cut-off one is given (Phase 40 step
-// 9a): the commits already on the stream's branch and the criteria the cut-off
+// 9a): the commits already on the stream's ref and the criteria the cut-off
 // loop had not settled as met. Nil unless the stream's latest pass ended
 // waiting_for_quota or interrupted_by_restart; any other ending starts clean.
 func (s *Service) resumeBrief(ctx context.Context, obj objective.Objective) *coreloop.Resume {
@@ -492,12 +492,12 @@ func (s *Service) resumeBrief(ctx context.Context, obj objective.Objective) *cor
 			}
 		}
 	}
-	if s.branchCommits == nil {
-		resume.CommitsUnreadable = "no reader for the stream's branch is configured"
+	if s.refCommits == nil {
+		resume.CommitsUnreadable = "no reader for the stream's ref is configured"
 		return resume
 	}
-	branch, commits, rerr := s.branchCommits(withCutLoop(ctx, prev.LoopID), obj)
-	resume.Ref = branch
+	ref, commits, rerr := s.refCommits(withCutLoop(ctx, prev.LoopID), obj)
+	resume.Ref = ref
 	if rerr != nil {
 		resume.CommitsUnreadable = rerr.Error()
 		return resume

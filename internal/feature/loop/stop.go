@@ -46,10 +46,10 @@ type StopAction struct {
 	// stop cancels the action and returns without waiting for it, so it is
 	// StopActionEndedUnknown unless the loop saw it end.
 	Ended StopActionEnded `json:"ended,omitempty"`
-	// Branch is what a delegated action may have left half done: the branch
+	// Ref is what a delegated action may have left half done: the ref
 	// the plan named for it. The workspace it ran in is the pack's and stays
 	// in the pack (Phase 39 step 4).
-	Branch string `json:"branch,omitempty"`
+	Ref string `json:"ref,omitempty"`
 }
 
 // StopActionEnded is whether a cut action is known to have ended.

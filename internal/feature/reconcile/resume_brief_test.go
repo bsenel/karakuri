@@ -15,7 +15,7 @@ package reconcile
 //   - The loop row keeps the criteria the last verify step settled
 //     (coreloop.State.Criteria, Phase 38), each with a State.
 //   - Where the branch is, and its commits ahead of its base, is read by
-//     Service.branchCommits (a seam; production wires the version-control
+//     Service.refCommits (a seam; production wires the version-control
 //     adapter's CompareCommits, as domains/software/branches_without_pr.go
 //     does).
 //
@@ -86,7 +86,7 @@ func newResumeFixture(t *testing.T, commits []string, readErr error) resumeFixtu
 	f.use(t, map[string]string{"git": "aaa"})
 	log := &requestLog{fakeLoop: f.loops}
 	f.svc.loops = log
-	f.svc.branchCommits = func(context.Context, objective.Objective) (string, []string, error) {
+	f.svc.refCommits = func(context.Context, objective.Objective) (string, []string, error) {
 		if readErr != nil {
 			return "karakuri/phase-40-step-09-quota-order", nil, readErr
 		}

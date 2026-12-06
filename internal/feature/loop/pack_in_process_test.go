@@ -8,6 +8,7 @@ import (
 	"time"
 
 	coreagent "github.com/bsenel/karakuri/internal/core/agent"
+	"github.com/bsenel/karakuri/internal/core/capability"
 	"github.com/bsenel/karakuri/internal/core/domain"
 	"github.com/bsenel/karakuri/internal/core/environment"
 	"github.com/bsenel/karakuri/internal/core/event"
@@ -277,8 +278,16 @@ func routedFixture(t *testing.T, server domain.PackServer) (*stepContext, *recor
 func writeAction() plan {
 	return plan{
 		Confidence: 0.9,
-		Actions:    []plannedAction{{CapabilityID: toolWrite, EnvID: signalEnv, Params: map[string]any{"content": "x", "branch": "karakuri/s5"}}},
+		Actions:    []plannedAction{{CapabilityID: toolWrite, EnvID: signalEnv, Params: map[string]any{"content": "x", "work_line": "karakuri/s5", "branch": "decoy"}}},
 	}
+}
+
+// refPack plans its ref from a parameter the orchestrator has never heard of.
+type refPack struct{ manyAgentPack }
+
+func (p *refPack) PlannedRef(_ capability.CapabilityID, params map[string]any) (project, base, ref string, ok bool) {
+	ref, ok = params["work_line"].(string)
+	return "", "", ref, ok && ref != ""
 }
 
 // oneToolSpan runs plan p under a root span and returns the one execute_tool
@@ -378,12 +387,14 @@ func TestAQuotaRefusedOrUnroutedCallOpensNoSpanWithAPackServer(t *testing.T) {
 }
 
 // While a call routed to a pack runs, a stop's audit record names it as the
-// cut action, with its capability, environment and params.branch (Phase 37
-// step 5).
-func TestAStopDuringACallRoutedToAPackNamesItsCapabilityEnvironmentAndBranch(t *testing.T) {
+// cut action, with its capability, environment and the ref the pack reads from
+// the plan (Phase 37 step 5). The pack names the parameter, not the loop: the
+// ref is the one a pack reading "work_line" returns, not the decoy "branch".
+func TestAStopDuringACallRoutedToAPackNamesItsCapabilityEnvironmentAndRef(t *testing.T) {
 	pack := newLifecyclePack(toolWrite)
 	pack.block = true
 	sc, _, _ := routedFixture(t, pack)
+	sc.svc.domReg = registryWith(t, &refPack{manyAgentPack{id: "refs"}})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -409,7 +420,7 @@ func TestAStopDuringACallRoutedToAPackNamesItsCapabilityEnvironmentAndBranch(t *
 	if cut == nil {
 		t.Fatal("no action in flight while the pack ran the call; a stop's audit record would name nothing")
 	}
-	if cut.CapabilityID != toolWrite || cut.EnvID != signalEnv || cut.Branch != "karakuri/s5" {
-		t.Errorf("the cut action = %+v, want capability %s, environment %s and branch karakuri/s5", *cut, toolWrite, signalEnv)
+	if cut.CapabilityID != toolWrite || cut.EnvID != signalEnv || cut.Ref != "karakuri/s5" {
+		t.Errorf("the cut action = %+v, want capability %s, environment %s and ref karakuri/s5", *cut, toolWrite, signalEnv)
 	}
 }

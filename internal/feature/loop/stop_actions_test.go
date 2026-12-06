@@ -11,7 +11,7 @@ func TestLoopStateActionsNameTheCompletedAndTheCutAction(t *testing.T) {
 	ls.startAction(StopAction{
 		CapabilityID: "delegate_to_cli",
 		EnvID:        "software",
-		Branch:       "karakuri/wt",
+		Ref:          "karakuri/wt",
 	})
 
 	done, cut := ls.actions()
@@ -21,8 +21,8 @@ func TestLoopStateActionsNameTheCompletedAndTheCutAction(t *testing.T) {
 	if cut == nil {
 		t.Fatal("cut = nil, want the delegation in flight")
 	}
-	if cut.CapabilityID != "delegate_to_cli" || cut.Branch != "karakuri/wt" {
-		t.Errorf("cut = %+v, want the delegation with its branch", *cut)
+	if cut.CapabilityID != "delegate_to_cli" || cut.Ref != "karakuri/wt" {
+		t.Errorf("cut = %+v, want the delegation with its ref", *cut)
 	}
 	if cut.Ended != StopActionEndedUnknown {
 		t.Errorf("cut ended = %q, want %q", cut.Ended, StopActionEndedUnknown)
