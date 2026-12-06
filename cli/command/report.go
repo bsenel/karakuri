@@ -221,7 +221,7 @@ type oversightView struct {
 			Number int    `json:"number"`
 			Title  string `json:"title"`
 			Review string `json:"review"`
-		} `json:"waiting_pull_requests"`
+		} `json:"waiting_proposals"`
 		Refusals []struct {
 			Capability string `json:"capability"`
 			Reason     string `json:"reason"`

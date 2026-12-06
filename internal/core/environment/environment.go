@@ -27,7 +27,7 @@ type Environment interface {
 // deriving it from an EnvID would be the name-suffix mistake ADR 019 exists to
 // record — `software.env.communication` reads like prose and returns an adapter
 // name when no channel is filtered, while `software.env.git` reads like
-// infrastructure and carries pull-request titles a stranger typed.
+// infrastructure and carries proposal titles a stranger typed.
 //
 // The distinction is about authorship, not about correctness or confidence. A
 // commit SHA an operator's GitHub returns is TrustOperator even if it is wrong;
@@ -60,7 +60,7 @@ const (
 	TrustOperatorStated Trust = "operator"
 
 	// TrustThirdParty means the payload carries text somebody outside this
-	// deployment wrote: a pull-request title, an issue body, a chat message, a
+	// deployment wrote: a proposal title, an issue body, a chat message, a
 	// scraped page. A plan built while such material is in evidence escalates,
 	// whatever autonomy its agent has earned.
 	TrustThirdParty Trust = "third_party"
@@ -97,7 +97,7 @@ type Observation struct {
 type DeliveredWork struct {
 	// Ref names the work as a plan would, such as "phase 44 step 5".
 	Ref string
-	// Where says where it was seen delivered, such as "pull request #12".
+	// Where says where it was seen delivered, such as "proposal #12".
 	Where string
 	// SHAs are the commits that delivered it, when the source names any.
 	SHAs []string

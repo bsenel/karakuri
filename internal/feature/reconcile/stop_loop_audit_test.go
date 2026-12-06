@@ -51,7 +51,7 @@ var (
 		CapabilityID: "delegate_to_cli",
 		EnvID:        "software",
 		Ended:        featureloop.StopActionEndedUnknown,
-		Branch:       "karakuri/obj-oneshot-1",
+		Ref:          "karakuri/obj-oneshot-1",
 	}
 )
 
@@ -129,8 +129,8 @@ func assertCut(t *testing.T, ev stopEvent, want featureloop.StopAction) {
 		t.Errorf("cut action ended = %v, want %q: a stop does not wait for the action, so it cannot know it ended",
 			a["ended"], featureloop.StopActionEndedUnknown)
 	}
-	if want.Branch != "" && a["branch"] != want.Branch {
-		t.Errorf("cut action branch = %v, want %q, what it may have left half done", a["branch"], want.Branch)
+	if want.Ref != "" && a["ref"] != want.Ref {
+		t.Errorf("cut action ref = %v, want %q, what it may have left half done", a["ref"], want.Ref)
 	}
 }
 

@@ -84,15 +84,15 @@ type Fingerprint struct {
 	// Working lists environments whose snapshot says they hold work (state
 	// "has_work" true). With no baseline yet, that is a reason to run.
 	Working []string `json:"working,omitempty"`
-	// Unmergeable lists the branches whose pull request cannot be merged, as
+	// Unmergeable lists the refs whose proposal cannot be merged, as
 	// an environment's snapshot state "unmergeable_prs" names them (Phase 40
 	// step 14a).
 	Unmergeable []string `json:"unmergeable,omitempty"`
-	// PullRequests maps each branch of Unmergeable to the number of its open
-	// pull request, as the snapshot state "unmergeable_pr_numbers" names it
+	// Proposals maps each ref of Unmergeable to the number of its open
+	// proposal, as the snapshot state "unmergeable_pr_numbers" names it
 	// (Phase 40 step 14b). It serves the pass this fingerprint was sensed for
 	// and is not stored.
-	PullRequests map[string]int `json:"-"`
+	Proposals map[string]int `json:"-"`
 	// TakenAt is when the snapshots were read.
 	TakenAt time.Time `json:"taken_at"`
 }
@@ -274,10 +274,10 @@ type State struct {
 	// Clears are the blockers read cleared inside the template's recurrence
 	// window whose kind is not handed over yet. Stored, not served.
 	Clears []Clear `json:"-"`
-	// BranchSHA is the stream's branch tip as the last pass with work saw it,
+	// TipSHA is the stream's tip as the last pass with work saw it,
 	// and StalledPasses how many passes with work in a row saw it unmoved. The
 	// no_progress blocker reads them; they are stored, not served.
-	BranchSHA     string `json:"-"`
+	TipSHA        string `json:"-"`
 	StalledPasses int    `json:"-"`
 
 	// ConsecutiveFailures drives the circuit breaker and the backoff.

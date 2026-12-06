@@ -589,7 +589,7 @@ func checkpointFromModel(m schema.CheckpointModel) checkpoint.Checkpoint {
 // ── Worktrees ─────────────────────────────────────────────────────────────
 
 func (s *GORMStorage) ListWorktrees(ctx context.Context, objectiveID objective.ObjectiveID) ([]Worktree, error) {
-	var models []schema.WorktreeModel
+	var models []schema.WorkspaceModel
 	if err := s.db.WithContext(ctx).Where("objective_id = ?", string(objectiveID)).Find(&models).Error; err != nil {
 		return nil, err
 	}

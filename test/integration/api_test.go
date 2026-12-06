@@ -86,6 +86,9 @@ func startServerWith(t *testing.T, configure func(*config.Config), extra ...capa
 // can serve a pack behind it before the app is built.
 var onTestGateway func(*gateway.Gateway)
 
+// testPacks are domain packs newTestApp registers beside the software pack.
+var testPacks []domain.Pack
+
 // newTestApp builds the whole app on a temporary database and returns it with
 // an admin token, without serving it. A test that inspects the router itself
 // (the OpenAPI coverage check) needs the app, not a URL.
@@ -184,6 +187,19 @@ func newTestApp(t *testing.T, configure func(*config.Config), extra ...capabilit
 	}
 	var templates []objectivepkg.Template
 	templates = append(templates, swPack.ObjectiveTemplates()...)
+	for _, pack := range testPacks {
+		if err := domReg.Register(ctx, pack, domain.Config{}); err != nil {
+			os.Remove(dbPath)
+			t.Fatalf("register pack %s: %v", pack.ID(), err)
+		}
+		for _, cap := range pack.Capabilities() {
+			_ = capReg.Register(cap)
+		}
+		for _, factory := range pack.EnvironmentFactories() {
+			_ = envReg.Register(factory)
+		}
+		templates = append(templates, pack.ObjectiveTemplates()...)
+	}
 
 	authDeps, err := app.BuildAuth(ctx, gormDB, store, cfg)
 	if err != nil {

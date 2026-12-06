@@ -163,7 +163,7 @@ func TestABlockerOfAKindWithNoStoredRemedyRecallsNothing(t *testing.T) {
 	f, obj := plainStream(t)
 	seedRemedy(t, f, streamAgent(f, obj), reconcile.BlockerVerifyFailed, verifyRemedy)
 	seedRemedy(t, f, streamAgent(f, obj), reconcile.BlockerPlanError, planRemedy)
-	got := unblockRequest(t, f, obj, blk(reconcile.BlockerUnmergeablePR, "karakuri/x", 1, t0)).Unblock
+	got := unblockRequest(t, f, obj, blk(reconcile.BlockerUnmergeable, "karakuri/x", 1, t0)).Unblock
 	if got == nil {
 		t.Fatal("request.Unblock is nil")
 	}

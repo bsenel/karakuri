@@ -98,7 +98,7 @@ func (h *EventsHandler) stream(w http.ResponseWriter, r *http.Request, key strin
 // The payload reads are why this is here rather than in internal/auth: a cost
 // event carries the containers it was recorded under, and a quota_pressure
 // event carries the key it is about and nothing else. Both are conventions of
-// the publishers in this repository, and a filter that lives in the auth
+// the publishers in this codebase, and a filter that lives in the auth
 // package should not have to know them.
 func filterable(evt event.Event) karakuriauth.Event {
 	out := karakuriauth.Event{TwinID: evt.TwinID, ObjectiveID: evt.ObjectiveID}
