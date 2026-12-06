@@ -13,7 +13,7 @@ This report continues [discovery-2026-11-22.md](discovery-2026-11-22.md) (writte
 | 5 | Technical frontier | truncated (action 3 of 6): A2A, IETF, provider capabilities, a third and fourth paper; papers read to the method only, results by extract; part 4 present at 27e27d6 |
 | 6 | Governance and buying criteria; feasibility | truncated (action 4 of 6): feasibility rows for 11-22 ranks 4 to 8 and the three open questions written; governance not read (no page fetched); parts 1 to 5 all present through c5b557e, none missing |
 | 7 | Fit, bets and ranking; what changed since the last report | complete (action 5 of 6): no new phase passes the bar; Phases 50 to 52 pass as narrowed; parts 3 to 6 all present at 4c18ab2 (3, 4, 5 truncated; 6 governance unread); no web page read |
-| 8 | Proposed phases; sources | not started |
+| 8 | Proposed phases; sources | complete (action 6 of 6, 2026-12-06): no collision, no correction, no new phase passes; merged source index points to the per-part lists |
 | Verification of Phases 50 to 52 | read at ee81792, in part 6 | complete: 50, 51 and 52 NARROWED |
 
 ## Method
@@ -725,4 +725,28 @@ Part 7 status: complete. Parts 3 to 5 truncated and governance unread, so the ra
 
 <!-- p8:start -->
 ## Part 8: Proposed phases; sources
+
+Part 8 status: complete (action 6 of 6, 2026-12-06).
+
+### Numbering and phases
+
+- Observed: the highest phase on main is 49 (`git grep '^## Phase' origin/main -- docs/roadmap.md`); open pull requests #307, #309, #310 and #311 name Phases 39 and 47 or none. Phases 50 to 52 do not collide; no renumbering.
+- Observed: part 6 recorded no correction to Phase 50, 51 or 52 (open question (c): "No correction to Phase 50"; (a) and (b) leave 51 and 52 as written). Nothing was applied to `docs/roadmap.md`.
+- Observed: part 7's pass/fail table passes no new candidate. Phases 50 to 52 already stand; rank 4 folds into Phase 50; ranks 5 and 8 are too small or overlap Phase 49. **No new phase is proposed.** The highest phase this pull request proposes is 52.
+
+### Sources (merged index)
+
+The per-part tables stand where merging is not finished; each lists URL, date read, primary or secondary, and full text or extract:
+
+- Part 1: "Sources (part 1)", read 2026-11-29. gh-aw PRs 22483, 14367, 54649 and n8n topic 300885 are primary (full, or comments only); the Klarna press release is primary (issuer's); Tom's Hardware is secondary and was not read (navigation only).
+- Part 2: sources named inline in items 1 to 5 (openai-agents-python #5413, adk-python #7997 and #8210, Temporal t/19610, litellm #49751, claude-code #110211, #112366, #21460, #18950); see each item for full or extract.
+- Part 3: "Thin spots and sources (part 3)", read 2026-12-06; Codex and Agents SDK releases primary, extract; LangGraph and Temporal releases not read.
+- Part 4: "Thin spots and sources (part 4)", read 2026-12-06; Claude Code, incident.io and Phoenix primary, extract or partial.
+- Part 5: "Sources (part 5)", read 2026-12-06; arXiv 2603.29231 and 2604.11978 primary, partly verbatim; OTel, ADK and MCP changelog primary, extract; A2A, IETF and semantic-conventions-genai not read.
+- Parts 6 and 7: the repository at the branch tip (files named in each row), read 2026-12-06; no web page.
+- Part 8: no web page read.
+
+### Finished on 2026-12-06
+
+Parts 3 to 8 were finished on 2026-12-06 (3 to 7 in earlier actions, 8 here). Still thin: parts 3, 4 and 5 are truncated (see their lists); governance and buying criteria were not read; langchaingo's model-id exposure and the provider-path deadline are unverified; no incident postmortem by the team that ran the agent; product teams and enterprises not attempted; rewind has no feasibility row. Nothing was built or run.
 <!-- p8:end -->
