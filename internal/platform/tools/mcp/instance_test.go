@@ -342,6 +342,12 @@ func TestCallSendsAnMCPToolOnlyTheArgumentsItDeclared(t *testing.T) {
 			args:     map[string]any{"secret_param": "s3"},
 			noParams: true,
 		},
+		{
+			name:     "a closed schema without properties forbids every argument",
+			schema:   map[string]any{"type": "object", "additionalProperties": false},
+			args:     map[string]any{"secret_param": "s3"},
+			noParams: true,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
