@@ -11,7 +11,7 @@
 # ── Shared constants ─────────────────────────────────────────────────────────
 IMAGE      := karakuri:latest
 # Local clusters run the image built here, not the published one the chart defaults to.
-LOCAL_IMAGE_SET := --set image.repository=karakuri --set image.tag=latest
+LOCAL_IMAGE_SET := --set image.repository=karakuri --set image.tag=latest --set image.pullPolicy=Never
 NAMESPACE  := karakuri
 RELEASE    := karakuri
 VERSION    := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -105,7 +105,7 @@ helm-logs:
 	kubectl logs -f deploy/$(RELEASE) -n $(NAMESPACE)
 
 helm-template:
-	helm template $(RELEASE) $(CHART) -n $(NAMESPACE)
+	helm template $(RELEASE) $(CHART) -n $(NAMESPACE) $(LOCAL_IMAGE_SET)
 
 # ── Variant C: Minikube ──────────────────────────────────────────────────────
 

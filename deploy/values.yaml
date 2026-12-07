@@ -2,7 +2,8 @@ image:
   repository: ghcr.io/bsenel/karakuri
   # Empty: the chart's appVersion, which release-helm.yml sets to the release tag.
   tag: ""
-  pullPolicy: Never
+  # Pulls the published image; local clusters override this to run their own build.
+  pullPolicy: IfNotPresent
 
 nameOverride: ""
 fullnameOverride: ""

@@ -746,10 +746,12 @@ gets neither, and says so at startup.
 
 `deploy/` is the chart root (chart name `karakuri` from `Chart.yaml`). The same chart drives Helm direct, Minikube, k3s, and ArgoCD. Tunable values live in [`deploy/values.yaml`](deploy/values.yaml); k3s-specific overrides in [`deploy/values-k3s.yaml`](deploy/values-k3s.yaml).
 
+The chart defaults to the published image. To run the one built from this checkout, use the make targets, which override the image and its pull policy:
+
 ```bash
-helm template karakuri deploy                       # render manifests
-helm upgrade --install karakuri deploy -n karakuri  # install/upgrade
-helm package deploy                                 # produce karakuri-0.1.0.tgz
+make helm-template   # render manifests
+make helm-up         # create the secret, then install/upgrade
+helm package deploy  # produce karakuri-0.1.0.tgz
 ```
 
 **Install a release.** Binaries, the container image and the chart of a tagged release, with checksums and known issues: [`docs/release.md`](docs/release.md).

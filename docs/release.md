@@ -102,14 +102,13 @@ kubectl create secret generic karakuri-secrets -n karakuri \
   --from-literal=KARAKURI_METRICS_SCRAPE_TOKEN="$(openssl rand -base64 32)"
 
 helm upgrade --install karakuri oci://ghcr.io/bsenel/charts/karakuri \
-  --version 0.1.0-alpha.1 -n karakuri \
-  --set image.pullPolicy=IfNotPresent
+  --version 0.1.0-alpha.1 -n karakuri
 ```
 
-`image.pullPolicy` is set because the chart's default is `Never`, which suits
-the local clusters of the Makefile (they load a locally built image) and not a
-pull from GHCR. Then `kubectl port-forward svc/karakuri 8080:8080 -n karakuri`
-and log in as described in the README's "Authentication".
+No image override is needed: the chart's `image.pullPolicy` defaults to
+`IfNotPresent`, so the cluster pulls from GHCR. Then
+`kubectl port-forward svc/karakuri 8080:8080 -n karakuri` and log in as
+described in the README's "Authentication".
 
 ## What it does not promise
 
