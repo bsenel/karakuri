@@ -1,8 +1,8 @@
 image:
   repository: ghcr.io/bsenel/karakuri
-  # Empty: the chart's appVersion, which release-helm.yml sets to the release tag.
+  # Empty means the chart's appVersion; a release publishes the image under it.
   tag: ""
-  pullPolicy: Never
+  pullPolicy: IfNotPresent
 
 nameOverride: ""
 fullnameOverride: ""

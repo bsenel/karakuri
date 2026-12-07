@@ -16,28 +16,32 @@ import (
 // kept here so the release tooling exports nothing new from that package.
 var headerPattern = regexp.MustCompile(`^([A-Za-z]+)(?:\(([^()]*)\))?(!?): (.*)$`)
 
-// section is one heading of the notes with its bullets in input order.
-type section struct {
-	heading string
-	items   []string
+// headings are the sections printed for a type, in print order; every other
+// type, and a subject that is no Conventional Commits header, goes under
+// otherHeading.
+var headings = []struct{ title, kind string }{
+	{"Features", "feat"},
+	{"Fixes", "fix"},
+	{"Performance", "perf"},
 }
 
-// line formats one commit as a Markdown bullet, keeping its scope.
-func line(scope, summary string) string {
-	if scope != "" {
-		return fmt.Sprintf("- **%s:** %s", scope, summary)
+const (
+	breakingHeading = "Breaking changes"
+	otherHeading    = "Other changes"
+)
+
+// entry renders one change as a Markdown list item.
+func entry(scope, summary string) string {
+	if scope == "" {
+		return "- " + summary
 	}
-	return "- " + summary
+	return "- **" + scope + ":** " + summary
 }
 
 // render returns the Markdown release notes for version.
 func render(version, previous string, subjects []string) string {
-	breaking := &section{heading: "Breaking changes"}
-	features := &section{heading: "Features"}
-	fixes := &section{heading: "Fixes"}
-	perf := &section{heading: "Performance"}
-	other := &section{heading: "Other changes"}
-
+	var breaking []string
+	groups := map[string][]string{}
 	for _, subject := range subjects {
 		subject = strings.TrimSpace(subject)
 		if subject == "" {
@@ -45,28 +49,24 @@ func render(version, previous string, subjects []string) string {
 		}
 		m := headerPattern.FindStringSubmatch(subject)
 		if m == nil {
-			other.items = append(other.items, line("", subject))
+			groups[otherHeading] = append(groups[otherHeading], "- "+subject)
 			continue
 		}
-		scope, bang, summary := m[2], m[3] == "!", m[4]
-		entry := line(scope, summary)
-		if bang {
-			breaking.items = append(breaking.items, entry)
+		line := entry(m[2], m[4])
+		heading := otherHeading
+		for _, h := range headings {
+			if strings.ToLower(m[1]) == h.kind {
+				heading = h.title
+			}
 		}
-		switch strings.ToLower(m[1]) {
-		case "feat":
-			features.items = append(features.items, entry)
-		case "fix":
-			fixes.items = append(fixes.items, entry)
-		case "perf":
-			perf.items = append(perf.items, entry)
-		default:
-			other.items = append(other.items, line("", subject))
+		groups[heading] = append(groups[heading], line)
+		if m[3] == "!" {
+			breaking = append(breaking, line)
 		}
 	}
 
 	var b strings.Builder
-	title := "# " + version
+	title := "# karakuri " + version
 	if strings.Contains(version, "-") {
 		title += " (pre-release)"
 	}
@@ -74,23 +74,28 @@ func render(version, previous string, subjects []string) string {
 	if previous == "" {
 		b.WriteString("First release.\n\n")
 	} else {
-		fmt.Fprintf(&b, "Changes since %s.\n\n", previous)
+		b.WriteString("Changes since " + previous + ".\n\n")
 	}
-	for _, s := range []*section{breaking, features, fixes, perf, other} {
-		if len(s.items) == 0 {
-			continue
+	section := func(heading string, lines []string) {
+		if len(lines) == 0 {
+			return
 		}
-		fmt.Fprintf(&b, "## %s\n\n%s\n\n", s.heading, strings.Join(s.items, "\n"))
+		b.WriteString("## " + heading + "\n\n" + strings.Join(lines, "\n") + "\n\n")
 	}
-	return b.String()
+	section(breakingHeading, breaking)
+	for _, h := range headings {
+		section(h.title, groups[h.title])
+	}
+	section(otherHeading, groups[otherHeading])
+	return strings.TrimRight(b.String(), "\n") + "\n"
 }
 
 // run is main's logic: it returns the process exit code.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("releasenotes", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	version := fs.String("version", "", "version being released (required)")
-	previous := fs.String("previous", "", "previous version; empty for the first release")
+	version := fs.String("version", "", "the version these notes are for (required)")
+	previous := fs.String("previous", "", "the previous version; empty for the first release")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -100,12 +105,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	var subjects []string
 	sc := bufio.NewScanner(stdin)
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for sc.Scan() {
 		subjects = append(subjects, sc.Text())
 	}
 	if err := sc.Err(); err != nil {
-		fmt.Fprintf(stderr, "releasenotes: read stdin: %v\n", err)
+		fmt.Fprintln(stderr, "releasenotes: reading subjects:", err)
 		return 1
 	}
 	fmt.Fprint(stdout, render(*version, *previous, subjects))
