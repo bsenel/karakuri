@@ -6459,10 +6459,10 @@ opened.
   `client.go` does.
 
 **Shipped.** Step 1's test found that an undeclared key reached the server, so
-the kill criterion did not fire. Steps 2 and 3 shipped in #312 (7df0f9c tests,
-f9acb41 code): `Call` refuses a call carrying undeclared keys when the schema
-declares properties and sets `additionalProperties` to false, with an error
-naming every undeclared key, and the loop sees it as a failed act.
+the kill criterion did not fire. Steps 2 and 3 shipped in #312 (7df0f9c and
+7702fb7 tests, f9acb41 and 6302af3 code): `Call` refuses a call carrying
+undeclared keys when the schema sets `additionalProperties` to false, with an
+error naming every undeclared key, and the loop sees it as a failed act.
 
 Not verified: only the in-process fake MCP server was exercised, and no real
 MCP server was called. Argument types and values are not checked, only which
