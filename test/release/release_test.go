@@ -184,3 +184,87 @@ func TestChartImageFollowsAppVersion(t *testing.T) {
 		t.Errorf("deploy/templates/deployment.yaml does not render the image tag with `default .Chart.AppVersion`")
 	}
 }
+
+// localReplaceTargets returns the cleaned local paths that go.mod replaces
+// modules with (auth, quota/sql, ...).
+func localReplaceTargets(t *testing.T) []string {
+	t.Helper()
+	var targets []string
+	for _, line := range strings.Split(readFile(t, "go.mod"), "\n") {
+		_, target, ok := strings.Cut(line, "=>")
+		if !ok {
+			continue
+		}
+		target = strings.TrimSpace(target)
+		if strings.HasPrefix(target, "./") || strings.HasPrefix(target, "../") {
+			targets = append(targets, filepath.Clean(target))
+		}
+	}
+	return targets
+}
+
+// copiedBeforeDownload returns the cleaned paths (relative to the WORKDIR) that
+// COPY instructions bring into the builder stage before `RUN go mod download`;
+// "." means the whole context.
+func copiedBeforeDownload(t *testing.T) []string {
+	t.Helper()
+	var copied []string
+	workdir := "/"
+	for _, line := range strings.Split(readFile(t, "Dockerfile"), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		switch strings.ToUpper(fields[0]) {
+		case "WORKDIR":
+			workdir = fields[1]
+		case "RUN":
+			if strings.Contains(line, "go mod download") {
+				return copied
+			}
+		case "COPY":
+			var args []string
+			for _, f := range fields[1:] {
+				if !strings.HasPrefix(f, "--") {
+					args = append(args, f)
+				}
+			}
+			if len(args) < 2 {
+				continue
+			}
+			rawDest := args[len(args)-1]
+			dest := filepath.Clean(strings.TrimPrefix(rawDest, workdir+"/"))
+			for _, src := range args[:len(args)-1] {
+				src = filepath.Clean(src)
+				// Copying "." lands the whole context at the WORKDIR; copying
+				// auth to dest "." would land only its files, not the directory.
+				if src == "." && (dest == "." || rawDest == workdir) {
+					copied = append(copied, ".")
+				} else if dest == src {
+					copied = append(copied, src)
+				}
+			}
+		}
+	}
+	t.Fatalf("Dockerfile has no `RUN go mod download` line")
+	return nil
+}
+
+func TestDockerfileCopiesLocalModulesBeforeDownload(t *testing.T) {
+	targets := localReplaceTargets(t)
+	if len(targets) == 0 {
+		t.Fatalf("go.mod has no local replace target; the test would pin nothing")
+	}
+	copied := copiedBeforeDownload(t)
+	for _, target := range targets {
+		covered := false
+		for _, c := range copied {
+			if c == "." || target == c || strings.HasPrefix(target, c+"/") {
+				covered = true
+			}
+		}
+		if !covered {
+			t.Errorf("Dockerfile does not COPY ./%s (a go.mod replace target) into the builder before `RUN go mod download`", target)
+		}
+	}
+}
