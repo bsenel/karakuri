@@ -277,9 +277,11 @@ func (i *Instance) Call(ctx context.Context, tool string, args map[string]any) (
 }
 
 // undeclaredKeys returns, sorted, the argument keys a closed schema does not
-// declare. A schema is closed when it declares properties and sets
-// additionalProperties to false; anything else (absent, true, a sub-schema)
-// allows extras, as JSON Schema does, and yields none.
+// declare. A schema is closed when additionalProperties is the boolean false;
+// a missing or non-object properties then declares no keys, so every argument
+// is undeclared (JSON Schema, and a tool with no parameters receives none).
+// Anything else (additionalProperties absent, true, a sub-schema) allows
+// extras and yields none.
 //
 // Call refuses rather than silently drops these keys, so the planner reads
 // the failed result and learns which argument it invented.
@@ -293,10 +295,10 @@ func (i *Instance) undeclaredKeys(tool string, args map[string]any) []string {
 		if t.Name != tool {
 			continue
 		}
-		props, declared := t.InputSchema["properties"].(map[string]any)
-		if open, set := t.InputSchema["additionalProperties"].(bool); !declared || !set || open {
+		if open, set := t.InputSchema["additionalProperties"].(bool); !set || open {
 			return nil
 		}
+		props, _ := t.InputSchema["properties"].(map[string]any) // nil reads as empty
 		var out []string
 		for k := range args {
 			if _, ok := props[k]; !ok {
