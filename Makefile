@@ -10,6 +10,8 @@
 
 # ── Shared constants ─────────────────────────────────────────────────────────
 IMAGE      := karakuri:latest
+# Local clusters run the image built here, not the published one the chart defaults to.
+LOCAL_IMAGE_SET := --set image.repository=karakuri --set image.tag=latest
 NAMESPACE  := karakuri
 RELEASE    := karakuri
 VERSION    := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -71,10 +73,10 @@ _image-load-k3s:
 	docker save $(IMAGE) | sudo k3s ctr images import -
 
 _helm-install:
-	helm upgrade --install $(RELEASE) $(CHART) -n $(NAMESPACE) --create-namespace
+	helm upgrade --install $(RELEASE) $(CHART) -n $(NAMESPACE) --create-namespace $(LOCAL_IMAGE_SET)
 
 _helm-install-k3s:
-	helm upgrade --install $(RELEASE) $(CHART) -n $(NAMESPACE) --create-namespace -f $(K3S_VALUES)
+	helm upgrade --install $(RELEASE) $(CHART) -n $(NAMESPACE) --create-namespace $(LOCAL_IMAGE_SET) -f $(K3S_VALUES)
 
 _helm-uninstall:
 	helm uninstall $(RELEASE) -n $(NAMESPACE) || true
