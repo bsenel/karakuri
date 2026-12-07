@@ -381,18 +381,15 @@ func (l *pushLog) install(ctx context.Context) error {
 
 // env is what the agent's process needs on top of base, the delegation's own
 // environment, to run the hook: one more git environment config entry,
-// core.hooksPath, after any GIT_CONFIG_KEY_<i>/VALUE_<i> already given, read
-// from base, else the server's environment. None when the log could not be
+// core.hooksPath, after any GIT_CONFIG_KEY_<i>/VALUE_<i> already in base. The
+// server's own do not reach the agent, so its count is not continued. None when the log could not be
 // installed, and none, with the reason on l.err, when the count already set is
 // not one.
 func (l *pushLog) env(base map[string]string) map[string]string {
 	if l == nil || l.err != nil || l.dir == "" {
 		return nil
 	}
-	count, ok := base["GIT_CONFIG_COUNT"]
-	if !ok {
-		count = os.Getenv("GIT_CONFIG_COUNT")
-	}
+	count := base["GIT_CONFIG_COUNT"]
 	n := 0
 	if count != "" {
 		parsed, err := strconv.Atoi(count)

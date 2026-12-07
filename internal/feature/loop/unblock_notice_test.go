@@ -79,7 +79,7 @@ func TestThePlannerIsShownTheBlockerAndToldToDiagnoseBeforeActing(t *testing.T) 
 	// Diagnose first: what to read, to write the finding down, then the
 	// smallest bounded fix, inside limits it never widens.
 	for _, want := range []string{
-		"diagnos", "pull request", "checks", "audit log", "branch",
+		"diagnos", "proposal", "checks", "audit log", "branch",
 		"write", "smallest", "failing test", "limits", "never widen",
 	} {
 		if !strings.Contains(lower, want) {
@@ -116,7 +116,7 @@ func TestWithNoBlockerThePromptIsUnchanged(t *testing.T) {
 // pull request, with tools the stream already has: Write, then gh pr comment.
 func TestABlockerWithAnOpenPullRequestTellsThePlannerToCommentTheDiagnosis(t *testing.T) {
 	prompt := firstPrompt(t, func(r *coreloop.Request) {
-		r.Unblock = &coreloop.Unblock{Kind: "unmergeable_pr", Subject: "karakuri/x", Count: 2, PullRequest: 152}
+		r.Unblock = &coreloop.Unblock{Kind: "unmergeable_pr", Subject: "karakuri/x", Count: 2, Proposal: 152}
 	})
 	for _, want := range []string{"first action", "comment", "Write", "gh pr comment 152 --body-file"} {
 		if !strings.Contains(prompt, want) {

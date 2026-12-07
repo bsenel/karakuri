@@ -182,6 +182,8 @@ func Routes() []Route {
 		// /health is how a load balancer and the SPA's login screen probe a
 		// server they cannot yet authenticate against.
 		{http.MethodGet, "/health", "", true},
+		// What the server runs with: every built-in role may read it.
+		{http.MethodGet, "/health/details", ActionDomainRead, false},
 
 		{http.MethodPost, "/auth/token", "", true},   // login: the credential IS the request
 		{http.MethodPost, "/auth/refresh", "", true}, // rotation: same

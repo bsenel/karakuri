@@ -47,15 +47,15 @@ func fingerprint(ctx context.Context, envs []environment.Environment) reconcile.
 			continue
 		}
 		fp.Environments[id] = snap.SHA
-		if branches, ok := snap.State["unmergeable_prs"].([]string); ok {
-			fp.Unmergeable = append(fp.Unmergeable, branches...)
+		if refs, ok := snap.State["unmergeable_prs"].([]string); ok {
+			fp.Unmergeable = append(fp.Unmergeable, refs...)
 		}
 		if prs, ok := snap.State["unmergeable_pr_numbers"].(map[string]int); ok {
-			for branch, n := range prs {
-				if fp.PullRequests == nil {
-					fp.PullRequests = map[string]int{}
+			for ref, n := range prs {
+				if fp.Proposals == nil {
+					fp.Proposals = map[string]int{}
 				}
-				fp.PullRequests[branch] = n
+				fp.Proposals[ref] = n
 			}
 		}
 		if work, ok := snap.State["has_work"].(bool); ok {

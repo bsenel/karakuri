@@ -377,6 +377,14 @@ func TestAQuotaRefusedOrUnroutedCallOpensNoSpanWithAPackServer(t *testing.T) {
 	})
 }
 
+// refNamingPack names the parameter that holds the ref of a cut action.
+type refNamingPack struct {
+	manyAgentPack
+	param string
+}
+
+func (p refNamingPack) CutRefParam() string { return p.param }
+
 // While a call routed to a pack runs, a stop's audit record names it as the
 // cut action, with its capability, environment and params.branch (Phase 37
 // step 5).
@@ -384,6 +392,8 @@ func TestAStopDuringACallRoutedToAPackNamesItsCapabilityEnvironmentAndBranch(t *
 	pack := newLifecyclePack(toolWrite)
 	pack.block = true
 	sc, _, _ := routedFixture(t, pack)
+	// The software pack names "branch" as the parameter of a cut action's ref.
+	sc.svc.domReg = registryWith(t, &refNamingPack{manyAgentPack{id: "test"}, "branch"})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -409,7 +419,7 @@ func TestAStopDuringACallRoutedToAPackNamesItsCapabilityEnvironmentAndBranch(t *
 	if cut == nil {
 		t.Fatal("no action in flight while the pack ran the call; a stop's audit record would name nothing")
 	}
-	if cut.CapabilityID != toolWrite || cut.EnvID != signalEnv || cut.Branch != "karakuri/s5" {
-		t.Errorf("the cut action = %+v, want capability %s, environment %s and branch karakuri/s5", *cut, toolWrite, signalEnv)
+	if cut.CapabilityID != toolWrite || cut.EnvID != signalEnv || cut.Ref != "karakuri/s5" {
+		t.Errorf("the cut action = %+v, want capability %s, environment %s and ref karakuri/s5", *cut, toolWrite, signalEnv)
 	}
 }

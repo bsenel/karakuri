@@ -19,7 +19,7 @@ export function TwinDetailPage() {
     try {
       const [t, h] = await Promise.all([
         api.get<Twin>(`/twins/${id}`),
-        api.get<HealthResponse>('/health'),
+        api.get<HealthResponse>('/health/details'),
       ]);
       setTwin(t);
       setAdapters(h.adapters);

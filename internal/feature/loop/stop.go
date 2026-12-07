@@ -6,6 +6,8 @@ import (
 	"fmt"
 
 	corecheckpoint "github.com/bsenel/karakuri/internal/core/checkpoint"
+	"github.com/bsenel/karakuri/internal/core/domain"
+	"github.com/bsenel/karakuri/internal/core/environment"
 	coreerrors "github.com/bsenel/karakuri/internal/core/errors"
 	"github.com/bsenel/karakuri/internal/core/loop"
 	"github.com/bsenel/karakuri/internal/core/objective"
@@ -46,10 +48,27 @@ type StopAction struct {
 	// stop cancels the action and returns without waiting for it, so it is
 	// StopActionEndedUnknown unless the loop saw it end.
 	Ended StopActionEnded `json:"ended,omitempty"`
-	// Branch is what a delegated action may have left half done: the branch
-	// the plan named for it. The worktree it ran in is the pack's and stays
-	// in the pack (Phase 39 step 4).
-	Branch string `json:"branch,omitempty"`
+	// Ref is what a delegated action may have left half done: the line of
+	// work the plan named for it, under the parameter its pack names. The
+	// workspace it ran in is the pack's and stays in the pack (Phase 39
+	// step 4).
+	Ref string `json:"ref,omitempty"`
+}
+
+// cutRefParam is the parameter the pack of env names for the ref of a cut
+// action; empty where the pack names none or the action has no environment.
+func (s *serviceImpl) cutRefParam(env environment.Environment) string {
+	if env == nil || s.domReg == nil {
+		return ""
+	}
+	pack, ok := s.domReg.Get(env.Domain())
+	if !ok {
+		return ""
+	}
+	if namer, is := pack.(domain.CutRefNamer); is {
+		return namer.CutRefParam()
+	}
+	return ""
 }
 
 // StopActionEnded is whether a cut action is known to have ended.

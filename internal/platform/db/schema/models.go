@@ -152,7 +152,7 @@ type BlobModel struct {
 
 func (BlobModel) TableName() string { return "blobs" }
 
-type WorktreeModel struct {
+type WorkspaceModel struct {
 	TaskID      string    `gorm:"primaryKey;column:task_id"`
 	ObjectiveID string    `gorm:"column:objective_id;not null;index"`
 	Path        string    `gorm:"column:path;not null"`
@@ -160,7 +160,7 @@ type WorktreeModel struct {
 	CreatedAt   time.Time `gorm:"column:created_at;autoCreateTime"`
 }
 
-func (WorktreeModel) TableName() string { return "worktrees" }
+func (WorkspaceModel) TableName() string { return "worktrees" }
 
 type ToolEventModel struct {
 	ID          string  `gorm:"primaryKey;column:id"`

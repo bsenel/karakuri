@@ -108,10 +108,10 @@ type ObjectiveSummary struct {
 	// what the loop touched.
 	Actions int `json:"actions"`
 
-	// WaitingPullRequests lists the stream's open pull requests waiting for a
+	// WaitingProposals lists the stream's open proposals waiting for a
 	// merge, by number, each with the result of its latest review (Phase 40
 	// step 14).
-	WaitingPullRequests []WaitingPullRequest `json:"waiting_pull_requests,omitempty"`
+	WaitingProposals []WaitingProposal `json:"waiting_proposals,omitempty"`
 	// Refusals lists the plans and actions the bounds refused in the window
 	// (Phase 40 steps 2 and 3), read from the audit log's refusal rows,
 	// oldest first.
@@ -148,11 +148,11 @@ type CriterionLine struct {
 	Passes int `json:"passes"`
 }
 
-// WaitingPullRequest is one open pull request of a stream waiting for a merge.
+// WaitingProposal is one open proposal of a stream waiting for a merge.
 // Review is the state of the latest review: "approved", "changes_requested",
 // "commented", or "none" when nobody has reviewed it. ReviewedHead says
-// whether that review was left at the pull request's current head.
-type WaitingPullRequest struct {
+// whether that review was left at the proposal's current head.
+type WaitingProposal struct {
 	Number       int    `json:"number"`
 	Title        string `json:"title"`
 	URL          string `json:"url,omitempty"`

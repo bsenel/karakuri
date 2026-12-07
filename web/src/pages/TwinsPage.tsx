@@ -14,6 +14,9 @@ export function TwinsPage() {
   // Name of the twin just created, so a successful create is announced
   // rather than leaving the user to spot a new row in the table.
   const [created, setCreated] = useState<string | null>(null);
+  // A create in flight: the button stays disabled so a second press cannot
+  // make a duplicate twin.
+  const [creating, setCreating] = useState(false);
 
   // Create form state
   const [name, setName] = useState('');
@@ -40,6 +43,7 @@ export function TwinsPage() {
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreated(null);
+    setCreating(true);
     try {
       await api.post<Twin>('/twins/', { name, kind, domain });
       setCreated(name);
@@ -47,6 +51,8 @@ export function TwinsPage() {
       await load();
     } catch (e) {
       setErr(`Could not create twin “${name}”: ${describe(e)}`);
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -85,7 +91,9 @@ export function TwinsPage() {
             <label htmlFor="twin-domain">Domain</label>
             <input id="twin-domain" value={domain} onChange={(e) => setDomain(e.target.value)} />
           </div>
-          <button className="primary" type="submit">Create</button>
+          <button className="primary" type="submit" disabled={creating}>
+            {creating ? 'Creating…' : 'Create'}
+          </button>
         </form>
         {created && <p className="muted small" role="status">Created twin “{created}”.</p>}
       </div>

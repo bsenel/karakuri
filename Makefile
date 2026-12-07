@@ -58,6 +58,7 @@ _secret:
 	  --from-literal=ANTHROPIC_API_KEY=$${ANTHROPIC_API_KEY} \
 	  --from-literal=KARAKURI_AUTH_JWT_SECRET=$${KARAKURI_AUTH_JWT_SECRET} \
 	  --from-literal=KARAKURI_AUTH_BOOTSTRAP_PASSWORD=$${KARAKURI_AUTH_BOOTSTRAP_PASSWORD:-""} \
+	  --from-literal=KARAKURI_METRICS_SCRAPE_TOKEN=$${KARAKURI_METRICS_SCRAPE_TOKEN:-""} \
 	  -n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
 
 _image-load-minikube:

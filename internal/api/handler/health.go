@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 
 	"github.com/bsenel/karakuri/internal/platform/llm"
@@ -13,12 +14,21 @@ type HealthHandler struct {
 	Providers *llm.Registry
 	Tools     *tools.Registry
 	Exporters *observability.ExporterRegistry
-	RepoPath  string
+	// Sections are further parts of the details response, keyed by name.
+	Sections map[string]any
 }
 
+// ServeHTTP is the public probe: without a login it says only that the server is
+// up, so an anonymous caller learns nothing about what runs behind it.
 func (h *HealthHandler) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok"})
+}
+
+// Details describes what the server runs with, for a logged-in caller.
+func (h *HealthHandler) Details(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	body := map[string]any{
 		"status":    "ok",
 		"providers": h.Providers.All(),
 		"adapters":  h.Tools.Status(), // [{slot, name, active}, ...]
@@ -29,6 +39,7 @@ func (h *HealthHandler) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		// like the tool does not exist.
 		"mcp":       h.Tools.MCPHealth(),
 		"exporters": h.Exporters.Names(),
-		"git":       map[string]any{"repo_path": h.RepoPath},
-	})
+	}
+	maps.Copy(body, h.Sections)
+	_ = json.NewEncoder(w).Encode(body)
 }

@@ -105,8 +105,11 @@ worker:
 #
 # All remote exporters are wrapped in RetryExporter (3 attempts, exp backoff)
 # so transient blips don't drop batches. Prometheus is pull-based: enabling
-# it exposes GET /metrics publicly on the server port (Prometheus scrapers
-# don't authenticate). Optional PROMETHEUS_PUSHGATEWAY_URL adds push mode.
+# it serves GET /metrics on the server port to scrapers presenting
+# `Authorization: Bearer <token>`. The token is KARAKURI_METRICS_SCRAPE_TOKEN in
+# karakuri-secrets, which the deployment loads into its env; the exporter is
+# enabled in deploy/karakuri.yaml, and the server refuses to start with it
+# enabled and no token. Optional PROMETHEUS_PUSHGATEWAY_URL adds push mode.
 observability:
   formats:
     metrics: ndjson      # ndjson | csv | parquet | json
