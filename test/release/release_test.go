@@ -185,6 +185,114 @@ func TestChartImageFollowsAppVersion(t *testing.T) {
 	}
 }
 
+// The published chart and ArgoCD have to pull; only a local cluster, which
+// loads its own build, overrides this.
+func TestChartPullsByDefault(t *testing.T) {
+	var values struct {
+		Image struct {
+			PullPolicy string `yaml:"pullPolicy"`
+		} `yaml:"image"`
+	}
+	if err := yaml.Unmarshal([]byte(readFile(t, "deploy/values.yaml")), &values); err != nil {
+		t.Fatalf("deploy/values.yaml does not parse: %v", err)
+	}
+	if values.Image.PullPolicy != "IfNotPresent" {
+		t.Errorf("deploy/values.yaml image.pullPolicy = %q, want IfNotPresent", values.Image.PullPolicy)
+	}
+}
+
+func TestMakefileLocalImageSetKeepsTheBuiltImage(t *testing.T) {
+	var assignment string
+	for _, line := range strings.Split(readFile(t, "Makefile"), "\n") {
+		if strings.HasPrefix(line, "LOCAL_IMAGE_SET") {
+			assignment = line
+		}
+	}
+	if assignment == "" {
+		t.Fatalf("Makefile does not assign LOCAL_IMAGE_SET")
+	}
+	for _, want := range []string{
+		"--set image.repository=karakuri",
+		"--set image.tag=latest",
+		"--set image.pullPolicy=Never",
+	} {
+		if !strings.Contains(assignment, want) {
+			t.Errorf("Makefile LOCAL_IMAGE_SET is missing %q", want)
+		}
+	}
+}
+
+func TestMakefileHelmTemplateRendersTheLocalImage(t *testing.T) {
+	_, rest, found := strings.Cut(readFile(t, "Makefile"), "\nhelm-template:")
+	if !found {
+		t.Fatalf("Makefile has no helm-template target")
+	}
+	recipe, _, _ := strings.Cut(rest, "\n\n")
+	if !strings.Contains(recipe, "$(LOCAL_IMAGE_SET)") {
+		t.Errorf("Makefile helm-template does not use $(LOCAL_IMAGE_SET)")
+	}
+}
+
+// The README sends a local install through the make targets, so that the image
+// overrides are written down in one place.
+func TestReadmeHelmCommandsUseTheMakeTargets(t *testing.T) {
+	readme := readFile(t, "README.md")
+	joined := strings.ReplaceAll(readme, "\\\n", " ")
+	for _, line := range strings.Split(joined, "\n") {
+		if !strings.Contains(line, "helm template") && !strings.Contains(line, "helm upgrade --install") {
+			continue
+		}
+		for _, field := range strings.Fields(line) {
+			if field == "deploy" {
+				t.Errorf("README.md runs helm on the chart directory without the local image overrides: %q", line)
+			}
+		}
+	}
+	_, section, found := strings.Cut(readme, "\n### Helm chart\n")
+	if !found {
+		t.Fatalf("README.md has no \"### Helm chart\" section")
+	}
+	section, _, _ = strings.Cut(section, "\n### ")
+	for _, want := range []string{"make helm-template", "make helm-up"} {
+		if !strings.Contains(section, want) {
+			t.Errorf("README.md's Helm chart section is missing %q", want)
+		}
+	}
+}
+
+// The Application tracks HEAD, whose appVersion need not name a published tag,
+// so it has to state the image it runs.
+func TestArgoCDApplicationStatesItsImage(t *testing.T) {
+	var app struct {
+		Spec struct {
+			Source struct {
+				Helm struct {
+					Parameters []struct {
+						Name  string `yaml:"name"`
+						Value string `yaml:"value"`
+					} `yaml:"parameters"`
+				} `yaml:"helm"`
+			} `yaml:"source"`
+		} `yaml:"spec"`
+	}
+	if err := yaml.Unmarshal([]byte(readFile(t, "deploy/argocd/application.yaml")), &app); err != nil {
+		t.Fatalf("deploy/argocd/application.yaml does not parse: %v", err)
+	}
+	set := map[string]string{}
+	for _, p := range app.Spec.Source.Helm.Parameters {
+		set[p.Name] = p.Value
+	}
+	for name, want := range map[string]string{
+		"image.repository": "karakuri",
+		"image.tag":        "latest",
+		"image.pullPolicy": "Never",
+	} {
+		if set[name] != want {
+			t.Errorf("deploy/argocd/application.yaml helm parameter %s = %q, want %q", name, set[name], want)
+		}
+	}
+}
+
 // localReplaceTargets returns the cleaned local paths that go.mod replaces
 // modules with (auth, quota/sql, ...).
 func localReplaceTargets(t *testing.T) []string {
