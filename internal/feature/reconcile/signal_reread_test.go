@@ -75,15 +75,15 @@ func TestAClearedSignalClearsTheBlockerAndResetsItsAttempts(t *testing.T) {
 
 		f.loops.remedy = "merge main into the branch, keep both sides, push"
 		f.listUnmergeable()
-		f.move(branchEnvironment, "tip-after-merge")
+		f.move(refEnvironment, "tip-after-merge")
 		f.again(t, obj.ID)
 		wantBlockers(t, f.state(t, obj.ID))
 
 		f.listUnmergeable("karakuri/phase-99-x")
 		f.loops.remedy = ""
-		f.move(branchEnvironment, "tip-after-main-moved")
+		f.move(refEnvironment, "tip-after-main-moved")
 		f.again(t, obj.ID)
-		if b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeablePR, "karakuri/phase-99-x"); b.Attempts != 0 {
+		if b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, "karakuri/phase-99-x"); b.Attempts != 0 {
 			t.Errorf("attempts = %d on a branch that became unmergeable again, want 0", b.Attempts)
 		}
 	})
@@ -180,14 +180,14 @@ func TestARefusedRemedyIsNeverStoredForAListedBlocker(t *testing.T) {
 	f.loops.refused = "action outside the bounds' limits"
 	f.loops.remedy = outsideLimitsRemedy
 	f.listUnmergeable("karakuri/phase-99-x")
-	holdBlocker(t, f, obj, attempted(reconcile.BlockerUnmergeablePR, "karakuri/phase-99-x", 2, 0))
+	holdBlocker(t, f, obj, attempted(reconcile.BlockerUnmergeable, "karakuri/phase-99-x", 2, 0))
 
 	f.pass(t, obj.ID, reconcile.TriggerManual)
 	st := f.state(t, obj.ID)
-	if b := blockerOn(t, st, reconcile.BlockerUnmergeablePR, "karakuri/phase-99-x"); b.Attempts != 1 {
+	if b := blockerOn(t, st, reconcile.BlockerUnmergeable, "karakuri/phase-99-x"); b.Attempts != 1 {
 		t.Errorf("attempts = %d, want 1", b.Attempts)
 	}
-	if got := remediesOf(t, f, streamAgent(f, obj), reconcile.BlockerUnmergeablePR); len(got) != 0 {
+	if got := remediesOf(t, f, streamAgent(f, obj), reconcile.BlockerUnmergeable); len(got) != 0 {
 		t.Errorf("stored %+v for a refused remedy", got)
 	}
 }

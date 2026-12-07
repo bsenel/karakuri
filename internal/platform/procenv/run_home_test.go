@@ -97,3 +97,133 @@ func TestRunHomeCleanupReportsARemovalThatFailed(t *testing.T) {
 		t.Errorf("a failed removal of %q was not reported; log: %q", home, logs.String())
 	}
 }
+
+// serverHomeWithLogins makes a server HOME that holds Claude Code's and gh's
+// configuration directories, and clears the variables that would name them.
+func serverHomeWithLogins(t *testing.T) string {
+	t.Helper()
+	serverHome := t.TempDir()
+	for _, dir := range []string{".claude", filepath.Join(".config", "gh")} {
+		if err := os.MkdirAll(filepath.Join(serverHome, dir), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", serverHome)
+	unsetLoginVars(t)
+	return serverHome
+}
+
+// unsetLoginVars removes the variables that name a login directory; t.Setenv
+// registers the restore, os.Unsetenv makes them truly unset.
+func unsetLoginVars(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{"CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR", "XDG_CONFIG_HOME"} {
+		t.Setenv(name, "")
+		_ = os.Unsetenv(name)
+	}
+}
+
+// A deployment whose logins live in the operator's home sets neither
+// CLAUDE_CONFIG_DIR nor GH_CONFIG_DIR; the run still gets them, from the
+// server's home, while its own HOME is a new directory.
+func TestRunHomeKeepsTheServersClaudeAndGhLogins(t *testing.T) {
+	serverHome := serverHomeWithLogins(t)
+	env, cleanup, err := RunHome(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	if got, want := env["CLAUDE_CONFIG_DIR"], filepath.Join(serverHome, ".claude"); got != want {
+		t.Errorf("CLAUDE_CONFIG_DIR = %q, want %q", got, want)
+	}
+	if got, want := env["GH_CONFIG_DIR"], filepath.Join(serverHome, ".config", "gh"); got != want {
+		t.Errorf("GH_CONFIG_DIR = %q, want %q", got, want)
+	}
+	if env["HOME"] == serverHome || env["HOME"] == "" {
+		t.Errorf("HOME = %q, want the run's own directory, not the server's %q", env["HOME"], serverHome)
+	}
+}
+
+func TestRunHomeGhLoginFollowsXDGConfigHome(t *testing.T) {
+	serverHomeWithLogins(t)
+	xdg := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(xdg, "gh"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	env, cleanup, err := RunHome(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	if got, want := env["GH_CONFIG_DIR"], filepath.Join(xdg, "gh"); got != want {
+		t.Errorf("GH_CONFIG_DIR = %q, want %q", got, want)
+	}
+}
+
+// A directory that does not exist is not passed: the variable would point gh
+// and Claude Code at nothing.
+func TestRunHomeSkipsLoginDirectoriesThatDoNotExist(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	unsetLoginVars(t)
+	env, cleanup, err := RunHome(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	for _, name := range []string{"CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR"} {
+		if v, ok := env[name]; ok {
+			t.Errorf("%s = %q passed although the directory does not exist", name, v)
+		}
+	}
+}
+
+// gh without a keyring logs in through GH_TOKEN: the run gets it by name, from
+// GITHUB_TOKEN when the server has no GH_TOKEN, and GH_TOKEN wins when both are set.
+func TestRunHomeNamesGHTokenForTheRun(t *testing.T) {
+	cases := []struct {
+		name, ghToken, githubToken, want string
+		wantSet                          bool
+	}{
+		{"from GITHUB_TOKEN", "", "from-github-token", "from-github-token", true},
+		{"GH_TOKEN wins", "from-gh-token", "from-github-token", "from-gh-token", true},
+		{"neither set", "", "", "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			serverHomeWithLogins(t)
+			t.Setenv("GH_TOKEN", c.ghToken)
+			t.Setenv("GITHUB_TOKEN", c.githubToken)
+			if c.ghToken == "" {
+				_ = os.Unsetenv("GH_TOKEN")
+			}
+			if c.githubToken == "" {
+				_ = os.Unsetenv("GITHUB_TOKEN")
+			}
+			env, cleanup, err := RunHome(context.Background(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(cleanup)
+			got, ok := env["GH_TOKEN"]
+			if ok != c.wantSet || got != c.want {
+				t.Errorf("GH_TOKEN passed = %v, matches expectation = %v (value not printed)", ok, got == c.want)
+			}
+		})
+	}
+}
+
+// A value the server sets explicitly wins over the default from its home.
+func TestRunHomeExplicitLoginDirectoriesWin(t *testing.T) {
+	serverHomeWithLogins(t)
+	t.Setenv("CLAUDE_CONFIG_DIR", "/explicit/claude")
+	t.Setenv("GH_CONFIG_DIR", "/explicit/gh")
+	env, cleanup, err := RunHome(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	if env["CLAUDE_CONFIG_DIR"] != "/explicit/claude" || env["GH_CONFIG_DIR"] != "/explicit/gh" {
+		t.Errorf("explicit values lost: CLAUDE_CONFIG_DIR=%q GH_CONFIG_DIR=%q", env["CLAUDE_CONFIG_DIR"], env["GH_CONFIG_DIR"])
+	}
+}

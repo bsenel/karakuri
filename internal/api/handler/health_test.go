@@ -22,7 +22,7 @@ func TestHealthHandler(t *testing.T) {
 
 	h := &handler.HealthHandler{
 		Providers: reg, Tools: tools.NewRegistry(), Exporters: exporters,
-		RepoPath: ".",
+		Sections: map[string]any{"git": map[string]any{"repo_path": "."}},
 	}
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
 	w := httptest.NewRecorder()
@@ -46,7 +46,7 @@ func TestHealthHandlerPublicAndDetails(t *testing.T) {
 		Providers: llm.NewRegistry(nil),
 		Tools:     tools.NewRegistry(),
 		Exporters: observability.NewExporterRegistry(),
-		RepoPath:  "/srv/karakuri",
+		Sections:  map[string]any{"git": map[string]any{"repo_path": "/srv/karakuri"}},
 	}
 	get := func(t *testing.T, serve http.HandlerFunc, path string) map[string]any {
 		t.Helper()

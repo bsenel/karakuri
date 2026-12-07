@@ -163,7 +163,7 @@ limit stays as it is.`
 <request-id> is a qr_... ID from "krk quota requests list --status pending".`,
 		Example: example,
 		Args:    cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Post("/quota/requests/"+args[0]+"/decide", map[string]any{
 				"approve": verb == "approve",
 				"note":    note,
@@ -175,6 +175,9 @@ limit stays as it is.`
 				return fmt.Errorf("%s quota request %s: %s\n`krk quota requests list` shows each request and its state", verb, args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
+			if output == "pretty" {
+				fmt.Fprintf(c.ErrOrStderr(), "quota request %s: %sed\n", args[0], strings.TrimSuffix(verb, "e"))
+			}
 			return nil
 		},
 	}

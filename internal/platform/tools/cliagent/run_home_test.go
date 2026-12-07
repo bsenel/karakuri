@@ -327,6 +327,22 @@ func TestRunHomeClaudeConfigDirReachesTheClaudeAgent(t *testing.T) {
 	}
 }
 
+// Without a keyring and without a token in hosts.yml, gh logs in only through
+// GH_TOKEN. The server holds the token as GITHUB_TOKEN (config fills it from
+// `gh auth token` at startup), so the run is given GH_TOKEN by name, through the
+// Claude Code launcher too. The value is never printed here.
+func TestRunHomeClaudeAgentGhWorksThroughGHTokenWithoutKeyring(t *testing.T) {
+	r := newRunHome(t)
+	t.Setenv("GITHUB_TOKEN", "step8-token-value")
+	unset(t, "GH_TOKEN")
+	ghStub := filepath.Join(filepath.Dir(r.agent), "stubs", "gh")
+	writeScript(t, ghStub, "[ -n \"$GH_TOKEN\" ] || { echo 'no token and no keyring' >&2; exit 1; }\necho 'Logged in to github.com'\n")
+	r.delegate(t, allAdapters["claude_code"], nil)
+	if code := strings.TrimSpace(r.read(t, "gh.code")); code != "0" {
+		t.Errorf("gh auth status exited %s without GH_TOKEN reaching the run: %s", code, r.read(t, "gh"))
+	}
+}
+
 // The Go cache variables are given explicit values, so a build does not land in
 // the run's throw-away HOME.
 func TestRunHomeGoCacheVariablesAreExplicitForTheCodingAgent(t *testing.T) {

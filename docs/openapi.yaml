@@ -6820,7 +6820,7 @@ components:
                 type: string
               title:
                 type: string
-              waiting_pull_requests:
+              waiting_proposals:
                 items:
                   additionalProperties: false
                   properties:

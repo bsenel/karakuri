@@ -59,7 +59,7 @@ type Call struct {
 	// credential is issued. The call is charged and audited as any other.
 	Unrouted bool
 	// Params is read after the call runs, so an entry the call adds (a
-	// worktree path) reaches the audit row.
+	// workspace path) reaches the audit row.
 	Params map[string]any
 
 	// LoopID names the loop in the quota log lines.
@@ -444,7 +444,7 @@ func (g *Gateway) Call(ctx context.Context, call Call, perform Perform) (environ
 	}
 	if err != nil {
 		// What the call reported beside its error stays: a coding agent
-		// refused for quota still names the salvage branch its edits went to
+		// refused for quota still names the salvage ref its edits went to
 		// (Phase 40 step 8).
 		result.Success = false
 		if result.Error == "" {

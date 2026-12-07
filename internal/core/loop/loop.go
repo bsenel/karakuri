@@ -52,24 +52,24 @@ type Unblock struct {
 	FirstSeen time.Time
 	LastSeen  time.Time
 	Remedy    string
-	// PullRequest is the number of the stream's open pull request, 0 where it
-	// has none. The planner is told to post its diagnosis there (step 14b).
-	PullRequest int
+	// Proposal is the number of the stream's open proposal, 0 where it has
+	// none. The planner is told to post its diagnosis there (step 14b).
+	Proposal int
 	// Recalled are the confirmed remedies stored for blockers of Kind, shown
 	// to the planner as hints that give no authority (step 14b).
 	Recalled []string
 }
 
-// Resume is the stream's branch and the work the cut-off pass left unsettled,
+// Resume is the stream's line of work and the work the cut-off pass left unsettled,
 // so the next pass plans only what is left.
 type Resume struct {
-	// Branch is the stream's branch the cut-off pass worked on.
-	Branch string
-	// Commits are the commits on Branch ahead of its base. Meaningful only
+	// Ref is the stream's line of work the cut-off pass worked on.
+	Ref string
+	// Commits are the commits on Ref ahead of its base. Meaningful only
 	// when CommitsUnreadable is empty: an empty list then means none.
 	Commits []string
 	// CommitsUnreadable says why the commits could not be read; set, the
-	// planner is told it does not know what the branch holds.
+	// planner is told it does not know what Ref holds.
 	CommitsUnreadable string
 	// Unsettled are the ids of the success criteria the cut-off pass had not
 	// settled as met.

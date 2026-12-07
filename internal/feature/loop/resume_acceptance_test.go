@@ -159,7 +159,7 @@ func TestThePassAfterAQuotaCutOffFinishesTheWorkOnTheSameBranchWithOnePullReques
 	env.quotaOut = false
 	env.acts = nil
 	env.mu.Unlock()
-	req.Resume = &coreloop.Resume{Branch: resumeBranch, Commits: held, Unsettled: []string{"pull-request"}}
+	req.Resume = &coreloop.Resume{Ref: resumeBranch, Commits: held, Unsettled: []string{"pull-request"}}
 
 	second, err := svc.Run(context.Background(), req)
 	if err != nil {

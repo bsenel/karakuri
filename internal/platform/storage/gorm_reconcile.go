@@ -49,7 +49,7 @@ func (s *GORMStorage) SaveReconcileState(ctx context.Context, st reconcile.State
 		BlockersJSON:        jsonArray(st.Blockers),
 		HandoversJSON:       jsonArray(st.Handovers),
 		ClearsJSON:          jsonArray(st.Clears),
-		BranchSHA:           st.BranchSHA,
+		BranchSHA:           st.TipSHA,
 		StalledPasses:       st.StalledPasses,
 
 		Autonomy:  string(st.Autonomy),
@@ -328,7 +328,7 @@ func reconcileStateFromModel(m schema.ReconcileStateModel) reconcile.State {
 		Blockers:            blockers,
 		Handovers:           handovers,
 		Clears:              clears,
-		BranchSHA:           m.BranchSHA,
+		TipSHA:              m.BranchSHA,
 		StalledPasses:       m.StalledPasses,
 
 		Autonomy:  objective.AutonomyLevel(m.Autonomy),
