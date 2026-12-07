@@ -12,6 +12,9 @@ FROM golang:1.26-bookworm@sha256:9fdc884aacc3bec89b20ffc69f4bb369c78210e3e4f6003
 
 WORKDIR /src
 COPY go.mod go.sum ./
+# go.mod replaces these modules with local paths, so go mod download needs them.
+COPY auth/ ./auth/
+COPY quota/ ./quota/
 RUN go mod download
 
 # The Go binary embeds web/dist via //go:embed (web/embed.go). The build context
