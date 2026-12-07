@@ -752,6 +752,8 @@ helm upgrade --install karakuri deploy -n karakuri  # install/upgrade
 helm package deploy                                 # produce karakuri-0.1.0.tgz
 ```
 
+**Install a release.** Binaries, the container image and the chart of a tagged release, with checksums and known issues: [`docs/release.md`](docs/release.md).
+
 ### Single source of truth
 
 `deploy/karakuri.yaml` is the canonical server config (`/data/`-paths). The Dockerfile `COPY`s it into the image; the chart's ConfigMap template reads the same file via `.Files.Get`. No drift is possible. The local-dev config (`./karakuri.db` paths) remains at `config/default.yaml` for `go run`.
