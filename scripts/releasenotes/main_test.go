@@ -84,7 +84,7 @@ func TestRenderNonConventionalSubjectIsKept(t *testing.T) {
 func TestRenderKeepsInputOrderWithinHeading(t *testing.T) {
 	notes := render("v1.1.0", "v1.0.0", []string{"fix: zebra", "fix: apple", "fix: mango"})
 	z, a, m := indexOf(t, notes, "zebra"), indexOf(t, notes, "apple"), indexOf(t, notes, "mango")
-	if !(z < a && a < m) {
+	if z >= a || a >= m {
 		t.Errorf("input order lost:\n%s", notes)
 	}
 }
