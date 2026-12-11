@@ -35,6 +35,7 @@ func (h *ReconcileHandler) Declare(w http.ResponseWriter, r *http.Request) {
 		Cadence  *objective.Cadence  `json:"cadence"`
 		Autonomy *objective.Autonomy `json:"autonomy"`
 		Budget   *objective.Budget   `json:"budget"`
+		Branches []string            `json:"branches"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -78,6 +79,11 @@ func (h *ReconcileHandler) Declare(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if err := objective.ValidateBranchPatterns(req.Branches); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
 	obj.Mode = objective.ModeStanding
 	obj.Cadence = req.Cadence
 	obj.Autonomy = req.Autonomy
@@ -85,6 +91,8 @@ func (h *ReconcileHandler) Declare(w http.ResponseWriter, r *http.Request) {
 	// one that was there, because the body is the whole declaration and an
 	// operator clearing a ceiling should not need a separate call.
 	obj.Budget = req.Budget
+	// Total too: a declaration that names no branches gives up any claim.
+	obj.Branches = req.Branches
 	if err := h.Store.SaveObjective(r.Context(), obj); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -115,6 +123,8 @@ func (h *ReconcileHandler) Undeclare(w http.ResponseWriter, r *http.Request) {
 	obj.Mode = objective.ModeOneshot
 	obj.Cadence = nil
 	obj.Autonomy = nil
+	// A one-shot objective has no stream to share, so it claims no branch.
+	obj.Branches = nil
 	if err := h.Store.SaveObjective(r.Context(), obj); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

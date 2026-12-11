@@ -95,6 +95,34 @@ func blockerBefore(a, b reconcile.Blocker) bool {
 	return a.Subject < b.Subject
 }
 
+// answeredRefs keeps the refs of refs that obj answers for among the standing
+// objectives (objective.AnswersForBranch). Two objectives can share a stream's
+// list of unmergeable pull requests; a blocker raised on one the objective may
+// not touch would only spend its attempts and stop it. A store that cannot
+// list the other objectives keeps every ref, as before branches could be
+// claimed: a blocker too many is shown, a missed one is not.
+func (s *Service) answeredRefs(ctx context.Context, obj objective.Objective, refs []string) []string {
+	if len(refs) == 0 {
+		return refs
+	}
+	var others []objective.Objective
+	if len(obj.Branches) == 0 {
+		var err error
+		others, err = s.store.ListObjectives(ctx, storage.ObjectiveFilter{Mode: string(objective.ModeStanding)})
+		if err != nil {
+			slog.Warn("reconcile: listing standing objectives for branch claims failed; keeping every unmergeable ref", "objective_id", obj.ID, "error", err)
+			return refs
+		}
+	}
+	kept := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		if obj.AnswersForBranch(ref, others) {
+			kept = append(kept, ref)
+		}
+	}
+	return kept
+}
+
 // noProgressPasses is how many passes that had work, with no new commit on the
 // stream's ref, make the stream blocked with no_progress (Phase 40 step
 // 14a). No objective or template field declares it yet, so it is a constant.
