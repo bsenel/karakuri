@@ -98,6 +98,20 @@ func TestRunHomeCleanupReportsARemovalThatFailed(t *testing.T) {
 	}
 }
 
+// pinGoCaches sets the Go cache variables, so RunHome runs no `go env` while
+// HOME is a test's temporary directory: a `go` started there writes Go
+// telemetry under $HOME/.config/go/telemetry from a child that can outlive
+// the call, and t.TempDir's cleanup then fails with "directory not empty"
+// (seen in CI on TestRunHomeKeepsTheServersClaudeAndGhLogins and
+// TestRunHomeExplicitLoginDirectoriesWin).
+func pinGoCaches(t *testing.T) {
+	t.Helper()
+	cache := t.TempDir()
+	for _, name := range goEnvNames {
+		t.Setenv(name, filepath.Join(cache, name))
+	}
+}
+
 // serverHomeWithLogins makes a server HOME that holds Claude Code's and gh's
 // configuration directories, and clears the variables that would name them.
 func serverHomeWithLogins(t *testing.T) string {
@@ -110,6 +124,7 @@ func serverHomeWithLogins(t *testing.T) string {
 	}
 	t.Setenv("HOME", serverHome)
 	unsetLoginVars(t)
+	pinGoCaches(t)
 	return serverHome
 }
 
@@ -166,6 +181,7 @@ func TestRunHomeGhLoginFollowsXDGConfigHome(t *testing.T) {
 func TestRunHomeSkipsLoginDirectoriesThatDoNotExist(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	unsetLoginVars(t)
+	pinGoCaches(t)
 	env, cleanup, err := RunHome(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -230,7 +246,7 @@ func TestRunHomeExplicitLoginDirectoriesWin(t *testing.T) {
 
 // gitConfigHome makes a server HOME holding the git configuration files named
 // in files (relative paths), with the variables that would name them cleared
-// and the Go cache variables set, so RunHome runs no `go env` inside it.
+// and the Go caches pinned.
 func gitConfigHome(t *testing.T, files ...string) string {
 	t.Helper()
 	serverHome := t.TempDir()
@@ -245,10 +261,7 @@ func gitConfigHome(t *testing.T, files ...string) string {
 	}
 	t.Setenv("HOME", serverHome)
 	unsetLoginVars(t)
-	cache := t.TempDir()
-	for _, name := range goEnvNames {
-		t.Setenv(name, filepath.Join(cache, name))
-	}
+	pinGoCaches(t)
 	return serverHome
 }
 
