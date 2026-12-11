@@ -94,7 +94,7 @@ describe('QuotaUsage', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
-    expect(await screen.findByText('No tiers are counted for this twin.')).toBeInTheDocument();
+    expect(await screen.findByText(/No tiers are counted for this twin yet\. Limits lists the tiers/)).toBeInTheDocument();
   });
 
   it('announces a failure to read usage', async () => {
