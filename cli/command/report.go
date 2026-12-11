@@ -324,12 +324,11 @@ func reportDeleteCmd() *cobra.Command {
   krk report delete <id>`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			if _, _, err := api.Delete("/reports/" + args[0]); err != nil {
+			_, status, err := api.Delete("/reports/" + args[0])
+			if err != nil {
 				return err
 			}
-			if output != "quiet" {
-				fmt.Fprintf(c.OutOrStdout(), "digest schedule %s deleted\n", args[0])
-			}
+			saySucceeded(c, status, "digest schedule %s deleted", args[0])
 			return nil
 		},
 	}
