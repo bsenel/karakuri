@@ -7,6 +7,7 @@ package reconcile
 // branches it claims, or, claiming none, for those no other objective claims.
 
 import (
+	"context"
 	"testing"
 
 	"github.com/bsenel/karakuri/internal/core/objective"
@@ -87,4 +88,55 @@ func TestAnObjectiveAloneOnItsStreamKeepsEveryUnmergeableBranch(t *testing.T) {
 		reconcile.Blocker{Kind: reconcile.BlockerUnmergeable, Subject: claimedBranch, Count: 1},
 		reconcile.Blocker{Kind: reconcile.BlockerUnmergeable, Subject: unclaimedBranch, Count: 1},
 	)
+}
+
+// A pass that stops at a checkpoint settles nothing, but a ref the fresh sense
+// no longer lists is no longer unmergeable. On 2026-12-11 main delivery kept a
+// blocker on a ref whose proposal had been merged: every pass escalated, the
+// blocker never cleared, each brief counted an attempt, and the stream was
+// stopped after every resume.
+func TestAnUnlistedUnmergeableBlockerClearsOnAnEscalatedPass(t *testing.T) {
+	f, obj := blockerFixture(t)
+	st := f.state(t, obj.ID)
+	st.Blockers = []reconcile.Blocker{
+		{Kind: reconcile.BlockerUnmergeable, Subject: unclaimedBranch, Count: 1, Attempts: 2, FirstSeen: t0, LastSeen: t0},
+	}
+	if err := f.store.SaveReconcileState(context.Background(), st); err != nil {
+		t.Fatalf("save state: %v", err)
+	}
+	f.listUnmergeable()
+	f.loops.paused = true
+	f.loops.checkpoint = "cp-1"
+
+	f.pass(t, obj.ID, reconcile.TriggerManual)
+
+	got := f.state(t, obj.ID)
+	if len(got.Blockers) != 0 {
+		t.Errorf("blockers = %+v, want none: %s is no longer listed", got.Blockers, unclaimedBranch)
+	}
+	if got.Paused {
+		t.Errorf("the stream was stopped (%q) for a blocker that is gone", got.PausedReason)
+	}
+}
+
+// A ref still listed keeps its blocker on an escalated pass, as before.
+func TestAListedUnmergeableBlockerStaysOnAnEscalatedPass(t *testing.T) {
+	f, obj := blockerFixture(t)
+	st := f.state(t, obj.ID)
+	st.Blockers = []reconcile.Blocker{
+		{Kind: reconcile.BlockerUnmergeable, Subject: unclaimedBranch, Count: 1, FirstSeen: t0, LastSeen: t0},
+	}
+	if err := f.store.SaveReconcileState(context.Background(), st); err != nil {
+		t.Fatalf("save state: %v", err)
+	}
+	f.listUnmergeable(unclaimedBranch)
+	f.loops.paused = true
+	f.loops.checkpoint = "cp-1"
+
+	f.pass(t, obj.ID, reconcile.TriggerManual)
+
+	got := f.state(t, obj.ID)
+	if len(got.Blockers) != 1 || got.Blockers[0].Subject != unclaimedBranch {
+		t.Errorf("blockers = %+v, want the one on %s", got.Blockers, unclaimedBranch)
+	}
 }
