@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -64,7 +65,7 @@ func reportCreateCmd() *cobra.Command {
 			if len(quiet) > 0 {
 				cadence["quiet"] = quiet
 			}
-			data, _, err := api.Post("/reports", map[string]any{
+			data, status, err := api.Post("/reports", map[string]any{
 				"twin_id":         twinID,
 				"cadence":         cadence,
 				"channel":         channel,
@@ -75,6 +76,9 @@ func reportCreateCmd() *cobra.Command {
 			})
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("create report: %s\nRun 'krk report create --help' for the flags and examples", refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil
