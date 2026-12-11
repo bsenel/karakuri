@@ -155,7 +155,7 @@ func loginDirVars() map[string]string {
 // neither is a regular file.
 func gitGlobalConfig(home, xdg string) string {
 	for _, file := range []string{filepath.Join(home, ".gitconfig"), filepath.Join(xdg, "git", "config")} {
-		if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() {
+		if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() { // #nosec G703 -- the server's own HOME and XDG_CONFIG_HOME, set by the operator; only stat'd, never opened
 			return file
 		}
 	}
