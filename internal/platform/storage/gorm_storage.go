@@ -183,8 +183,8 @@ func (s *GORMStorage) SaveObjective(ctx context.Context, o objective.Objective) 
 		budgetJ, _ = json.Marshal(o.Budget)
 	}
 	var branchesJ []byte
-	if len(o.Branches) > 0 {
-		branchesJ, _ = json.Marshal(o.Branches)
+	if len(o.Refs) > 0 {
+		branchesJ, _ = json.Marshal(o.Refs)
 	}
 	return s.db.WithContext(ctx).Save(&schema.ObjectiveModel{
 		ID: string(o.ID), Title: o.Title, Description: o.Description, Domain: o.Domain,
@@ -193,7 +193,7 @@ func (s *GORMStorage) SaveObjective(ctx context.Context, o objective.Objective) 
 		CriteriaJSON: string(critJ), ConstraintsJSON: string(constrJ), ParentID: parentID,
 		Status: string(o.Status),
 		Mode:   string(o.Mode), CadenceJSON: string(cadenceJ), AutonomyJSON: string(autonomyJ),
-		BudgetJSON: string(budgetJ), BranchesJSON: string(branchesJ), AgentID: o.AgentID, TemplateID: o.TemplateID,
+		BudgetJSON: string(budgetJ), RefsJSON: string(branchesJ), AgentID: o.AgentID, TemplateID: o.TemplateID,
 	}).Error
 }
 
@@ -269,8 +269,8 @@ func objectiveFromModel(m schema.ObjectiveModel) objective.Objective {
 		}
 	}
 	var branches []string
-	if m.BranchesJSON != "" {
-		_ = json.Unmarshal([]byte(m.BranchesJSON), &branches)
+	if m.RefsJSON != "" {
+		_ = json.Unmarshal([]byte(m.RefsJSON), &branches)
 	}
 	return objective.Objective{
 		ID: objective.ObjectiveID(m.ID), Title: m.Title, Description: m.Description,
@@ -282,7 +282,7 @@ func objectiveFromModel(m schema.ObjectiveModel) objective.Objective {
 		Cadence:  cadence,
 		Autonomy: autonomy,
 		Budget:   budget,
-		Branches: branches,
+		Refs:     branches,
 		AgentID:  m.AgentID, TemplateID: m.TemplateID,
 		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
 	}

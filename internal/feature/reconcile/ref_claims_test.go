@@ -28,7 +28,7 @@ func claimingStreams(t *testing.T) (*fixture, objective.Objective, objective.Obj
 		Status:   objective.StatusActive,
 		Cadence:  &objective.Cadence{Every: "1h"},
 		Autonomy: &objective.Autonomy{Level: objective.AutonomyAct, Ceiling: objective.AutonomyAct},
-		Branches: []string{"karakuri/phase-47-*"},
+		Refs:     []string{"karakuri/phase-47-*"},
 	})
 	f.listUnmergeable(claimedBranch, unclaimedBranch)
 	return f, wide, narrow
@@ -67,7 +67,7 @@ func TestABlockerOnABranchAnotherObjectiveClaimsLaterClears(t *testing.T) {
 		Status:   objective.StatusActive,
 		Cadence:  &objective.Cadence{Every: "1h"},
 		Autonomy: &objective.Autonomy{Level: objective.AutonomyAct, Ceiling: objective.AutonomyAct},
-		Branches: []string{"karakuri/phase-47-*"},
+		Refs:     []string{"karakuri/phase-47-*"},
 	})
 	f.move(refEnvironment, "tip-after-claim")
 	f.again(t, wide.ID)

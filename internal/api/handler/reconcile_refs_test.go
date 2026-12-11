@@ -44,15 +44,15 @@ func declareStanding(t *testing.T, w *pauseAuditWorld, body string) *httptest.Re
 
 func TestDeclareStandingStoresTheClaimedBranches(t *testing.T) {
 	w := newBranchesWorld(t)
-	if rec := declareStanding(t, w, `{"cadence":{"every":"1h"},"branches":["karakuri/phase-47-*"]}`); rec.Code != http.StatusOK {
+	if rec := declareStanding(t, w, `{"cadence":{"every":"1h"},"refs":["karakuri/phase-47-*"]}`); rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body.String())
 	}
 	obj, err := w.store.GetObjective(context.Background(), pauseAuditObjective)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"karakuri/phase-47-*"}; !slices.Equal(obj.Branches, want) {
-		t.Errorf("Branches = %q, want %q", obj.Branches, want)
+	if want := []string{"karakuri/phase-47-*"}; !slices.Equal(obj.Refs, want) {
+		t.Errorf("Refs = %q, want %q", obj.Refs, want)
 	}
 
 	// Total: a later declaration without branches gives the claim up.
@@ -63,15 +63,15 @@ func TestDeclareStandingStoresTheClaimedBranches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if obj.Branches != nil {
-		t.Errorf("Branches = %q after a declaration without branches, want none", obj.Branches)
+	if obj.Refs != nil {
+		t.Errorf("Refs = %q after a declaration without branches, want none", obj.Refs)
 	}
 }
 
 func TestDeclareStandingRefusesABranchPatternThatClaimsNothing(t *testing.T) {
 	for _, body := range []string{
-		`{"cadence":{"every":"1h"},"branches":[""]}`,
-		`{"cadence":{"every":"1h"},"branches":["karakuri/[phase"]}`,
+		`{"cadence":{"every":"1h"},"refs":[""]}`,
+		`{"cadence":{"every":"1h"},"refs":["karakuri/[phase"]}`,
 	} {
 		w := newBranchesWorld(t)
 		if rec := declareStanding(t, w, body); rec.Code != http.StatusBadRequest {
@@ -81,8 +81,8 @@ func TestDeclareStandingRefusesABranchPatternThatClaimsNothing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if obj.Branches != nil {
-			t.Errorf("body %s: Branches = %q stored although refused", body, obj.Branches)
+		if obj.Refs != nil {
+			t.Errorf("body %s: Refs = %q stored although refused", body, obj.Refs)
 		}
 	}
 }

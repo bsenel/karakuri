@@ -42,7 +42,7 @@ func objectiveStandingCmd() *cobra.Command {
 	var (
 		sense, every, cronExpr, dailyAt, timezone string
 		resync, minInterval                       string
-		quiet, branches                           []string
+		quiet, refs                               []string
 		autonomy, ceiling                         string
 		promoteAfter                              int
 		demoteOnFailure                           bool
@@ -73,10 +73,11 @@ yet. Running out of money is not a failure and needs no operator — sensing
 continues, the circuit breaker never sees it, earned autonomy survives, and the
 daily ceiling clears itself at UTC midnight.
 
-Two standing objectives made from one template share a stream: its branches
-and its list of pull requests that cannot be merged. --branch claims branches
-for this one. An objective that claims some answers only for those; one that
-claims none answers for every branch no other standing objective claims.`,
+Two standing objectives made from one template share a stream: its refs (in
+the software pack, its branches) and its list of those whose proposal cannot
+be merged. --ref claims refs for this one. An objective that claims some
+answers only for those; one that claims none answers for every ref no other
+standing objective claims.`,
 		Example: `  # Watch a repository and propose fixes, never acting on its own
   krk objective standing obj_123 --sense 15m --autonomy propose
 
@@ -93,7 +94,7 @@ claims none answers for every branch no other standing objective claims.`,
 
   # A second delivery stream that answers only for Phase 47's branches
   krk objective standing obj_456 --sense 10m --autonomy propose \
-      --branch 'karakuri/phase-47-*'`,
+      --ref 'karakuri/phase-47-*'`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			if err := checkAutonomyLevel("--autonomy", autonomy, args[0]); err != nil {
@@ -151,8 +152,8 @@ claims none answers for every branch no other standing objective claims.`,
 				}
 				body["budget"] = b
 			}
-			if len(branches) > 0 {
-				body["branches"] = branches
+			if len(refs) > 0 {
+				body["refs"] = refs
 			}
 
 			data, status, err := api.Put("/objectives/"+args[0]+"/standing", body)
@@ -171,7 +172,7 @@ claims none answers for every branch no other standing objective claims.`,
 	cmd.Flags().StringVar(&timezone, "timezone", "", "IANA timezone for --cron and --daily-at (default UTC)")
 	cmd.Flags().StringVar(&resync, "resync", "", "Reconcile at least this often even with no drift, e.g. 24h; empty = only drift or the schedule triggers one")
 	cmd.Flags().StringVar(&minInterval, "min-interval", "", "Floor between reconciles whatever asked for one, e.g. 10m; empty = no floor")
-	cmd.Flags().StringArrayVar(&branches, "branch", nil, "Claim the branches matching this pattern for this objective, e.g. 'karakuri/phase-47-*' (* stays within one path segment); repeatable. Default: claim none")
+	cmd.Flags().StringArrayVar(&refs, "ref", nil, "Claim the refs (branches) matching this pattern for this objective, e.g. 'karakuri/phase-47-*' (* stays within one path segment); repeatable. Default: claim none")
 	cmd.Flags().StringSliceVar(&quiet, "quiet", nil, "Blackout windows as HH:MM-HH:MM; work is deferred to the opening, never dropped")
 	cmd.Flags().StringVar(&autonomy, "autonomy", "", "Starting level: sense|propose|act_with_notice|act (default propose)")
 	cmd.Flags().StringVar(&ceiling, "ceiling", "", "Highest level it may ever earn (default: its starting level)")

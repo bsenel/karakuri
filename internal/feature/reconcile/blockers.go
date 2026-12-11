@@ -96,27 +96,27 @@ func blockerBefore(a, b reconcile.Blocker) bool {
 }
 
 // answeredRefs keeps the refs of refs that obj answers for among the standing
-// objectives (objective.AnswersForBranch). Two objectives can share a stream's
-// list of unmergeable pull requests; a blocker raised on one the objective may
-// not touch would only spend its attempts and stop it. A store that cannot
-// list the other objectives keeps every ref, as before branches could be
-// claimed: a blocker too many is shown, a missed one is not.
+// objectives (objective.AnswersForRef). Two objectives can share a stream's
+// list of refs whose proposal cannot be merged; a blocker raised on one the
+// objective may not touch would only spend its attempts and stop it. A store
+// that cannot list the other objectives keeps every ref, as before refs could
+// be claimed: a blocker too many is shown, a missed one is not.
 func (s *Service) answeredRefs(ctx context.Context, obj objective.Objective, refs []string) []string {
 	if len(refs) == 0 {
 		return refs
 	}
 	var others []objective.Objective
-	if len(obj.Branches) == 0 {
+	if len(obj.Refs) == 0 {
 		var err error
 		others, err = s.store.ListObjectives(ctx, storage.ObjectiveFilter{Mode: string(objective.ModeStanding)})
 		if err != nil {
-			slog.Warn("reconcile: listing standing objectives for branch claims failed; keeping every unmergeable ref", "objective_id", obj.ID, "error", err)
+			slog.Warn("reconcile: listing standing objectives for ref claims failed; keeping every unmergeable ref", "objective_id", obj.ID, "error", err)
 			return refs
 		}
 	}
 	kept := make([]string, 0, len(refs))
 	for _, ref := range refs {
-		if obj.AnswersForBranch(ref, others) {
+		if obj.AnswersForRef(ref, others) {
 			kept = append(kept, ref)
 		}
 	}

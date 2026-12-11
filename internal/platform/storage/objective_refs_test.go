@@ -14,7 +14,7 @@ func TestObjectiveBranchesRoundTrip(t *testing.T) {
 	want := []string{"karakuri/phase-47-*", "karakuri/eb-010-sqlite"}
 
 	if err := store.SaveObjective(ctx, coreobjective.Objective{
-		ID: "o-claims", Title: "t", Domain: "software", Branches: want,
+		ID: "o-claims", Title: "t", Domain: "software", Refs: want,
 	}); err != nil {
 		t.Fatalf("save: %v", err)
 	}
@@ -22,8 +22,8 @@ func TestObjectiveBranchesRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	if !slices.Equal(got.Branches, want) {
-		t.Errorf("Branches = %q, want %q", got.Branches, want)
+	if !slices.Equal(got.Refs, want) {
+		t.Errorf("Refs = %q, want %q", got.Refs, want)
 	}
 }
 
@@ -42,7 +42,7 @@ func TestObjectiveWrittenWithoutBranchesClaimsNone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	if got.Branches != nil {
-		t.Errorf("Branches = %q, want none", got.Branches)
+	if got.Refs != nil {
+		t.Errorf("Refs = %q, want none", got.Refs)
 	}
 }
