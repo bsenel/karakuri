@@ -40,8 +40,9 @@ func removeHome(home string) {
 // namedFromOperator are the variables a run needs from the operator's home and
 // gets by name, each only when set on the server (Phase 47 step 8): where gh
 // finds its login, where git finds its credential helper, and where Claude Code
-// keeps its own login. The Go cache variables are not here; RunHome resolves
-// them.
+// keeps its own login. Each has a default from the server's home
+// (loginDirVars) for a deployment that names none of them. The Go cache
+// variables are not here; RunHome resolves them.
 var namedFromOperator = []string{"GH_CONFIG_DIR", "GIT_CONFIG_GLOBAL", "CLAUDE_CONFIG_DIR"}
 
 // goEnvNames are the variables a Go build keeps its caches in, in the order
@@ -115,29 +116,50 @@ func switchGoTelemetryOff(home string) error {
 	return nil
 }
 
-// loginDirVars gives CLAUDE_CONFIG_DIR and GH_CONFIG_DIR the directories the
-// server's own claude and gh read their logins from, for a deployment that sets
-// neither variable: ~/.claude, and $XDG_CONFIG_HOME/gh or ~/.config/gh. It runs
-// before HOME is replaced, and passes only a directory that exists. A variable
-// the server sets is passed by namedFromOperator and wins over these defaults.
+// loginDirVars gives CLAUDE_CONFIG_DIR, GH_CONFIG_DIR and GIT_CONFIG_GLOBAL
+// what the server's own claude, gh and git read their logins and credential
+// helper from, for a deployment that sets none of them: ~/.claude,
+// $XDG_CONFIG_HOME/gh or ~/.config/gh, and git's global file. It runs before
+// HOME is replaced, and passes only a path that exists as the kind it must be.
+// A variable the server sets is passed by namedFromOperator and wins over these
+// defaults.
 func loginDirVars() map[string]string {
 	out := map[string]string{}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return out
 	}
-	candidates := map[string]string{"CLAUDE_CONFIG_DIR": filepath.Join(home, ".claude")}
-	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		candidates["GH_CONFIG_DIR"] = filepath.Join(xdg, "gh")
-	} else {
-		candidates["GH_CONFIG_DIR"] = filepath.Join(home, ".config", "gh")
+	xdg := os.Getenv("XDG_CONFIG_HOME")
+	if xdg == "" {
+		xdg = filepath.Join(home, ".config")
 	}
-	for name, dir := range candidates {
+	for name, dir := range map[string]string{
+		"CLAUDE_CONFIG_DIR": filepath.Join(home, ".claude"),
+		"GH_CONFIG_DIR":     filepath.Join(xdg, "gh"),
+	} {
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
 			out[name] = dir
 		}
 	}
+	if file := gitGlobalConfig(home, xdg); file != "" {
+		out["GIT_CONFIG_GLOBAL"] = file
+	}
 	return out
+}
+
+// gitGlobalConfig is the file git reads as its global configuration in a HOME
+// that is not the run's: ~/.gitconfig, or $XDG_CONFIG_HOME/git/config when that
+// is the only one. Git reads both when both exist, but GIT_CONFIG_GLOBAL names
+// one file; ~/.gitconfig is the one git reads last, so its values are the ones
+// that win, and it is where `git config --global` writes. It returns "" when
+// neither is a regular file.
+func gitGlobalConfig(home, xdg string) string {
+	for _, file := range []string{filepath.Join(home, ".gitconfig"), filepath.Join(xdg, "git", "config")} {
+		if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() {
+			return file
+		}
+	}
+	return ""
 }
 
 // goCacheVars gives GOCACHE, GOMODCACHE and GOPATH the values the server's own
