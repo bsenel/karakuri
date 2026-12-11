@@ -141,8 +141,8 @@ window can be compared. The global --output format does not apply.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&from, "from", "", "Start of the window, inclusive (RFC3339)")
-	cmd.Flags().StringVar(&to, "to", "", "End of the window, exclusive (RFC3339)")
+	cmd.Flags().StringVar(&from, "from", "", "Start of the window, inclusive, as an RFC3339 timestamp, e.g. 2026-09-01T00:00:00Z (required)")
+	cmd.Flags().StringVar(&to, "to", "", "End of the window, exclusive, as an RFC3339 timestamp in the past, e.g. 2026-10-01T00:00:00Z (required)")
 	cmd.Flags().StringVar(&out, "out", "", "Write the export to this file instead of stdout")
 	_ = cmd.MarkFlagRequired("from")
 	_ = cmd.MarkFlagRequired("to")
