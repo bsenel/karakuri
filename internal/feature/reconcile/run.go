@@ -797,7 +797,7 @@ func (s *Service) settleActiveLoop(ctx context.Context, st *reconcile.State, obj
 	if metRequired(ls) {
 		st.LastConvergedAt = &now
 		st.ScoreStreak = 0
-		s.applyCleanRun(ctx, st, obj, decl)
+		s.applyCleanRun(ctx, st, obj, decl, ls.LoopID, ls.ReadThirdParty)
 		_ = s.store.UpdateObjectiveStatus(ctx, obj.ID, objective.StatusConverged)
 		return true, true, false, s.store.SaveReconcileState(ctx, *st)
 	}
@@ -920,7 +920,7 @@ func (s *Service) finish(
 			}
 			st.LastConvergedAt = &now
 			st.ScoreStreak = 0
-			s.applyCleanRun(ctx, st, obj, decl)
+			s.applyCleanRun(ctx, st, obj, decl, outcome.LoopID, outcome.ReadThirdParty)
 			_ = s.store.UpdateObjectiveStatus(ctx, obj.ID, objective.StatusConverged)
 			s.publish(ctx, event.TypeConverged, obj, map[string]any{
 				"criteria_met": outcome.CriteriaMet,
@@ -1045,7 +1045,20 @@ func (s *Service) block(ctx context.Context, st *reconcile.State, obj objective.
 
 // applyCleanRun counts a reconcile nobody objected to and promotes if the
 // declaration says that is now enough.
-func (s *Service) applyCleanRun(ctx context.Context, st *reconcile.State, obj objective.Objective, decl objective.Autonomy) {
+//
+// A pass whose loop read third-party text does not count (Phase 46, ADR 021):
+// an approval after text somebody outside wrote buys the approved action and
+// nothing else. The streak is left where it is, neither grown nor reset, and
+// an audit row says why the pass was not counted.
+func (s *Service) applyCleanRun(ctx context.Context, st *reconcile.State, obj objective.Objective, decl objective.Autonomy, loopID string, readThirdParty bool) {
+	if readThirdParty {
+		s.saveAudit(ctx, obj, storage.ToolEventCleanRunWithheld, "read_third_party", map[string]any{
+			"loop_id": loopID,
+			"rung":    string(st.EffectiveAutonomy(decl)),
+			"reason":  "read_third_party",
+		})
+		return
+	}
 	st.CleanRuns++
 	current := st.EffectiveAutonomy(decl)
 	next, moved := promote(decl, current, st.CleanRuns)
