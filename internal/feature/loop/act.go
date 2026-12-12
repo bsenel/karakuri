@@ -497,3 +497,15 @@ func (s *serviceImpl) writes(capID string) bool {
 	cap, ok := s.capReg.Get(capability.CapabilityID(capID))
 	return ok && cap.Writes
 }
+
+// delegates reports whether a capability declared that it hands its task to a
+// coding-agent CLI. Same trust as writes: an unknown capability and an MCP
+// tool never count, since a server this codebase did not write sets that
+// declaration (ADR 022).
+func (s *serviceImpl) delegates(capID string) bool {
+	if s.capReg == nil || capability.IsMCPCapability(capability.CapabilityID(capID)) {
+		return false
+	}
+	cap, ok := s.capReg.Get(capability.CapabilityID(capID))
+	return ok && cap.Delegates
+}

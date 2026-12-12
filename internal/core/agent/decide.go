@@ -206,6 +206,15 @@ func (b AuthorityBounds) Decide(confidence, threshold float64, plannedCapabiliti
 		}
 	}
 
+	// 4b. Delegation. An agent bounded to no delegation does not hand a task to
+	// a coding-agent CLI without a human approving the plan. It comes after the
+	// approval set so a RequiresApprovalFor reason still wins, and it
+	// escalates rather than refuses, so the person sees the plan (Phase 49).
+	if !v.Escalate && !b.CanDelegate && len(ev.Delegating) > 0 {
+		v.Escalate = true
+		v.Reason = fmt.Sprintf("agent is bounded to no delegation: %q hands its task to a coding-agent CLI", ev.Delegating[0])
+	}
+
 	// 5. A cap of zero is the "draft and ask" bound: no autonomous actions at
 	// all. It escalates rather than trimming, for the reason on Verdict.Allowed.
 	if !v.Escalate && b.MaxAutonomousActions == 0 && len(plannedCapabilities) > 0 {
