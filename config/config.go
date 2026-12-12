@@ -436,6 +436,9 @@ type ProvidersConfig struct {
 	// during a model call without asking. Empty allows none. Keep it to
 	// read-only commands: a planner's prompt can carry third-party text.
 	ClaudeCLIAllowedTools []string `yaml:"claude_cli_allowed_tools"`
+	// ClaudeModel is the model the Claude API path sends. There is no default
+	// in code: an empty value is refused when the provider is built.
+	ClaudeModel string `yaml:"claude_model"`
 }
 
 // AuthConfig configures JWT-based authentication and RBAC. There is no
@@ -757,6 +760,7 @@ func ensureGitHubToken() {
 //	KARAKURI_AUTH_BOOTSTRAP_ADMIN    → cfg.Auth.Bootstrap.AdminID
 //	KARAKURI_AUTH_COOKIES_INSECURE   → cfg.Auth.Cookies.InsecureAllowHTTP,
 //	                                   for plain-HTTP local development only
+//	KARAKURI_PROVIDERS_CLAUDE_MODEL  → cfg.Providers.ClaudeModel
 //	KARAKURI_QUOTA_BACKEND           → cfg.Quota.Backend (memory|sql|valkey)
 //	KARAKURI_QUOTA_VALKEY_URL        → cfg.Quota.ValkeyURL
 //	KARAKURI_QUOTA_REQUESTS_PER_MIN  → cfg.Quota.RequestsPerMinute
@@ -771,6 +775,9 @@ func ensureGitHubToken() {
 //	KARAKURI_AUTH_SAML_IDP_METADATA_FILE → cfg.Auth.SAML.IDPMetadataFile
 //	KARAKURI_AUTH_SAML_ROLE_ATTRIBUTE    → cfg.Auth.SAML.RoleAttribute
 func overrideFromEnv(cfg *Config) {
+	if v := os.Getenv("KARAKURI_PROVIDERS_CLAUDE_MODEL"); v != "" {
+		cfg.Providers.ClaudeModel = v
+	}
 	if v := os.Getenv("KARAKURI_DATABASE_DRIVER"); v != "" {
 		cfg.Database.Driver = v
 	}

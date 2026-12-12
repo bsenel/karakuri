@@ -431,7 +431,9 @@ func (s *Service) reconcileNow(
 	if !escalated && final.BoundsViolation != nil {
 		s.block(ctx, st, obj, *final.BoundsViolation)
 	}
-	cleared := s.noteBlockers(st, outcome, final, &fp)
+	answered := fp
+	answered.Unmergeable = s.answeredRefs(ctx, obj, fp.Unmergeable)
+	cleared := s.noteBlockers(st, outcome, final, &answered)
 	limit, window := blockerLimits(tmpl)
 	noteRecurrence(st, cleared, window, outcome.EndedAt)
 	if attempted := s.noteAttempt(ctx, st, outcome, final, brief); attempted != nil {

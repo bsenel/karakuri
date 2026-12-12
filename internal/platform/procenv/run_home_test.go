@@ -98,6 +98,20 @@ func TestRunHomeCleanupReportsARemovalThatFailed(t *testing.T) {
 	}
 }
 
+// pinGoCaches sets the Go cache variables, so RunHome runs no `go env` while
+// HOME is a test's temporary directory: a `go` started there writes Go
+// telemetry under $HOME/.config/go/telemetry from a child that can outlive
+// the call, and t.TempDir's cleanup then fails with "directory not empty"
+// (seen in CI on TestRunHomeKeepsTheServersClaudeAndGhLogins and
+// TestRunHomeExplicitLoginDirectoriesWin).
+func pinGoCaches(t *testing.T) {
+	t.Helper()
+	cache := t.TempDir()
+	for _, name := range goEnvNames {
+		t.Setenv(name, filepath.Join(cache, name))
+	}
+}
+
 // serverHomeWithLogins makes a server HOME that holds Claude Code's and gh's
 // configuration directories, and clears the variables that would name them.
 func serverHomeWithLogins(t *testing.T) string {
@@ -110,6 +124,7 @@ func serverHomeWithLogins(t *testing.T) string {
 	}
 	t.Setenv("HOME", serverHome)
 	unsetLoginVars(t)
+	pinGoCaches(t)
 	return serverHome
 }
 
@@ -117,7 +132,7 @@ func serverHomeWithLogins(t *testing.T) string {
 // registers the restore, os.Unsetenv makes them truly unset.
 func unsetLoginVars(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{"CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR", "XDG_CONFIG_HOME"} {
+	for _, name := range []string{"CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR", "GIT_CONFIG_GLOBAL", "XDG_CONFIG_HOME"} {
 		t.Setenv(name, "")
 		_ = os.Unsetenv(name)
 	}
@@ -166,6 +181,7 @@ func TestRunHomeGhLoginFollowsXDGConfigHome(t *testing.T) {
 func TestRunHomeSkipsLoginDirectoriesThatDoNotExist(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	unsetLoginVars(t)
+	pinGoCaches(t)
 	env, cleanup, err := RunHome(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -225,5 +241,113 @@ func TestRunHomeExplicitLoginDirectoriesWin(t *testing.T) {
 	t.Cleanup(cleanup)
 	if env["CLAUDE_CONFIG_DIR"] != "/explicit/claude" || env["GH_CONFIG_DIR"] != "/explicit/gh" {
 		t.Errorf("explicit values lost: CLAUDE_CONFIG_DIR=%q GH_CONFIG_DIR=%q", env["CLAUDE_CONFIG_DIR"], env["GH_CONFIG_DIR"])
+	}
+}
+
+// gitConfigHome makes a server HOME holding the git configuration files named
+// in files (relative paths), with the variables that would name them cleared
+// and the Go caches pinned.
+func gitConfigHome(t *testing.T, files ...string) string {
+	t.Helper()
+	serverHome := t.TempDir()
+	for _, file := range files {
+		path := filepath.Join(serverHome, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("[user]\n\tname = example\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", serverHome)
+	unsetLoginVars(t)
+	pinGoCaches(t)
+	return serverHome
+}
+
+// A deployment that sets no GIT_CONFIG_GLOBAL still gives the run the server's
+// global git file, so `git push` keeps the server's credential helper while
+// the run's HOME is a new directory.
+func TestRunHomeGitGlobalConfigDefaultsToTheServersFile(t *testing.T) {
+	cases := []struct {
+		name  string
+		files []string
+		want  string // relative to the server's HOME; "" means not passed
+	}{
+		{"home gitconfig", []string{".gitconfig"}, ".gitconfig"},
+		{"xdg config only", []string{filepath.Join(".config", "git", "config")}, filepath.Join(".config", "git", "config")},
+		{"both, home gitconfig wins", []string{".gitconfig", filepath.Join(".config", "git", "config")}, ".gitconfig"},
+		{"neither", nil, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			serverHome := gitConfigHome(t, c.files...)
+			env, cleanup, err := RunHome(context.Background(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(cleanup)
+			got, ok := env["GIT_CONFIG_GLOBAL"]
+			if c.want == "" {
+				if ok {
+					t.Errorf("GIT_CONFIG_GLOBAL = %q passed although no global git file exists", got)
+				}
+				return
+			}
+			if want := filepath.Join(serverHome, c.want); got != want {
+				t.Errorf("GIT_CONFIG_GLOBAL = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestRunHomeGitGlobalConfigFollowsXDGConfigHome(t *testing.T) {
+	gitConfigHome(t)
+	xdg := t.TempDir()
+	file := filepath.Join(xdg, "git", "config")
+	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	env, cleanup, err := RunHome(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	if got := env["GIT_CONFIG_GLOBAL"]; got != file {
+		t.Errorf("GIT_CONFIG_GLOBAL = %q, want %q", got, file)
+	}
+}
+
+// A directory where git expects a file is not passed: git would fail to read it.
+func TestRunHomeGitGlobalConfigSkipsADirectory(t *testing.T) {
+	serverHome := gitConfigHome(t)
+	if err := os.Mkdir(filepath.Join(serverHome, ".gitconfig"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	env, cleanup, err := RunHome(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	if got, ok := env["GIT_CONFIG_GLOBAL"]; ok {
+		t.Errorf("GIT_CONFIG_GLOBAL = %q passed for a directory", got)
+	}
+}
+
+// A GIT_CONFIG_GLOBAL the server sets wins over the default from its home.
+func TestRunHomeExplicitGitGlobalConfigWins(t *testing.T) {
+	gitConfigHome(t, ".gitconfig")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/explicit/gitconfig")
+	env, cleanup, err := RunHome(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	if got := env["GIT_CONFIG_GLOBAL"]; got != "/explicit/gitconfig" {
+		t.Errorf("GIT_CONFIG_GLOBAL = %q, want the explicit /explicit/gitconfig", got)
 	}
 }

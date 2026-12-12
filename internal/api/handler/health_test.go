@@ -10,11 +10,16 @@ import (
 	"github.com/bsenel/karakuri/internal/platform/llm"
 	"github.com/bsenel/karakuri/internal/platform/observability"
 	"github.com/bsenel/karakuri/internal/platform/tools"
+	"github.com/bsenel/karakuri/internal/version"
 )
 
 func TestHealthHandler(t *testing.T) {
 	reg := llm.NewRegistry(nil)
-	claude, _ := llm.NewClaudeProvider()
+	t.Setenv("ANTHROPIC_API_KEY", "fixture-not-a-key")
+	claude, err := llm.NewClaudeProvider(llm.WithClaudeModel("claude-sonnet-4-6"))
+	if err != nil {
+		t.Fatalf("NewClaudeProvider: %v", err)
+	}
 	reg.Register(claude)
 	exporters := observability.NewExporterRegistry()
 	exporters.Register(observability.NewLocalFileExporter(t.TempDir(), "ndjson", "ndjson"))
@@ -74,6 +79,9 @@ func TestHealthHandlerPublicAndDetails(t *testing.T) {
 			if _, ok := body[k]; !ok {
 				t.Errorf("health details has no %q field: %v", k, body)
 			}
+		}
+		if body["version"] != version.Version {
+			t.Errorf("health details version = %v, want %q", body["version"], version.Version)
 		}
 	})
 }

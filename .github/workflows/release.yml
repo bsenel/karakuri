@@ -1,0 +1,233 @@
+name: Release
+
+# Builds the server and krk binaries, the container image, the CycloneDX SBOM
+# and the release notes (Phase 47 step 6, docs/roadmap.md).
+#
+#   push of a v*.*.* tag   build and PUBLISH (GHCR image, GitHub release)
+#   workflow_dispatch      build only; nothing leaves the runner except artifacts
+#   pull_request           the same dry run, when this workflow or the notes
+#                          generator changes
+#
+# Every publishing step sits in the `publish` job, which runs only for a tag
+# push. The owner pushes the tag; nothing here creates one.
+#
+# Action-pinning: major-version tags managed by the github-actions Dependabot
+# ecosystem (.github/dependabot.yml), as in security-scan.yml.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/releasenotes/**
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # ── Binaries, checksums, SBOM and notes ─────────────────────────────────────
+  build:
+    name: Binaries, SBOM and notes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version and previous tag
+        id: version
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME}"
+          else
+            VERSION="$(git describe --tags --always)"
+          fi
+          # The commit before this one; a tag push checks out the tagged commit,
+          # so this is the same range as <version>^. Empty on a first release.
+          PREVIOUS="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
+          PRERELEASE=false
+          case "${VERSION}" in *-*) PRERELEASE=true ;; esac
+          {
+            echo "version=${VERSION}"
+            echo "previous=${PREVIOUS}"
+            echo "prerelease=${PRERELEASE}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "version=${VERSION} previous=${PREVIOUS:-none} prerelease=${PRERELEASE}"
+
+      # Scan the source tree before node_modules exist, as security-scan.yml does.
+      - uses: anchore/sbom-action@v0.24.4
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The Go binary embeds web/dist via //go:embed (web/embed.go).
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache: true
+
+      - name: Release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+        run: |
+          RANGE="HEAD"
+          if [ -n "${PREVIOUS}" ]; then RANGE="${PREVIOUS}..HEAD"; fi
+          git log --format=%s "${RANGE}" \
+            | go run ./scripts/releasenotes -version "${VERSION}" -previous "${PREVIOUS}" > notes.md
+          cat notes.md
+
+      - name: Build archives
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            stage="$(mktemp -d)"
+            for bin in server krk; do
+              name="${bin}"
+              if [ "${bin}" = "server" ]; then name="karakuri"; fi
+              CGO_ENABLED=0 GOOS="${os}" GOARCH="${arch}" go build -trimpath \
+                -ldflags "-s -w -X github.com/bsenel/karakuri/internal/version.Version=${VERSION}" \
+                -o "${stage}/${name}" "./cmd/${bin}"
+            done
+            tar -C "${stage}" -czf "dist/karakuri_${VERSION}_${os}_${arch}.tar.gz" karakuri krk
+          done
+          (cd dist && sha256sum ./*.tar.gz > SHA256SUMS && cat SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: notes.md
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+          retention-days: 1
+          if-no-files-found: error
+
+  # ── Image dry run: built for both architectures, never pushed ───────────────
+  image:
+    name: Image (build only)
+    if: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) }}
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          build-args: |
+            VERSION=${{ needs.build.outputs.version }}
+
+  # ── Publish: the only job that can write, and only for a tag push ───────────
+  publish:
+    name: Publish image and release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      PRERELEASE: ${{ needs.build.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: binaries
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: sbom
+          path: sbom
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+          path: notes
+
+      - name: Image tags
+        id: tags
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/karakuri"
+          TAGS="${IMAGE}:${VERSION#v}"
+          # latest is for a final release only; a tag with '-' is a prerelease.
+          if [ "${PRERELEASE}" = "false" ]; then TAGS="${TAGS},${IMAGE}:latest"; fi
+          echo "tags=${TAGS}" >> "${GITHUB_OUTPUT}"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: |
+            VERSION=${{ env.VERSION }}
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          FLAGS=""
+          if [ "${PRERELEASE}" = "true" ]; then FLAGS="--prerelease"; fi
+          # shellcheck disable=SC2086
+          gh release create "${VERSION}" --verify-tag ${FLAGS} \
+            --title "${VERSION}" \
+            --notes-file notes/notes.md \
+            dist/*.tar.gz dist/SHA256SUMS sbom/sbom.cdx.json
