@@ -2,6 +2,8 @@ package software
 
 import (
 	"context"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -151,5 +153,74 @@ func TestCliEnvPushCheck_DisallowsPush(t *testing.T) {
 				t.Errorf("DisallowedTools has %q = %v, want %v: %q", pushCheckDenyEntry, got, tc.want, cli.calls[0].DisallowedTools)
 			}
 		})
+	}
+}
+
+// agentPush is the agent's own `git push` to the action's branch, run in the
+// worktree with the environment the delegation handed the agent (so the run's
+// pre-push hook applies). It returns the push's error instead of failing the
+// test: a refused push is the expected outcome in one of the tests.
+func agentPush(t *testing.T, wt string, extra ...string) error {
+	t.Helper()
+	args := append([]string{"push"}, extra...)
+	args = append(args, "origin", "HEAD:refs/heads/"+salvageItemBranch)
+	cmd := exec.Command("git", args...)
+	cmd.Dir = wt
+	cmd.Env = os.Environ()
+	for k, v := range agentRun.env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	out, err := cmd.CombinedOutput()
+	t.Logf("agent git %s: err=%v\n%s", strings.Join(args, " "), err, out)
+	return err
+}
+
+// A CLI that ignores DisallowedTools (gemini, copilot) can still run
+// `git push` itself. With a push_check declared the run's pre-push hook must
+// refuse it, so the unchecked commit never reaches origin.
+func TestCliEnvPushCheck_AgentPushRefused(t *testing.T) {
+	f := newSalvageFixture(t)
+	var pushErr error
+	res, _ := actPushCheck(t, f, pushCheck{Cmd: "exit 1"}, func(t *testing.T, wt string) {
+		commitIn(t, wt, "agent-push.txt")
+		pushErr = agentPush(t, wt)
+	})
+
+	if pushErr == nil {
+		t.Errorf("the agent's own git push succeeded although a push_check is declared; the hook must refuse it")
+	}
+	if got := f.originRefs(t)[salvageItemBranch]; got != f.itemSHA {
+		t.Errorf("origin %s = %q, want it unchanged at %s: the agent pushed an unchecked commit", salvageItemBranch, got, f.itemSHA)
+	}
+	if res.Success {
+		t.Errorf("a failing check passed the action (delta %v)", res.StateDelta)
+	}
+}
+
+// pushedMarker is the stable substring of the Error when the agent moved the
+// branch itself (a hook bypassed with --no-verify): the Error must say so
+// instead of claiming nothing was pushed.
+const pushedMarker = "the agent pushed"
+
+func TestCliEnvPushCheck_AgentPushedReported(t *testing.T) {
+	f := newSalvageFixture(t)
+	res, _ := actPushCheck(t, f, pushCheck{Cmd: "exit 1"}, func(t *testing.T, wt string) {
+		commitIn(t, wt, "bypass.txt")
+		if err := agentPush(t, wt, "--no-verify"); err != nil {
+			t.Fatalf("the --no-verify push should bypass the hook: %v", err)
+		}
+	})
+
+	if res.Success {
+		t.Fatalf("a failing check passed the action (delta %v)", res.StateDelta)
+	}
+	if got := f.originRefs(t)[salvageItemBranch]; got == f.itemSHA {
+		t.Fatalf("origin %s did not move; the fixture's bypass push did not land", salvageItemBranch)
+	}
+	if strings.Contains(res.Error, "nothing was pushed") {
+		t.Errorf("Error claims nothing was pushed although origin moved: %q", res.Error)
+	}
+	if !strings.Contains(res.Error, pushedMarker) {
+		t.Errorf("Error does not name that the agent pushed (want substring %q): %q", pushedMarker, res.Error)
 	}
 }
