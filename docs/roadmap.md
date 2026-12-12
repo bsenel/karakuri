@@ -6795,7 +6795,7 @@ this cycle.
 
 ---
 
-## Phase 46 — An Approval After Third-Party Text Buys One Action, Never a Rung (Planned)
+## Phase 46 — An Approval After Third-Party Text Buys One Action, Never a Rung (Completed)
 
 **Kind: FRONTIER BET.** From docs/research/discovery-2026-11-01.md, '## Fit
 and bets', recommendation R2, resting on '(b2) Feasibility read by part 7',
@@ -6853,6 +6853,29 @@ the one action still runs. It does not change who may resolve a checkpoint;
 the report's (b2) found the delegated credential already cannot (candidate 4,
 proved mostly wrong). Not Phase 38 (Planned, unmet obligations) nor Phase 35's
 expiry of earned autonomy.
+
+**Shipped (steps 1-4, pull request #324).** Step 1, 99e5f91: the test failed
+before any change (a pass that read third-party text and an approved
+checkpoint moved `CleanRuns` and promoted), so the kill criterion did not
+trigger and the phase went on. Step 2, a8c1292 (test) and bcce181: the loop
+state carries `ReadThirdParty`, set from the `Trust` the payload holds and
+never inferred in the loop (ADR 021), through to the reconcile outcome.
+Step 3, 0dc81e4 (test) and eb702ff: `applyCleanRun` returns early when the
+mark is set, leaving `CleanRuns` and the rung where they were, and writes one
+audit row of the new kind `clean_run_withheld`
+(`storage.ToolEventCleanRunWithheld`) naming the loop, the rung and the
+reason `read_third_party`. The approved action still runs. Step 4, dd079e3:
+one marked and one unmarked case for each rung a pass can climb from (sense,
+propose, act_with_notice); the marked pass never promotes and writes one
+withheld row, the unmarked twin promotes one rung and writes one promotion
+row.
+
+*Not verified.* No live reconcile pass on this deployment exercised the path;
+the evidence is the reconcile package tests, which drive the supervisor over
+a stored loop state, not a loop that read a real third-party payload. The
+integration tests were run only with `-run` filters, and `go test ./...` was
+not run end to end for this phase. The paper's figures (58% and 81.0%) remain
+the authors' measurement, not one of Karakuri's.
 
 ---
 
@@ -7274,7 +7297,7 @@ CLI or narrow the child's tools by rung; that is the child's side, which
 Phase 39 (Planned, one MCP gateway for every tool call) and Phase 34's
 delegation credential address. It does not keep server secrets from the
 delegated process; that is Phase 47 step 4 (Completed, #309). It does not change
-what an approval after third-party text buys (Phase 46, Planned) or whether
+what an approval after third-party text buys (Phase 46, Completed) or whether
 the repository's checks run before a delegated push (Phase 45, Planned). It
 does not touch `CanModifyObjective`; whether anything reads that field was
 not checked for this phase.
