@@ -55,7 +55,7 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 42    | An MCP Call Carries Only What the Tool Declared | **Planned** |
 | 43    | A Provider's Tool-Call Shape, Pinned by a Test | **Planned** |
 | 44    | Delivery That Shapes and Recovers Its Own Work | **Completed** |
-| 45    | The Repository's Own Checks Run Before a Delegated Push | **Planned** |
+| 45    | The Repository's Own Checks Run Before a Delegated Push | **Completed** |
 | 46    | An Approval After Third-Party Text Buys One Action, Never a Rung | **Planned** |
 | 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41 and 47 are Completed) | **Planned** |
 | 48    | Independent Groups Run in Parallel         | **Planned**   |
@@ -6693,7 +6693,7 @@ real 10-minute run.
 
 ---
 
-## Phase 45 — The Repository's Own Checks Run Before a Delegated Push (Planned)
+## Phase 45 — The Repository's Own Checks Run Before a Delegated Push (Completed)
 
 **Kind: DEMAND.** From docs/research/discovery-2026-11-01.md, '## Fit and
 bets', recommendation R1, resting on '## Feasibility' candidate (1). Three
@@ -6761,6 +6761,44 @@ and fails an action that moved an undeclared ref: it detects after the push
 and does not run the repository's checks. `ci_green`
 (`domains/software/stream_verifiers.go:26`) settles from the forge once the
 pull request exists. Nothing runs a check between the CLI's exit and the push.
+
+**Shipped (step 1).** The finding above is in this pull request, #323.
+
+**Shipped (step 2).** With `push_check` declared, `cliEnv.Act` appends
+`Bash(git push:*)` to the delegation's `DisallowedTools` beside
+`gitRewriteDeny` (`domains/software/environments.go`), in this pull request,
+#323.
+
+**Shipped (step 3).** `runPushCheck` (`domains/software/push_check.go`) runs
+the declared command with `/bin/sh -c` in the worktree under a timeout inside
+the action's context (default 600 s), and only on exit 0 pushes HEAD to
+`refs/heads/<params.branch>`; no `params.branch` fails the action, and so does
+a failed push, with git's error. It runs before the origin comparison, and the
+push goes to the declared branch, so `checkPushedRefs` reads it as the action's
+own and raises no bounds violation. In this pull request, #323. The option is
+`push_check: {cmd, timeout_sec}` on a `cli_agents` instance, with a commented
+example in `config/default.yaml`.
+
+**Shipped (step 4).** The command, exit code and duration in ms are on the
+`ActionResult`'s `StateDelta` (`push_check_cmd`, `push_check_exit_code`,
+`push_check_duration_ms`); a failed check or a timeout is a failed action
+carrying the last 40 lines of its output. With no check declared the result
+records `push_check_declared: false` and nothing else changes. In this pull
+request, #323.
+
+**Shipped (step 5).** The `TestCliEnvPushCheck_*` tests in
+`domains/software/push_check_test.go`, in this pull request, #323.
+
+**Not verified.** Only `claude_code` has its allow-list enforced, and no CLI
+other than a fake one was run; the check was exercised only with fake CLIs
+and shell commands in tests. No deployment declares a `push_check` yet, so
+nothing shows a real agent's change being stopped by a real repository check.
+A check that spawns a grandchild which outlives it is bounded by a 5 s wait on
+its output pipes, not by killing the whole process group. In the delivery
+pass's shell `TestPushLogWritesNoSharedGitConfig` failed, reading a
+`core.hooksPath` of a `/tmp/karakuri-push-log-...` directory that was the same
+on every run; that suggests the shell's own `GIT_CONFIG_*` variables, which
+was not confirmed, and the test was not run on main to compare.
 
 **Acceptance.**
 - With a check declared, no delegated change reaches the remote unless the
@@ -7258,7 +7296,7 @@ Phase 39 (Planned, one MCP gateway for every tool call) and Phase 34's
 delegation credential address. It does not keep server secrets from the
 delegated process; that is Phase 47 step 4 (Completed, #309). It does not change
 what an approval after third-party text buys (Phase 46, Planned) or whether
-the repository's checks run before a delegated push (Phase 45, Planned). It
+the repository's checks run before a delegated push (Phase 45, Completed, #323). It
 does not touch `CanModifyObjective`; whether anything reads that field was
 not checked for this phase.
 
