@@ -6740,6 +6740,28 @@ repository's checks are optional to the agent.
    passes and the push happens; check fails and no push happens; no check
    declared and the action says so.
 
+*Step 1 finding (2026-12-12).* No pre-push gate exists, so the phase stands.
+`internal/feature/delivery` does not exist on main; `git.WorktreeManager`
+(`internal/platform/git/worktree.go:25`) only creates and removes worktrees
+and pushes nothing. A delegated push happens inside the CLI's subprocess:
+`cliEnv.Act` (`domains/software/environments.go:944`) builds the
+`DelegateInput` with only `gitRewriteDeny` as `DisallowedTools` (line 977,
+force pushes and rebases), calls `e.cli.Delegate` (line 1100), and the CLI
+pushes with whatever its allow-list grants. The only push Karakuri itself
+issues in the pack is the salvage of a failed run to a side branch
+(`domains/software/salvage.go:102`), which is no gate. The pre-push hook
+(`installPushLog`, `domains/software/pushed_refs.go:338`, handed over as
+`core.hooksPath` through `GIT_CONFIG_*` by `pushLog.env`) only appends each
+pushed ref to a log and then runs the worktree's previous `pre-push` (script
+at lines 372-377); it never exits non-zero itself and runs no declared check.
+The only refusal it can inherit is a `pre-push` the repository happens to
+ship, which is not a declared check and which `--no-verify` skips. After the
+run, `checkPushedRefs` (called at `environments.go:1101`) reads origin's refs
+and fails an action that moved an undeclared ref: it detects after the push
+and does not run the repository's checks. `ci_green`
+(`domains/software/stream_verifiers.go:26`) settles from the forge once the
+pull request exists. Nothing runs a check between the CLI's exit and the push.
+
 **Acceptance.**
 - With a check declared, no delegated change reaches the remote unless the
   check exited 0 in that worktree.
