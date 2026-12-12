@@ -1,0 +1,93 @@
+package software
+
+// The repository's own check runs before a delegated push (Phase 45). With a
+// push_check declared on the cli_agents instance the CLI may not push; after it
+// exits successfully the pack runs the check in the worktree and pushes HEAD to
+// the action's branch only when the check exits 0. The pack's workspaces stay
+// behind its own server (AGENTS.md rule 3): nothing here is known to the
+// orchestrator.
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// pushDenyEntry is what a delegation with a declared check may not run: the
+// push is Karakuri's, made after the check passes.
+const pushDenyEntry = "Bash(git push:*)"
+
+// pushCheckOutputLines is how much of a failed check's output the result keeps.
+const pushCheckOutputLines = 40
+
+// pushCheckWaitDelay is how long a killed check's output pipes are waited for,
+// so a grandchild holding them cannot keep the action alive.
+const pushCheckWaitDelay = 5 * time.Second
+
+// tailLines is the last n lines of s.
+func tailLines(s string, n int) string {
+	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
+}
+
+// runPushCheck runs the declared check and, on exit 0, pushes the worktree's
+// HEAD to refs/heads/<branch> on origin. It returns what to record on the
+// result's StateDelta and the reason the action failed, "" when it did not.
+// ctx bounds the whole of it; the check gets its own timeout inside ctx.
+func runPushCheck(ctx context.Context, pc pushCheck, worktree, branch string) (map[string]any, string) {
+	delta := map[string]any{"push_check_declared": true, "push_check_cmd": pc.Cmd}
+	if branch == "" {
+		return delta, "a push_check is declared but the action has no params.branch to push to"
+	}
+	timeout := time.Duration(pc.TimeoutSec) * time.Second
+	if timeout <= 0 {
+		timeout = defaultPushCheckTimeoutSeconds * time.Second
+	}
+	cctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	c := exec.CommandContext(cctx, "/bin/sh", "-c", pc.Cmd) // #nosec G204 -- the command is the operator's own push_check option, run in the delegation's worktree and never built from a plan or an agent's text
+	c.Dir = filepath.Clean(worktree)
+	c.Env = childEnv(nil)
+	c.WaitDelay = pushCheckWaitDelay
+	var out bytes.Buffer
+	c.Stdout = &out
+	c.Stderr = &out
+	start := time.Now()
+	runErr := c.Run()
+	delta["push_check_duration_ms"] = time.Since(start).Milliseconds()
+	tail := tailLines(out.String(), pushCheckOutputLines)
+
+	if runErr != nil {
+		exitCode := -1
+		var exit *exec.ExitError
+		if errors.As(runErr, &exit) {
+			exitCode = exit.ExitCode()
+		}
+		delta["push_check_exit_code"] = exitCode
+		delta["push_check_output"] = tail
+		why := fmt.Sprintf("the push check %q failed with exit code %d", pc.Cmd, exitCode)
+		if errors.Is(cctx.Err(), context.DeadlineExceeded) {
+			delta["push_check_timed_out"] = true
+			why = fmt.Sprintf("the push check %q timed out after %s", pc.Cmd, timeout)
+		} else if exitCode == -1 {
+			why = fmt.Sprintf("the push check %q did not run: %v", pc.Cmd, runErr)
+		}
+		return delta, why + "; nothing was pushed. Last output:\n" + tail
+	}
+	delta["push_check_exit_code"] = 0
+
+	if _, err := gitOutput(ctx, filepath.Clean(worktree), nil, "push", "origin", "HEAD:"+headsPrefix+branch); err != nil {
+		return delta, "the push check passed but pushing HEAD to " + branch + " failed: " + err.Error()
+	}
+	delta["push_check_pushed"] = branch
+	return delta, ""
+}
