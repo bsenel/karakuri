@@ -395,6 +395,7 @@ database:
   dsn: karakuri.db
 providers:
   default: claude
+  claude_model: claude-sonnet-4-6   # required when ANTHROPIC_API_KEY is set
 auth:
   jwt:
     keys: []       # or set KARAKURI_AUTH_JWT_SECRET; the server refuses to

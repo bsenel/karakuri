@@ -87,6 +87,7 @@ func startBootstrapped(t *testing.T) (base, token string, tick func()) {
 	}}
 	t.Setenv(cfg.Auth.Bootstrap.EnvVar, testAdminPassword)
 	cfg.Git.RepoPath = dir
+	cfg.Providers.ClaudeModel = "claude-sonnet-4-6" // the key is set, so the provider needs a model
 	cfg.Observability.Exporters = nil
 	cfg.Tools = config.ToolsConfig{}
 	cfg.Quota.RequestsPerMinute = 100000

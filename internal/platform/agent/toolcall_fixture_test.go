@@ -153,7 +153,7 @@ func TestAnthropicToolUseFixture(t *testing.T) {
 	t.Setenv("ANTHROPIC_BASE_URL", srv.URL+"/v1")
 
 	// The factory's model comes from ClaudeProvider.AsLLM; build it the same way.
-	p, err := llm.NewClaudeProvider()
+	p, err := llm.NewClaudeProvider(llm.WithClaudeModel("claude-fixture-model"))
 	if err != nil {
 		t.Fatalf("NewClaudeProvider: %v", err)
 	}

@@ -30,6 +30,14 @@ type ClaudeOption func(*claudeOptions)
 
 type claudeOptions struct {
 	cliAllowedTools []string
+	model           string
+}
+
+// WithClaudeModel names the model the API path sends. It comes from
+// providers.claude_model in config/default.yaml, so a deprecation is a config
+// change; the CLI fallback picks its own model and ignores it.
+func WithClaudeModel(model string) ClaudeOption {
+	return func(o *claudeOptions) { o.model = model }
 }
 
 // WithCLIAllowedTools lets the `claude` CLI fallback use these tools during a
@@ -46,8 +54,11 @@ func NewClaudeProvider(opts ...ClaudeOption) (*ClaudeProvider, error) {
 	}
 	apiKey := os.Getenv("ANTHROPIC_API_KEY")
 	if apiKey != "" {
+		if strings.TrimSpace(o.model) == "" {
+			return nil, fmt.Errorf("claude: no model configured; set providers.claude_model in config/default.yaml (or KARAKURI_PROVIDERS_CLAUDE_MODEL)")
+		}
 		opts := []anthropic.Option{
-			anthropic.WithModel("claude-sonnet-4-6"),
+			anthropic.WithModel(o.model),
 			anthropic.WithToken(apiKey),
 		}
 		// ANTHROPIC_BASE_URL is the same variable Claude Code itself honours,
