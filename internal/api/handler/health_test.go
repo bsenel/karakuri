@@ -14,7 +14,11 @@ import (
 
 func TestHealthHandler(t *testing.T) {
 	reg := llm.NewRegistry(nil)
-	claude, _ := llm.NewClaudeProvider()
+	t.Setenv("ANTHROPIC_API_KEY", "fixture-not-a-key")
+	claude, err := llm.NewClaudeProvider(llm.WithClaudeModel("claude-sonnet-4-6"))
+	if err != nil {
+		t.Fatalf("NewClaudeProvider: %v", err)
+	}
 	reg.Register(claude)
 	exporters := observability.NewExporterRegistry()
 	exporters.Register(observability.NewLocalFileExporter(t.TempDir(), "ndjson", "ndjson"))
