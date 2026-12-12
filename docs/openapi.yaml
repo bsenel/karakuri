@@ -3882,7 +3882,7 @@ paths:
       operationId: declareStanding
       tags:
       - reconcile
-      summary: Declare an objective standing, with its cadence, autonomy and budget
+      summary: Declare an objective standing, with its cadence, autonomy, budget and refs
       x-karakuri-permission: objective:declare
       parameters:
       - name: id
@@ -3905,6 +3905,11 @@ paths:
                   $ref: '#/components/schemas/Autonomy'
                 budget:
                   $ref: '#/components/schemas/Budget'
+                refs:
+                  type: array
+                  description: 'Patterns (path.Match: * stays within one path segment) of the refs this objective claims among its stream''s, such as the software pack''s branches. An objective that claims some answers only for those; one that claims none answers for every ref no other standing objective claims, so a ref whose proposal cannot be merged and that another objective claims raises no blocker on it. Total like the rest of the body: leaving it out gives up any claim. An empty or unreadable pattern is a 400.'
+                  items:
+                    type: string
       responses:
         '200':
           description: The reconcile state.
@@ -7246,6 +7251,11 @@ components:
           type: string
         priority:
           type: integer
+        refs:
+          items:
+            type: string
+          nullable: true
+          type: array
         status:
           type: string
         success_criteria:
@@ -7832,7 +7842,7 @@ components:
               format: date-time
               type: string
             unmergeable:
-              description: Branches whose pull request cannot be merged, as an environment's snapshot names them; shown, not acted on.
+              description: Refs whose pull request cannot be merged, as an environment's snapshot names them; shown, not acted on.
               items:
                 type: string
               nullable: true

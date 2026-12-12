@@ -95,6 +95,63 @@ func blockerBefore(a, b reconcile.Blocker) bool {
 	return a.Subject < b.Subject
 }
 
+// answeredRefs keeps the refs of refs that obj answers for among the standing
+// objectives (objective.AnswersForRef). Two objectives can share a stream's
+// list of refs whose proposal cannot be merged; a blocker raised on one the
+// objective may not touch would only spend its attempts and stop it. A store
+// that cannot list the other objectives keeps every ref, as before refs could
+// be claimed: a blocker too many is shown, a missed one is not.
+func (s *Service) answeredRefs(ctx context.Context, obj objective.Objective, refs []string) []string {
+	if len(refs) == 0 {
+		return refs
+	}
+	var others []objective.Objective
+	if len(obj.Refs) == 0 {
+		var err error
+		others, err = s.store.ListObjectives(ctx, storage.ObjectiveFilter{Mode: string(objective.ModeStanding)})
+		if err != nil {
+			slog.Warn("reconcile: listing standing objectives for ref claims failed; keeping every unmergeable ref", "objective_id", obj.ID, "error", err)
+			return refs
+		}
+	}
+	kept := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		if obj.AnswersForRef(ref, others) {
+			kept = append(kept, ref)
+		}
+	}
+	return kept
+}
+
+// clearUnlistedUnmergeable removes the unmergeable_pr blockers whose ref the
+// sensed fingerprint no longer lists: the ref was repaired or its proposal is
+// gone. The signal is the world's, not the pass's, so it holds on a pass that
+// escalated too. Otherwise a stream whose every pass stops at a checkpoint
+// keeps a stale blocker, each pass's brief counts an attempt on it, and the
+// stream is stopped for something already fixed (seen 2026-12-11, after the
+// proposal on its ref was merged). A nil fingerprint, a pass that sensed
+// nothing, clears nothing.
+func clearUnlistedUnmergeable(st *reconcile.State, fp *reconcile.Fingerprint, at time.Time) []reconcile.Clear {
+	if fp == nil {
+		return nil
+	}
+	listed := map[string]bool{}
+	for _, ref := range fp.Unmergeable {
+		listed[ref] = true
+	}
+	var cleared []reconcile.Clear
+	kept := st.Blockers[:0]
+	for _, b := range st.Blockers {
+		if b.Kind == reconcile.BlockerUnmergeable && !listed[b.Subject] {
+			cleared = append(cleared, reconcile.Clear{Kind: b.Kind, Subject: b.Subject, At: at})
+			continue
+		}
+		kept = append(kept, b)
+	}
+	st.Blockers = kept
+	return cleared
+}
+
 // noProgressPasses is how many passes that had work, with no new commit on the
 // stream's ref, make the stream blocked with no_progress (Phase 40 step
 // 14a). No objective or template field declares it yet, so it is a constant.
@@ -120,9 +177,11 @@ func (s *Service) noteBlockers(st *reconcile.State, outcome reconcile.Outcome, f
 		raiseBlocker(st, reconcile.BlockerDeferredQuota, obj, at)
 		return nil
 	}
-	// A look, a pause or a question to a person settled nothing.
+	// A look, a pause or a question to a person settled nothing, except that
+	// an unmergeable ref the fresh sense no longer lists is gone whatever the
+	// pass ended with.
 	if outcome.LoopID == "" || outcome.Deferred != "" || outcome.Escalated {
-		return nil
+		return clearUnlistedUnmergeable(st, fp, at)
 	}
 
 	raised := map[blockerKey]bool{}
