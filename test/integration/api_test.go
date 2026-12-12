@@ -145,7 +145,7 @@ func newTestApp(t *testing.T, configure func(*config.Config), extra ...capabilit
 
 	// LLM providers — Claude handles missing key gracefully (returns mock)
 	providers := llm.NewRegistry(nil)
-	claude, err := llm.NewClaudeProvider()
+	claude, err := llm.NewClaudeProvider(llm.WithClaudeModel("claude-sonnet-4-6"))
 	if err != nil {
 		os.Remove(dbPath)
 		t.Fatalf("claude provider: %v", err)

@@ -159,7 +159,7 @@ func TestClaudeProvider_APIKeySetSkipsCLIFallback(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-fake-key")
 	t.Setenv("PATH", dir)
 
-	p, err := NewClaudeProvider()
+	p, err := NewClaudeProvider(WithClaudeModel("claude-test-model"))
 	if err != nil {
 		t.Fatalf("constructor: %v", err)
 	}
