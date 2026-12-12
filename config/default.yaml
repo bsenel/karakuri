@@ -460,6 +460,10 @@ tools:
   #         # timeout_seconds: 1800  # how long one delegation may run (default 600)
   #         # model: sonnet          # the model every delegation runs (default: the CLI's own)
   #         # allowed_tools: [Read, Edit, Write, Glob, Grep, "Bash(git:*)", "Bash(go:*)"]
+  #         # push_check (Phase 45): when set, the agent may not `git push`; after it exits,
+  #         # Karakuri runs cmd with /bin/sh -c in the worktree and pushes HEAD to
+  #         # params.branch only if cmd exits 0 (timeout_sec default 600).
+  #         # push_check: {cmd: "make build && make test", timeout_sec: 600}
   cli_agents:
     default: ""
     instances: {}
