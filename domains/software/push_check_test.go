@@ -248,3 +248,34 @@ func TestCliEnvPushCheck_UncommittedWork(t *testing.T) {
 		t.Errorf("Error = %q, must not say the check passed", res.Error)
 	}
 }
+
+// A path is recorded as it is on disk: the first porcelain line keeps its
+// status column, a rename names only its new path, and a path with a space is
+// not quoted. A name that is wrong cannot be found by the person fixing it.
+func TestUncommittedPaths_RealPaths(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q")
+	gitIn(t, dir, "config", "user.name", "Fixture")
+	gitIn(t, dir, "config", "user.email", "fixture@example.invalid")
+	gitIn(t, dir, "config", "commit.gpgsign", "false")
+	for _, name := range []string{"a.go", "old.go", "z.go"} {
+		writeFile(t, filepath.Join(dir, name), name+"\n")
+	}
+	gitIn(t, dir, "add", ".")
+	gitIn(t, dir, "commit", "-q", "-m", "base")
+
+	writeFile(t, filepath.Join(dir, "a.go"), "edited\n") // unstaged: the first porcelain line
+	gitIn(t, dir, "mv", "old.go", "new.go")              // staged rename
+	writeFile(t, filepath.Join(dir, "my file.txt"), "x\n")
+
+	got, err := uncommittedPaths(context.Background(), dir)
+	if err != nil {
+		t.Fatalf("uncommittedPaths: %v", err)
+	}
+	want := []string{"a.go", "new.go", "my file.txt"}
+	gotSorted := slices.Sorted(slices.Values(got))
+	wantSorted := slices.Sorted(slices.Values(want))
+	if !slices.Equal(gotSorted, wantSorted) {
+		t.Errorf("uncommittedPaths = %q, want exactly %q (no old.go, no \" -> \", no quotes)", got, want)
+	}
+}
