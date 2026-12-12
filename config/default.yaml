@@ -37,6 +37,9 @@ providers:
     gemini: claude
     cursor: claude
     copilot: claude
+  # The model the Claude API path sends. Required: an empty value is refused at
+  # startup. A deprecation is a change here, or KARAKURI_PROVIDERS_CLAUDE_MODEL.
+  claude_model: claude-sonnet-4-6
   # Tools the `claude` CLI fallback may use during a model call without asking
   # (empty: none). Keep it read-only; a planner's prompt can carry third-party
   # text. For a planner to read the pull requests it plans for:

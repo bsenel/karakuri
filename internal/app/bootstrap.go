@@ -97,7 +97,9 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	store := storage.NewGORMStorage(gormDB)
 
 	providers := llm.NewRegistry(cfg.Providers.Fallback)
-	claude, err := llm.NewClaudeProvider(llm.WithCLIAllowedTools(cfg.Providers.ClaudeCLIAllowedTools))
+	claude, err := llm.NewClaudeProvider(
+		llm.WithCLIAllowedTools(cfg.Providers.ClaudeCLIAllowedTools),
+		llm.WithClaudeModel(cfg.Providers.ClaudeModel))
 	if err != nil {
 		return nil, err
 	}

@@ -209,9 +209,9 @@ expressible without granting operator everywhere.`,
 			return nil
 		},
 	}
-	add.Flags().StringVar(&id, "id", "", "Principal ID")
-	add.Flags().StringVar(&name, "name", "", "Display name")
-	add.Flags().StringSliceVar(&roles, "roles", nil, "Roles to bind (repeatable or comma-separated)")
+	add.Flags().StringVar(&id, "id", "", "ID for the new principal, e.g. alice; it is what you pass to krk auth login --id (required)")
+	add.Flags().StringVar(&name, "name", "", "Display name for the principal (optional)")
+	add.Flags().StringSliceVar(&roles, "roles", nil, "Role names to bind, from krk auth roles list (repeatable or comma-separated, e.g. --roles operator,viewer)")
 	add.Flags().StringVar(&scope, "scope", "", "Limit the binding to a resource, e.g. twin:abc (default: everything)")
 	add.Flags().BoolVar(&serviceAccount, "service-account", false, "Create a machine identity with a refresh token instead of a password")
 	add.Flags().BoolVar(&passwordStdin, "password-stdin", false, "Read the password from stdin")

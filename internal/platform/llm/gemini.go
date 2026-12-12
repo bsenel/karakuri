@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 
@@ -21,6 +22,10 @@ type GeminiProvider struct {
 	cli   *geminiCLI // non-nil when the CLI fallback is wired
 }
 
+// geminiBaseTransport carries the Gemini API traffic under the thought-signature
+// transport. nil means http.DefaultTransport; tests point it at a local server.
+var geminiBaseTransport http.RoundTripper
+
 func NewGeminiProvider() *GeminiProvider {
 	apiKey := os.Getenv("GOOGLE_API_KEY")
 	if apiKey == "" {
@@ -30,6 +35,7 @@ func NewGeminiProvider() *GeminiProvider {
 		model, err := googleai.New(context.Background(),
 			googleai.WithAPIKey(apiKey),
 			googleai.WithDefaultModel("gemini-1.5-pro"),
+			googleai.WithHTTPClient(&http.Client{Transport: newThoughtSignatureTransport(geminiBaseTransport)}),
 		)
 		if err == nil {
 			return &GeminiProvider{model: model}

@@ -37,6 +37,7 @@ providers:
     gemini: claude
     cursor: claude
     copilot: claude
+  claude_model: claude-sonnet-4-6 # required when ANTHROPIC_API_KEY is set
 
 executor: local
 
