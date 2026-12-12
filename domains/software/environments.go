@@ -214,6 +214,7 @@ func softwareEnvironmentFactories(toolsFor func(environment.BuildContext) tenant
 					env.timeoutSeconds = cliTimeoutSeconds(opts)
 					env.allowedTools = config.InstanceConfig{Options: opts}.OptStrings("allowed_tools")
 					env.model = config.InstanceConfig{Options: opts}.OptString("model")
+					env.pushCheck = cliPushCheck(opts)
 				}
 				return env, nil
 			},
@@ -851,6 +852,33 @@ type cliEnv struct {
 	// so coding agents can run a cheaper model than the planner. Empty leaves
 	// the CLI on its own default.
 	model string
+	// pushCheck is the instance's push_check option (Phase 45): the command
+	// Karakuri runs in the worktree after the CLI exits, and the only push of
+	// the delegation when it exits 0. Zero value: none declared.
+	pushCheck pushCheck
+}
+
+// pushCheck is a cli_agents instance's push_check option: Cmd is run with
+// /bin/sh -c in the worktree, for at most TimeoutSec seconds.
+type pushCheck struct {
+	Cmd        string
+	TimeoutSec int
+}
+
+// defaultPushCheckTimeoutSeconds is how long a push check may run when the
+// option sets no timeout_sec.
+const defaultPushCheckTimeoutSeconds = 600
+
+// cliPushCheck reads push_check: {cmd, timeout_sec} off a cli_agents
+// instance's options; the zero value when none is declared.
+func cliPushCheck(options map[string]any) pushCheck {
+	raw, _ := options["push_check"].(map[string]any)
+	c := config.InstanceConfig{Options: raw}
+	pc := pushCheck{Cmd: strings.TrimSpace(c.OptString("cmd")), TimeoutSec: c.OptInt("timeout_sec")}
+	if pc.Cmd != "" && pc.TimeoutSec <= 0 {
+		pc.TimeoutSec = defaultPushCheckTimeoutSeconds
+	}
+	return pc
 }
 
 // DelegationCredential is what one delegation carries to Karakuri's own MCP
