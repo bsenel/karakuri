@@ -8,6 +8,7 @@ import (
 	"github.com/bsenel/karakuri/internal/platform/llm"
 	"github.com/bsenel/karakuri/internal/platform/observability"
 	"github.com/bsenel/karakuri/internal/platform/tools"
+	"github.com/bsenel/karakuri/internal/version"
 )
 
 type HealthHandler struct {
@@ -39,6 +40,7 @@ func (h *HealthHandler) Details(w http.ResponseWriter, _ *http.Request) {
 		// like the tool does not exist.
 		"mcp":       h.Tools.MCPHealth(),
 		"exporters": h.Exporters.Names(),
+		"version":   version.Version,
 	}
 	maps.Copy(body, h.Sections)
 	_ = json.NewEncoder(w).Encode(body)

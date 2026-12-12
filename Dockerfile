@@ -12,14 +12,18 @@ FROM golang:1.26-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a
 
 WORKDIR /src
 COPY go.mod go.sum ./
+# go.mod replaces these modules with local paths, so go mod download needs them.
+COPY auth/ ./auth/
+COPY quota/ ./quota/
 RUN go mod download
 
 # The Go binary embeds web/dist via //go:embed (web/embed.go). The build context
 # must already contain a built frontend (`make web-build`, or the CI frontend
 # job). CGO is off so the binary is static and runs on the minimal runtime below.
+ARG VERSION=dev
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /karakuri ./cmd/server/ && \
-    CGO_ENABLED=0 GOOS=linux go build -trimpath -o /krk ./cmd/krk/
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-X github.com/bsenel/karakuri/internal/version.Version=${VERSION}" -o /karakuri ./cmd/server/ && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-X github.com/bsenel/karakuri/internal/version.Version=${VERSION}" -o /krk ./cmd/krk/
 
 # Stage 2: Runtime
 # Pinned by digest. alpine:3.21.
