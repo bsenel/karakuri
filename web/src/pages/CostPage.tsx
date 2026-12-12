@@ -144,6 +144,7 @@ function Cost() {
         <h3>Per day</h3>
         <ChartState
           fetched={byDay}
+          what="spend per day"
           empty={dayRows.length === 0}
           emptyText="Nothing recorded in this range. A deployment with no database records no spend, and neither does one that has not run a loop yet."
         >
@@ -172,6 +173,7 @@ function Cost() {
         <h3>Per provider</h3>
         <ChartState
           fetched={byProvider}
+          what="spend per provider"
           empty={providerRows.length === 0}
           emptyText="Nothing to attribute."
         >
@@ -241,17 +243,22 @@ export function ChartState({
   fetched,
   empty,
   emptyText,
+  what,
   children,
 }: {
   fetched: Fetched<unknown>;
   empty: boolean;
   emptyText: string;
+  /** Names the request, so a failure says which card could not be drawn. */
+  what?: string;
   children: ReactNode;
 }) {
   if (fetched.error) {
     return (
       <>
-        <p className="error" role="alert">{fetched.error}</p>
+        <p className="error" role="alert">
+          {what ? `Could not load ${what}: ${fetched.error}` : fetched.error}
+        </p>
         <button onClick={fetched.reload}>Retry</button>
       </>
     );
