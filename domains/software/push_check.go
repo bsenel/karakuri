@@ -50,15 +50,24 @@ const maxUncommittedListed = 20
 // uncommittedPaths lists what the worktree holds that HEAD does not, one path
 // per entry. The pack's pre-push hook and its log live in a temporary
 // directory outside the worktree (installPushLog), so they never show here.
+// It reads porcelain with -z and untrimmed: without -z a path with a space is
+// quoted and a rename prints "old -> new", and a trim eats the leading space of
+// a first-line unstaged edit.
 func uncommittedPaths(ctx context.Context, worktree string) ([]string, error) {
-	out, err := gitOutput(ctx, worktree, nil, "status", "--porcelain", "--untracked-files=all")
+	out, err := gitRaw(ctx, worktree, nil, "status", "--porcelain", "-z", "--untracked-files=all")
 	if err != nil {
 		return nil, err
 	}
 	var paths []string
-	for _, line := range strings.Split(out, "\n") {
-		if len(line) > 3 {
-			paths = append(paths, line[3:])
+	fields := strings.Split(out, "\x00")
+	for i := 0; i < len(fields); i++ {
+		entry := fields[i]
+		if len(entry) <= 3 {
+			continue
+		}
+		paths = append(paths, entry[3:])
+		if entry[0] == 'R' || entry[0] == 'C' {
+			i++ // the next field is the original path
 		}
 	}
 	return paths, nil

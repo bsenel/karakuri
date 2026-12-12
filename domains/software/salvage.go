@@ -120,6 +120,13 @@ func sameDir(a, b string) bool {
 // gitExtras, and returns its trimmed stdout. A failure carries git's first line of stderr,
 // with any URL credentials removed.
 func gitOutput(ctx context.Context, dir string, env []string, args ...string) (string, error) {
+	out, err := gitRaw(ctx, dir, env, args...)
+	return strings.TrimSpace(out), err
+}
+
+// gitRaw is gitOutput without the trim, for output whose leading or trailing
+// bytes carry meaning (porcelain status).
+func gitRaw(ctx context.Context, dir string, env []string, args ...string) (string, error) {
 	c := exec.CommandContext(ctx, "git", args...) // #nosec G204 -- fixed git subcommands; the variable arguments are SHAs git printed and a branch name built from the worktree's path; no shell
 	c.Dir = dir
 	// A push that needs a password fails rather than waiting on a terminal
@@ -147,5 +154,5 @@ func gitOutput(ctx context.Context, dir string, env []string, args ...string) (s
 		}
 		return "", fmt.Errorf("git %s: %w: %s", args[0], err, line)
 	}
-	return strings.TrimSpace(stdout.String()), nil
+	return stdout.String(), nil
 }
