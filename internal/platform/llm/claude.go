@@ -55,7 +55,7 @@ func NewClaudeProvider(opts ...ClaudeOption) (*ClaudeProvider, error) {
 	apiKey := os.Getenv("ANTHROPIC_API_KEY")
 	if apiKey != "" {
 		if strings.TrimSpace(o.model) == "" {
-			return nil, fmt.Errorf("claude: no model configured; set providers.claude_model in config/default.yaml (or KARAKURI_PROVIDERS_CLAUDE_MODEL)")
+			return nil, fmt.Errorf("claude: no model configured; providers.claude_model is missing from the server's config file (or set the KARAKURI_PROVIDERS_CLAUDE_MODEL environment variable)")
 		}
 		opts := []anthropic.Option{
 			anthropic.WithModel(o.model),
