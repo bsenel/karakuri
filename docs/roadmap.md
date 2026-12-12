@@ -7230,6 +7230,47 @@ outside `domains/` registers a delegating capability.
    any code change (a path this phase's read missed already keeps the bound),
    ship the test and the list, write the finding here and mark the phase
    Completed with no further steps.
+
+   **Step 1 finding (2026-12-12).** The case does not escalate, so the kill
+   criterion did not fire and the phase stays Planned.
+   `TestDecide_CanDelegateFalseWithDelegatingCapability`
+   (`internal/core/agent/mcp_test.go`) runs `Decide` with `CanDelegate: false`,
+   `MaxAutonomousActions: UnlimitedActions`, no `RequiresApprovalFor`,
+   confidence 0.95 against a threshold of 0.9, no third-party evidence and one
+   planned `software.act.delegate_to_cli`, and gets `Escalate` false, an empty
+   `Reason` and `Allowed` 1. The reason is in the code: `Decide`
+   (`internal/core/agent/decide.go:137-221`) has six steps, provenance at
+   `:148`, delivered work at `:160`, confidence at `:170`, the approval set and
+   MCP tools at `:185`, the zero cap at `:206` and the trim at `:215`, and
+   none reads `CanDelegate`. The test pins that gap; step 4 inverts its
+   assertion to `Escalate` true with the reason "agent is bounded to no
+   delegation".
+
+   Agent definitions under `domains/` whose `Capabilities` include one of the
+   three delegating capabilities (a grep of every non-test Go file in the
+   repository for the three IDs found no other pack, and no YAML, that
+   registers one). `CanDelegate` is not set on any of them: the software
+   pack's `authority` helper (`domains/software/agents.go:26-36`) builds the
+   bounds without the field, so it is false.
+
+   | Agent | Holds | Declared `CanDelegate` | Meant to delegate? |
+   |---|---|---|---|
+   | `software.agent.implementer` (`agents.go:66-67`) | `write_code`, `write_test` | not set, so false | Yes. Its job is to write source; planned by the `ux_improvement` and `roadmap_delivery` streams (`streams.go:135`, `:149`) and the delivery and docs objectives (`objectives.go:51`, `:72`). |
+   | `software.agent.sre` (`agents.go:80-82`) | `write_code` | not set, so false | Yes, narrowly: it proposes a remediation a human approves (`objectives.go:105`, `:100`). |
+   | `software.agent.proposer` (`agents.go:103-114`) | `write_code`, `delegate_to_cli` | not set, so false | Yes. It is the only agent holding `delegate_to_cli`, planned by `market_discovery` and `engineering_backlog` (`streams.go:98`, `:114`), whose pull requests are written by the coding agent. |
+
+   Not holders, though they mention the capabilities: the strategist lists
+   `write_code` only in `RequiresApprovalFor` (`agents.go:48`); the maintainer,
+   the pull request reviewer and the analyst name them as capabilities they
+   must hold none of (`selfimprove.go:496-502`, `pull_request_review.go:39-41`)
+   and declare `CanDelegate: false` (`selfimprove.go:541`, `:559`,
+   `pull_request_review.go:57`). The agriculture and healthcare agents declare
+   false and hold none. So all three holders are meant to delegate and carry
+   false today, which is what the "Inferred" sentence above predicted: step 3
+   must set `CanDelegate: true` on all three before step 4 lands, or every
+   delivery and proposal plan escalates. Not verified: the decide.go line numbers
+   were read, not run; no `stepDecide` or live run was
+   exercised.
 2. **The capability declares that it delegates.** Add a `Delegates bool`
    beside `NeedsWorkspace` on `capability.Capability`
    (`internal/core/capability/capability.go`), declared rather than inferred
