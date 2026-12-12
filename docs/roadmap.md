@@ -6817,7 +6817,7 @@ expiry of earned autonomy.
 
 ---
 
-## Phase 47 — First Alpha Release (Planned)
+## Phase 47 — First Alpha Release (Completed)
 
 **Goal:** `v0.1.0-alpha.1` can be installed from a GitHub release (binaries,
 a container image, the Helm chart), and nothing in it answers a caller who
@@ -7234,7 +7234,7 @@ outside `domains/` registers a delegating capability.
 CLI or narrow the child's tools by rung; that is the child's side, which
 Phase 39 (Planned, one MCP gateway for every tool call) and Phase 34's
 delegation credential address. It does not keep server secrets from the
-delegated process; that is Phase 47 step 4 (Planned). It does not change
+delegated process; that is Phase 47 step 4 (Completed, #309). It does not change
 what an approval after third-party text buys (Phase 46, Planned) or whether
 the repository's checks run before a delegated push (Phase 45, Planned). It
 does not touch `CanModifyObjective`; whether anything reads that field was
