@@ -53,7 +53,7 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 40    | Streams That Run Without a Coordinator     | **Planned**   |
 | 41    | Success a Machine Can Check                | **Completed** |
 | 42    | An MCP Call Carries Only What the Tool Declared | **Planned** |
-| 43    | A Provider's Tool-Call Shape, Pinned by a Test | **Planned** |
+| 43    | A Provider's Tool-Call Shape, Pinned by a Test | **Completed** |
 | 44    | Delivery That Shapes and Recovers Its Own Work | **Completed** |
 | 45    | The Repository's Own Checks Run Before a Delegated Push | **Planned** |
 | 46    | An Approval After Third-Party Text Buys One Action, Never a Rung | **Planned** |
@@ -6477,7 +6477,7 @@ keys are sent.
 
 ---
 
-## Phase 43 — A Provider's Tool-Call Shape, Pinned by a Test (Planned)
+## Phase 43 — A Provider's Tool-Call Shape, Pinned by a Test (Completed)
 
 **Kind: FRONTIER BET (weak).** The bet: a provider's change to how tool calls
 are requested or returned reaches Karakuri's loop as a wrong plan or a silent
@@ -6536,6 +6536,45 @@ limit is not a plan): that classifies errors; this pins the shape of a
 successful tool call. Not Phase 41 (Planned, success a machine can check) nor
 Phase 38 (Planned, unmet obligations). It does not upgrade langchaingo or
 adopt the Go SDK 2.0.0; whether to do either is what step 1 finds out.
+
+**Request version each provider sends** (langchaingo v0.1.15, read from the
+module cache):
+
+- *Anthropic.* Header `anthropic-version: 2023-06-01`
+  (`llms/anthropic/internal/anthropicclient/anthropicclient.go:191`);
+  `POST {base}/messages` (`messages.go:280`), default base
+  `https://api.anthropic.com/v1`; `ANTHROPIC_BASE_URL` replaces the base.
+- *Google.* langchaingo `googleai` builds its client with
+  `github.com/google/generative-ai-go` v0.15.1, which uses
+  `cloud.google.com/go/ai` v0.7.0 `apiv1beta`:
+  `POST {endpoint}/v1beta/{model}:generateContent`
+  (`generative_client.go:578`), and
+  `{endpoint}/v1beta/{model}:streamGenerateContent` (line 712) when the call
+  has history. Neither the SDK nor its protobuf has a thought-signature field,
+  which is why step 2 restores it in a transport inside
+  `internal/platform/llm`.
+
+**Shipped (step 1).** Recorded fixtures for both providers shipped in #317,
+commit 6332216, and reproduced the Gemini `thoughtSignature` loss. The kill
+criterion did not apply: a fixture failed.
+
+**Shipped (step 2).** Keeping the Gemini `thoughtSignature` across a tool call
+shipped in #317: the red test is bd73b9b, the fix c31b10c
+(`internal/platform/llm/gemini_signature.go`).
+
+**Shipped (step 3).** The model ID is `providers.claude_model` in
+`config/default.yaml` (override `KARAKURI_PROVIDERS_CLAUDE_MODEL`), passed to
+`NewClaudeProvider` by `llm.WithClaudeModel`. No model ID literal remains in
+`claude.go`, and an empty model with an API key set is refused with an error
+naming the key rather than defaulted in code. #317: red tests c726448, change
+1adf330.
+
+**Not verified.** No live provider was called: every response is a fixture
+served by a local `httptest` server with a fake key. The fixtures were written
+from the shapes as known, not copied from a provider's current documentation,
+so "the shape a provider returns today" is not checked against the vendor's
+site, and whether Gemini accepts the restored `thoughtSignature` is not
+observed.
 
 ---
 
