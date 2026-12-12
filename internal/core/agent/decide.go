@@ -30,6 +30,11 @@ type Evidence struct {
 
 	// Delivered is the work the iteration's observations say is already done.
 	Delivered []environment.DeliveredWork
+
+	// Delegating names the planned capabilities that declare Delegates, which
+	// the caller reads off the capability registry; Decide keeps CanDelegate
+	// against them (Phase 49).
+	Delegating []capability.CapabilityID
 }
 
 // HasThirdParty reports whether a stranger's writing reached the planner.
