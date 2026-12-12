@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -64,7 +65,7 @@ func reportCreateCmd() *cobra.Command {
 			if len(quiet) > 0 {
 				cadence["quiet"] = quiet
 			}
-			data, _, err := api.Post("/reports", map[string]any{
+			data, status, err := api.Post("/reports", map[string]any{
 				"twin_id":         twinID,
 				"cadence":         cadence,
 				"channel":         channel,
@@ -75,6 +76,9 @@ func reportCreateCmd() *cobra.Command {
 			})
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("create report: %s\nRun 'krk report create --help' for the flags and examples", refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil
@@ -320,12 +324,14 @@ func reportDeleteCmd() *cobra.Command {
   krk report delete <id>`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			if _, _, err := api.Delete("/reports/" + args[0]); err != nil {
+			data, status, err := api.Delete("/reports/" + args[0])
+			if err != nil {
 				return err
 			}
-			if output != "quiet" {
-				fmt.Fprintf(c.OutOrStdout(), "digest schedule %s deleted\n", args[0])
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("delete report %s: %s; check the ID with 'krk report list'", args[0], refusal(data, status))
 			}
+			saySucceeded(c, status, "digest schedule %s deleted", args[0])
 			return nil
 		},
 	}

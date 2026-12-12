@@ -112,9 +112,7 @@ this command.`,
 			if status >= http.StatusBadRequest {
 				return fmt.Errorf("unset limit for tier %s: %s\n`krk quota tiers` shows the limits stored now", tier, refusal(data, status))
 			}
-			if output != "quiet" {
-				fmt.Fprintf(c.OutOrStdout(), "limit for tier %s is back to what configuration says\n", tier)
-			}
+			saySucceeded(c, status, "limit for tier %s is back to what configuration says", tier)
 			return nil
 		},
 	}

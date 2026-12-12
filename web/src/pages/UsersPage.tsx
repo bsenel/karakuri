@@ -156,6 +156,7 @@ function Users() {
                           disabled={busy === b.id}
                           onClick={() => void removeBinding(b.id)}
                           title="Revoke this binding"
+                          aria-label={`Revoke ${b.role} from ${p.id}`}
                         >
                           ×
                         </button>
@@ -179,6 +180,7 @@ function Users() {
                           ? 'You cannot delete the account you are signed in as'
                           : 'Delete this principal'
                       }
+                      aria-label={`Delete ${p.id}`}
                       onClick={() => void removeUser(p.id)}
                     >
                       delete

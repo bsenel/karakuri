@@ -74,7 +74,7 @@ export function QuotaUsage() {
           onRetry={usage.reload}
           rows={rows}
           keyOf={(r) => r.name}
-          empty="No tiers are counted for this twin."
+          empty="No tiers are counted for this twin yet. Limits lists the tiers this server enforces."
           columns={[
             { header: 'Tier', render: (r) => <span className="mono">{r.name}</span> },
             {

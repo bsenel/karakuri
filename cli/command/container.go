@@ -101,9 +101,12 @@ func containerCreateCmd(kind, short string, needsOrg bool) *cobra.Command {
 				}
 				body["parent_id"] = parent
 			}
-			data, _, err := api.Post("/containers", body)
+			data, status, err := api.Post("/containers", body)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("create %s: %s\nRun 'krk %s list' to see the names already taken, or 'krk %s create --help' for the flags", kind, refusal(data, status), kind, kind)
 			}
 			client.PrintOutput(data, output)
 			return nil
