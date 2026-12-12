@@ -54,6 +54,7 @@ func stepObserve(ctx context.Context, sc *stepContext) loop.WorldState {
 		// drafted an iteration later.
 		if obs.Trust.IsThirdParty() {
 			sc.evidence = sc.evidence.WithSource(string(env.ID()))
+			sc.state.recordThirdParty()
 		}
 	}
 

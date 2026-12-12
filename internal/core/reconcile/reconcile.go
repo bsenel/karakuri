@@ -156,6 +156,11 @@ type Outcome struct {
 	// circuit breaker does not count it; the digest counts it by name.
 	Ending string `json:"ending,omitempty"`
 
+	// ReadThirdParty is true when the pass's run read an observation or an
+	// action result carrying Trust: TrustThirdParty (Phase 46, ADR 021). Such a
+	// pass is not a clean run: it counts toward no autonomy rung.
+	ReadThirdParty bool `json:"read_third_party,omitempty"`
+
 	// Criteria are the per-criterion states the pass's loop settled, each
 	// with the pass time. A sense-only, deferred or escalated pass settled
 	// nothing and records none. Sustain is evaluated over these.

@@ -376,6 +376,7 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 		// string that tells a reviewer which environment to go and read.
 		if result.Trust.IsThirdParty() {
 			sc.evidence = sc.evidence.WithSource(envAdapter)
+			sc.state.recordThirdParty()
 		}
 
 		outcomes = append(outcomes, actionOutcome{

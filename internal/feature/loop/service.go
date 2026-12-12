@@ -98,6 +98,10 @@ type loopState struct {
 	// carried a blocker (Phase 40 step 14c), persisted so reconcile records
 	// what each attempt found.
 	diagnosis string
+	// readThirdParty is set once an observation or an action result of the run
+	// carried Trust: TrustThirdParty (Phase 46, ADR 021), persisted so
+	// reconcile does not count the pass toward a rung.
+	readThirdParty bool
 	// ended is set when finalizeLoop takes the run's own ending, and stoppedBy
 	// and stopReason when Stop takes it instead (Phase 37 step 3). Whichever
 	// is set first under mu is the ending; the other then changes nothing.
@@ -124,6 +128,15 @@ func (ls *loopState) recordViolation(v *environment.BoundsViolation) {
 	if ls.violation == nil {
 		ls.violation = v
 	}
+}
+
+// recordThirdParty marks the run as one that read text somebody outside the
+// deployment wrote. It is set from the payload's Trust and never cleared:
+// material the run has read cannot be un-read.
+func (ls *loopState) recordThirdParty() {
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	ls.readThirdParty = true
 }
 
 // recordPlanRefusal keeps the reason of the run's first refused plan.
@@ -645,6 +658,7 @@ func (s *serviceImpl) persistState(ctx context.Context, state *loopState, comple
 	planRefused := state.planRefused
 	remedy := state.remedy
 	diagnosis := state.diagnosis
+	readThirdParty := state.readThirdParty
 	stoppedBy, stopReason := state.stoppedBy, state.stopReason
 	state.mu.RUnlock()
 	if stoppedBy != "" {
@@ -681,6 +695,7 @@ func (s *serviceImpl) persistState(ctx context.Context, state *loopState, comple
 		PlanRefusedReason: planRefused,
 		Remedy:            remedy,
 		Diagnosis:         diagnosis,
+		ReadThirdParty:    readThirdParty,
 	}
 	return s.store.SaveLoopState(ctx, persisted)
 }

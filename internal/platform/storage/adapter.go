@@ -159,6 +159,10 @@ const (
 	// allowed to, in the same log as the approvals and the refusals.
 	ToolEventPromotion = "promotion"
 	ToolEventDemotion  = "demotion"
+	// ToolEventPassNotCounted (Phase 46) records a converged reconcile pass that
+	// did not count toward an autonomy rung because its run read third-party
+	// text. The payload names the pass's loop and the reason.
+	ToolEventPassNotCounted = "pass_not_counted"
 	// ToolEventStop (Phase 37 step 5) records a person or Karakuri stopping
 	// work: a pause, a resume, a loop stop or a stop-all. The payload names
 	// the control, the principal, the reason, and the objective and/or loop

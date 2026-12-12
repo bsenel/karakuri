@@ -69,7 +69,7 @@ type State struct {
 
 	// ReadThirdParty is set when the run read an observation or an action
 	// result carrying Trust: environment.TrustThirdParty (Phase 46, ADR 021).
-	// Nothing sets it yet and storage does not persist it; step 2 wires it.
+	// Reconcile does not count a pass that set it toward a rung.
 	ReadThirdParty bool `json:"read_third_party,omitempty"`
 
 	// RequestJSON is the full marshalled Request as supplied to Run(); enough

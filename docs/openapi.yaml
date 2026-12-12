@@ -7698,6 +7698,9 @@ components:
         inconclusive:
           description: The loop ended with a required criterion nobody could settle and none not_met.
           type: boolean
+        read_third_party:
+          description: The pass's run read an observation or an action result carrying third-party text (Phase 46, ADR 021). Such a pass is not a clean run and counts toward no autonomy rung.
+          type: boolean
         loop_id:
           type: string
         objective_id:

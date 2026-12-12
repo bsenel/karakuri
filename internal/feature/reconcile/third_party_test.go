@@ -18,7 +18,7 @@ import (
 // supervisor is about to read its row. readThirdParty is what the loop's state
 // says about the text the run read (Phase 46, ADR 021: carried from the
 // payload's Trust, never inferred here).
-func approvedConvergedPass(t *testing.T, f *fixture, obj objective.Objective, readThirdParty bool) {
+func approvedConvergedPass(t *testing.T, f *fixture, obj objective.Objective, level objective.AutonomyLevel, readThirdParty bool) {
 	t.Helper()
 	ctx := context.Background()
 	cp, err := featurecp.NewService(f.store, event.NewHub()).Create(
@@ -39,7 +39,7 @@ func approvedConvergedPass(t *testing.T, f *fixture, obj objective.Objective, re
 	}
 	st := f.state(t, obj.ID)
 	st.ActiveLoopID = "loop-x"
-	st.Autonomy = objective.AutonomyPropose
+	st.Autonomy = level
 	st.CleanRuns = 1 // one more clean run would earn the rung
 	if err := f.store.SaveReconcileState(ctx, st); err != nil {
 		t.Fatalf("save state: %v", err)
@@ -64,7 +64,7 @@ func declareClimber(t *testing.T, f *fixture) objective.Objective {
 func TestApprovedPassAfterThirdPartyTextDoesNotCountAsClean(t *testing.T) {
 	f := newFixture(t, Config{})
 	obj := declareClimber(t, f)
-	approvedConvergedPass(t, f, obj, true)
+	approvedConvergedPass(t, f, obj, objective.AutonomyPropose, true)
 
 	f.clock = f.clock.Add(time.Hour)
 	f.pass(t, obj.ID, "")
@@ -93,7 +93,7 @@ func TestApprovedPassAfterThirdPartyTextDoesNotCountAsClean(t *testing.T) {
 func TestApprovedPassWithoutThirdPartyTextPromotes(t *testing.T) {
 	f := newFixture(t, Config{})
 	obj := declareClimber(t, f)
-	approvedConvergedPass(t, f, obj, false)
+	approvedConvergedPass(t, f, obj, objective.AutonomyPropose, false)
 
 	f.clock = f.clock.Add(time.Hour)
 	f.pass(t, obj.ID, "")

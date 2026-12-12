@@ -367,6 +367,7 @@ func (s *Service) reconcileNow(
 	outcome.CriteriaMet = final.CriteriaMet
 	outcome.CheckpointID = final.CheckpointID
 	outcome.Escalated = escalated
+	outcome.ReadThirdParty = final.ReadThirdParty
 
 	switch {
 	case escalated:
@@ -796,7 +797,7 @@ func (s *Service) settleActiveLoop(ctx context.Context, st *reconcile.State, obj
 	if metRequired(ls) {
 		st.LastConvergedAt = &now
 		st.ScoreStreak = 0
-		s.applyCleanRun(ctx, st, obj, decl)
+		s.applyCleanRun(ctx, st, obj, decl, ls.LoopID, ls.ReadThirdParty)
 		_ = s.store.UpdateObjectiveStatus(ctx, obj.ID, objective.StatusConverged)
 		return true, true, false, s.store.SaveReconcileState(ctx, *st)
 	}
@@ -919,7 +920,7 @@ func (s *Service) finish(
 			}
 			st.LastConvergedAt = &now
 			st.ScoreStreak = 0
-			s.applyCleanRun(ctx, st, obj, decl)
+			s.applyCleanRun(ctx, st, obj, decl, outcome.LoopID, outcome.ReadThirdParty)
 			_ = s.store.UpdateObjectiveStatus(ctx, obj.ID, objective.StatusConverged)
 			s.publish(ctx, event.TypeConverged, obj, map[string]any{
 				"criteria_met": outcome.CriteriaMet,
@@ -1044,7 +1045,21 @@ func (s *Service) block(ctx context.Context, st *reconcile.State, obj objective.
 
 // applyCleanRun counts a reconcile nobody objected to and promotes if the
 // declaration says that is now enough.
-func (s *Service) applyCleanRun(ctx context.Context, st *reconcile.State, obj objective.Objective, decl objective.Autonomy) {
+//
+// A pass whose run read third-party text is not a clean run (Phase 46): an
+// approval that followed text a stranger wrote buys the action it approved and
+// never a step up the ladder. The counter stays where it was, no promotion is
+// considered, and an audit row names the pass (loopID) and says why.
+func (s *Service) applyCleanRun(ctx context.Context, st *reconcile.State, obj objective.Objective, decl objective.Autonomy, loopID string, readThirdParty bool) {
+	if readThirdParty {
+		const reason = "the run read third-party text"
+		s.saveAudit(ctx, obj, storage.ToolEventPassNotCounted, reason, map[string]any{
+			"loop_id":    loopID,
+			"clean_runs": st.CleanRuns,
+			"reason":     "this pass did not count toward the autonomy rung because " + reason,
+		})
+		return
+	}
 	st.CleanRuns++
 	current := st.EffectiveAutonomy(decl)
 	next, moved := promote(decl, current, st.CleanRuns)
