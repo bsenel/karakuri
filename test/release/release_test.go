@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -373,6 +375,43 @@ func TestDockerfileCopiesLocalModulesBeforeDownload(t *testing.T) {
 		}
 		if !covered {
 			t.Errorf("Dockerfile does not COPY ./%s (a go.mod replace target) into the builder before `RUN go mod download`", target)
+		}
+	}
+}
+
+var (
+	toolchainLine  = regexp.MustCompile(`(?m)^toolchain go(\d+)\.(\d+)\.(\d+)\s*$`)
+	builderComment = regexp.MustCompile(`(?m)^#.*\(go(\d+)\.(\d+)\.(\d+)\)`)
+)
+
+func goVersion(t *testing.T, m []string, from string) [3]int {
+	t.Helper()
+	if m == nil {
+		t.Fatalf("%s does not name a Go version", from)
+	}
+	var v [3]int
+	for i := range v {
+		n, err := strconv.Atoi(m[i+1])
+		if err != nil {
+			t.Fatalf("%s: %v", from, err)
+		}
+		v[i] = n
+	}
+	return v
+}
+
+// The builder stage must build with its own Go; one below go.mod's toolchain
+// line makes GOTOOLCHAIN=auto download another at build time.
+func TestDockerfileBuilderGoIsAtOrAboveToolchain(t *testing.T) {
+	want := goVersion(t, toolchainLine.FindStringSubmatch(readFile(t, "go.mod")), "go.mod toolchain line")
+	got := goVersion(t, builderComment.FindStringSubmatch(readFile(t, "Dockerfile")), "Dockerfile builder comment")
+	for i := range want {
+		if got[i] > want[i] {
+			return
+		}
+		if got[i] < want[i] {
+			t.Fatalf("Dockerfile builder is go%d.%d.%d, below go.mod's toolchain go%d.%d.%d",
+				got[0], got[1], got[2], want[0], want[1], want[2])
 		}
 	}
 }
