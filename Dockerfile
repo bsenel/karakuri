@@ -1,6 +1,6 @@
 # Stage 1: Build
-# Pinned by digest to golang:1.26-bookworm (go1.26.8), at or above the
-# `toolchain go1.26.8` line in go.mod so this stage builds with the image's own
+# Pinned by digest to golang:1.26-bookworm (go1.26.12), at or above the
+# `toolchain go1.26.12` line in go.mod so this stage builds with the image's own
 # Go and never downloads one.
 #
 # The pin still matters, but it is no longer the only thing standing between us
@@ -8,7 +8,7 @@
 # go1.26.0, whose stdlib advisories are fixed in 1.26.1 through 1.26.3. The
 # toolchain line in go.mod holds that floor for every build; this digest holds
 # it for the shipped image. Bump both together.
-FROM golang:1.26-bookworm@sha256:9fdc884aacc3bec89b20ffc69f4bb369c78210e3e4f600387b5128b12c199f81 AS builder
+FROM golang:1.26-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS builder
 
 WORKDIR /src
 COPY go.mod go.sum ./
