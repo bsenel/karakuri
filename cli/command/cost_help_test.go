@@ -25,3 +25,20 @@ func TestCostReportHelp(t *testing.T) {
 		t.Errorf("--limit usage %q does not say what the default 0 means", limit)
 	}
 }
+
+// A scope flag that says only "this organisation's spend" leaves a first-time
+// user guessing whether it takes a name or an ID, and where to find one.
+func TestCostReportScopeFlagsSayWhereTheValueComes(t *testing.T) {
+	cmd := costReportCmd()
+	for flag, want := range map[string]string{
+		"org":      "krk org list",
+		"team":     "krk team list",
+		"project":  "krk project list",
+		"provider": "krk cost report --group-by provider",
+	} {
+		usage := cmd.Flags().Lookup(flag).Usage
+		if !strings.Contains(usage, want) {
+			t.Errorf("--%s usage %q does not point at %q", flag, usage, want)
+		}
+	}
+}
