@@ -7018,6 +7018,9 @@ components:
           type: string
         objective_id:
           type: string
+        read_third_party:
+          description: The run read text somebody outside the deployment wrote, in an observation or an action result.
+          type: boolean
         status:
           type: string
       type: object
@@ -7702,6 +7705,9 @@ components:
           type: string
         objective_id:
           type: string
+        read_third_party:
+          description: The pass's loop read text somebody outside the deployment wrote, so the pass does not count as a clean run.
+          type: boolean
         started_at:
           format: date-time
           type: string
