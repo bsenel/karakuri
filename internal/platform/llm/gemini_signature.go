@@ -31,6 +31,11 @@ const (
 	maxSignatureBody = 8 << 20
 )
 
+// signatureStore keys a signature by function name plus canonical arguments.
+// There is one store per GeminiProvider, shared by every conversation it
+// serves: two conversations that call the same tool with the same arguments
+// overwrite each other's signature. Whether Gemini rejects a signature that
+// came from another conversation is not verified.
 type signatureStore struct {
 	mu    sync.Mutex
 	items map[string]string
