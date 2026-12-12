@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -222,5 +223,28 @@ func TestCliEnvPushCheck_AgentPushedReported(t *testing.T) {
 	}
 	if !strings.Contains(res.Error, pushedMarker) {
 		t.Errorf("Error does not name that the agent pushed (want substring %q): %q", pushedMarker, res.Error)
+	}
+}
+
+// The check runs in the worktree, so it sees files the push will not carry. A
+// check that passes on uncommitted work vouches for a commit nobody checked.
+func TestCliEnvPushCheck_UncommittedWork(t *testing.T) {
+	f := newSalvageFixture(t)
+	res, _ := actPushCheck(t, f, pushCheck{Cmd: "test -f fix.txt"}, func(t *testing.T, wt string) {
+		commitIn(t, wt, "half.txt") // committed
+		writeFile(t, filepath.Join(wt, "fix.txt"), "fix\n")
+	})
+
+	if res.Success {
+		t.Errorf("the action succeeded although fix.txt was never committed (delta %v)", res.StateDelta)
+	}
+	if got := f.originRefs(t)[salvageItemBranch]; got != f.itemSHA {
+		t.Errorf("origin %s = %q, want it unchanged at %s when the worktree has uncommitted work", salvageItemBranch, got, f.itemSHA)
+	}
+	if !strings.Contains(res.Error, "uncommitted") || !strings.Contains(res.Error, "fix.txt") {
+		t.Errorf("Error = %q, want it to say the worktree has uncommitted changes and name fix.txt", res.Error)
+	}
+	if strings.Contains(strings.ToLower(res.Error), "check passed") {
+		t.Errorf("Error = %q, must not say the check passed", res.Error)
 	}
 }
