@@ -37,7 +37,31 @@ func agentPushedNote(ctx context.Context, worktree, branch string, before map[st
 		return reason
 	}
 	return "the agent pushed " + branch + " before the push check ran (its pre-push hook was bypassed); " +
-		strings.Replace(reason, "; nothing was pushed.", "; Karakuri pushed nothing.", 1)
+		strings.Replace(strings.Replace(reason, "; nothing was pushed.", "; Karakuri pushed nothing.", 1),
+			"nothing was checked or pushed.", "Karakuri checked and pushed nothing.", 1)
+}
+
+// pushCheckUncommittedKey is the delta key listing the paths that stopped a push check.
+const pushCheckUncommittedKey = "push_check_uncommitted"
+
+// maxUncommittedListed bounds the paths named in the reason.
+const maxUncommittedListed = 20
+
+// uncommittedPaths lists what the worktree holds that HEAD does not, one path
+// per entry. The pack's pre-push hook and its log live in a temporary
+// directory outside the worktree (installPushLog), so they never show here.
+func uncommittedPaths(ctx context.Context, worktree string) ([]string, error) {
+	out, err := gitOutput(ctx, worktree, nil, "status", "--porcelain", "--untracked-files=all")
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, line := range strings.Split(out, "\n") {
+		if len(line) > 3 {
+			paths = append(paths, line[3:])
+		}
+	}
+	return paths, nil
 }
 
 // pushCheckOutputLines is how much of a failed check's output the result keeps.
@@ -64,6 +88,22 @@ func runPushCheck(ctx context.Context, pc pushCheck, worktree, branch string) (m
 	delta := map[string]any{"push_check_declared": true, "push_check_cmd": pc.Cmd}
 	if branch == "" {
 		return delta, "a push_check is declared but the action has no params.branch to push to"
+	}
+	// The check sees the working tree but the push sends HEAD; a tree with
+	// uncommitted work would vouch for a commit nobody checked.
+	dirty, err := uncommittedPaths(ctx, filepath.Clean(worktree))
+	if err != nil {
+		return delta, "the worktree's status could not be read, so the push check would not be known to test what would be pushed; nothing was checked or pushed: " + err.Error()
+	}
+	if len(dirty) > 0 {
+		delta[pushCheckUncommittedKey] = dirty
+		listed := dirty
+		more := ""
+		if len(listed) > maxUncommittedListed {
+			more = fmt.Sprintf(" and %d more", len(listed)-maxUncommittedListed)
+			listed = listed[:maxUncommittedListed]
+		}
+		return delta, "the worktree has uncommitted changes, so the push check would not test what would be pushed; nothing was checked or pushed. Uncommitted: " + strings.Join(listed, ", ") + more
 	}
 	timeout := time.Duration(pc.TimeoutSec) * time.Second
 	if timeout <= 0 {

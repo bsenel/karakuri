@@ -1145,6 +1145,13 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 			if checkFailure != "" {
 				checkFailure = agentPushedNote(ctx, worktree, asString(a.Params, "branch"), refsBefore, checkFailure)
 			}
+			// The uncommitted work is kept on a side branch, never the
+			// item's, as a failed run's is.
+			if _, dirty := checkDelta[pushCheckUncommittedKey]; dirty {
+				for k, v := range salvage(ctx, worktree) {
+					checkDelta[k] = v
+				}
+			}
 		} else {
 			checkDelta = map[string]any{"push_check_declared": false}
 		}
@@ -1236,6 +1243,9 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 		delta["push_log_error"] = scrub(logErr.Error())
 	}
 	if checkFailure != "" {
+		if pushedErr != nil {
+			delta["pushed_refs_error"] = scrub(pushedErr.Error())
+		}
 		return environment.ActionResult{Success: false, Trust: trust, Error: scrub(checkFailure), StateDelta: delta, ArtifactSHAs: out.ArtifactSHAs, BoundsViolation: pushed}, nil
 	}
 	// A push that could not be checked fails the action but is not a
