@@ -214,6 +214,7 @@ func softwareEnvironmentFactories(toolsFor func(environment.BuildContext) tenant
 					env.timeoutSeconds = cliTimeoutSeconds(opts)
 					env.allowedTools = config.InstanceConfig{Options: opts}.OptStrings("allowed_tools")
 					env.model = config.InstanceConfig{Options: opts}.OptString("model")
+					env.pushCheck = cliPushCheck(opts)
 				}
 				return env, nil
 			},
@@ -851,6 +852,33 @@ type cliEnv struct {
 	// so coding agents can run a cheaper model than the planner. Empty leaves
 	// the CLI on its own default.
 	model string
+	// pushCheck is the instance's push_check option (Phase 45): the command
+	// Karakuri runs in the worktree after the CLI exits, and the only push of
+	// the delegation when it exits 0. Zero value: none declared.
+	pushCheck pushCheck
+}
+
+// pushCheck is a cli_agents instance's push_check option: Cmd is run with
+// /bin/sh -c in the worktree, for at most TimeoutSec seconds.
+type pushCheck struct {
+	Cmd        string
+	TimeoutSec int
+}
+
+// defaultPushCheckTimeoutSeconds is how long a push check may run when the
+// option sets no timeout_sec.
+const defaultPushCheckTimeoutSeconds = 600
+
+// cliPushCheck reads push_check: {cmd, timeout_sec} off a cli_agents
+// instance's options; the zero value when none is declared.
+func cliPushCheck(options map[string]any) pushCheck {
+	raw, _ := options["push_check"].(map[string]any)
+	c := config.InstanceConfig{Options: raw}
+	pc := pushCheck{Cmd: strings.TrimSpace(c.OptString("cmd")), TimeoutSec: c.OptInt("timeout_sec")}
+	if pc.Cmd != "" && pc.TimeoutSec <= 0 {
+		pc.TimeoutSec = defaultPushCheckTimeoutSeconds
+	}
+	return pc
 }
 
 // DelegationCredential is what one delegation carries to Karakuri's own MCP
@@ -976,6 +1004,12 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 		Model:           e.model,
 		DisallowedTools: slices.Clone(gitRewriteDeny),
 	}
+	// With a push check declared the push is Karakuri's, made after the check
+	// passes (Phase 45 step 2), so the agent may not make its own: the deny entry
+	// asks the CLI, and the run's pre-push hook refuses a push that gets past it.
+	if e.pushCheck.Cmd != "" {
+		in.DisallowedTools = append(in.DisallowedTools, pushDenyEntry)
+	}
 	if files, ok := a.Params["files"].([]any); ok {
 		for _, f := range files {
 			if s, ok := f.(string); ok {
@@ -1085,7 +1119,7 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	// pushes are logged by a pre-push hook for the check, then removed. The
 	// hook reaches the agent through its environment, never git config, which
 	// the deployment's repository shares with every worktree and go-git.
-	pushes := installPushLog(ctx, worktree)
+	pushes := installPushLog(ctx, worktree, e.pushCheck.Cmd != "")
 	if hook := pushes.env(in.Env); len(hook) > 0 {
 		env := make(map[string]string, len(in.Env)+len(hook))
 		for k, v := range in.Env {
@@ -1099,6 +1133,29 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	recorder := startCommentRecorder(ctx, e.vc, e.ownAuthors, asString(a.Params, "repo"), asString(a.Params, "branch"))
 	out, err := e.cli.Delegate(ctx, in)
 	postedKeys := recorder.finish(ctx)
+	// The check and the push it gates come before the origin comparison, so
+	// Karakuri's own push to the declared branch is read like any other.
+	var checkDelta map[string]any
+	checkFailure := ""
+	if err == nil {
+		if e.pushCheck.Cmd != "" {
+			checkDelta, checkFailure = runPushCheck(ctx, e.pushCheck, worktree, asString(a.Params, "branch"))
+			// A push with --no-verify skips the refusing hook; a branch that
+			// moved while the check failed was moved by the agent.
+			if checkFailure != "" {
+				checkFailure = agentPushedNote(ctx, worktree, asString(a.Params, "branch"), refsBefore, checkFailure)
+			}
+			// The uncommitted work is kept on a side branch, never the
+			// item's, as a failed run's is.
+			if _, dirty := checkDelta[pushCheckUncommittedKey]; dirty {
+				for k, v := range salvage(ctx, worktree) {
+					checkDelta[k] = v
+				}
+			}
+		} else {
+			checkDelta = map[string]any{"push_check_declared": false}
+		}
+	}
 	pushed, pushedErr := checkPushedRefs(ctx, worktree, declared, refsBefore, refsBeforeErr, pushes)
 	if pushedErr == nil {
 		// A proposal stream's action declares the files it writes, and a
@@ -1173,11 +1230,23 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	for k, v := range postedKeys {
 		delta[k] = v
 	}
+	for k, v := range checkDelta {
+		if s, ok := v.(string); ok {
+			v = scrub(s)
+		}
+		delta[k] = v
+	}
 	if credential != nil {
 		delta["delegation_credential"] = credential
 	}
 	if logErr != nil {
 		delta["push_log_error"] = scrub(logErr.Error())
+	}
+	if checkFailure != "" {
+		if pushedErr != nil {
+			delta["pushed_refs_error"] = scrub(pushedErr.Error())
+		}
+		return environment.ActionResult{Success: false, Trust: trust, Error: scrub(checkFailure), StateDelta: delta, ArtifactSHAs: out.ArtifactSHAs, BoundsViolation: pushed}, nil
 	}
 	// A push that could not be checked fails the action but is not a
 	// violation: only a ref seen to move outside its bounds blocks the stream.
