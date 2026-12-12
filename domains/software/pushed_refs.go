@@ -315,6 +315,7 @@ func madeByAction(ctx context.Context, log *pushLog, ref, now string) (bool, err
 // a directory outside the worktree, so the run leaves nothing to commit.
 type pushLog struct {
 	worktree     string
+	refuse       bool   // the hook exits 1 after logging: a push_check is declared
 	dir          string // holds the hooks and the log; removed with the hook
 	err          error  // why the log could not be kept, when it could not
 	reflogBefore int    // entries in the worktree's HEAD reflog before the run
@@ -335,10 +336,10 @@ const pushLogFile = "pushes.log"
 // previous pre-push after logging. It also counts the worktree's HEAD reflog,
 // so reflogSince names only what the run added. A failure to install or count
 // is recorded on the log and surfaces only when a ref's attribution needs it.
-func installPushLog(ctx context.Context, worktree string) *pushLog {
+func installPushLog(ctx context.Context, worktree string, refuse bool) *pushLog {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), salvageTimeout)
 	defer cancel()
-	l := &pushLog{worktree: filepath.Clean(worktree)}
+	l := &pushLog{worktree: filepath.Clean(worktree), refuse: refuse}
 	if entries, err := l.reflog(ctx); err != nil {
 		l.reflogErr = fmt.Errorf("the worktree's HEAD reflog could not be read before the run: %w", err)
 	} else {
@@ -372,9 +373,16 @@ func (l *pushLog) install(ctx context.Context) error {
 	script := "#!/bin/sh\n" +
 		"# Installed by Karakuri for one delegated run: logs what each push sends.\n" +
 		"input=$(cat)\n" +
-		"printf '%s\\n' \"$input\" >> " + shellQuote(filepath.Join(dir, pushLogFile)) + "\n" +
-		"prev=" + shellQuote(filepath.Join(previous, "pre-push")) + "\n" +
-		"if [ -x \"$prev\" ]; then printf '%s\\n' \"$input\" | \"$prev\" \"$@\"; fi\n"
+		"printf '%s\\n' \"$input\" >> " + shellQuote(filepath.Join(dir, pushLogFile)) + "\n"
+	if l.refuse {
+		// A declared push_check makes the push Karakuri's, after the check
+		// passes; no CLI gets its own, whatever it does with DisallowedTools.
+		script += "echo 'Karakuri: a push check is declared; the push is made by Karakuri after the check passes' >&2\n" +
+			"exit 1\n"
+	} else {
+		script += "prev=" + shellQuote(filepath.Join(previous, "pre-push")) + "\n" +
+			"if [ -x \"$prev\" ]; then printf '%s\\n' \"$input\" | \"$prev\" \"$@\"; fi\n"
+	}
 	// #nosec G306 -- git runs a hook only when it is executable; the file sits in a 0o700 directory of the server's own and holds no secret
 	return os.WriteFile(filepath.Join(dir, "pre-push"), []byte(script), 0o700)
 }

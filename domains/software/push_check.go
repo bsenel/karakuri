@@ -19,8 +19,26 @@ import (
 )
 
 // pushDenyEntry is what a delegation with a declared check may not run: the
-// push is Karakuri's, made after the check passes.
+// push is Karakuri's, made after the check passes; the run's pre-push hook
+// refuses any other push (a CLI that ignores DisallowedTools included).
 const pushDenyEntry = "Bash(git push:*)"
+
+// agentPushedNote rewrites a failed check's reason when origin's branch is not
+// where it was before the run: Karakuri pushes only after a check passes, so
+// the agent moved it itself (a push with --no-verify skips the pre-push hook
+// that refuses it). The reason then says so instead of "nothing was pushed".
+// A branch that cannot be read leaves the reason as it was.
+func agentPushedNote(ctx context.Context, worktree, branch string, before map[string]string, reason string) string {
+	if branch == "" || before == nil {
+		return reason
+	}
+	after, err := readRemoteRefs(ctx, worktree)
+	if err != nil || after[headsPrefix+branch] == before[headsPrefix+branch] {
+		return reason
+	}
+	return "the agent pushed " + branch + " before the push check ran (its pre-push hook was bypassed); " +
+		strings.Replace(reason, "; nothing was pushed.", "; Karakuri pushed nothing.", 1)
+}
 
 // pushCheckOutputLines is how much of a failed check's output the result keeps.
 const pushCheckOutputLines = 40

@@ -1005,7 +1005,8 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 		DisallowedTools: slices.Clone(gitRewriteDeny),
 	}
 	// With a push check declared the push is Karakuri's, made after the check
-	// passes (Phase 45 step 2), so the agent may not make its own.
+	// passes (Phase 45 step 2), so the agent may not make its own: the deny entry
+	// asks the CLI, and the run's pre-push hook refuses a push that gets past it.
 	if e.pushCheck.Cmd != "" {
 		in.DisallowedTools = append(in.DisallowedTools, pushDenyEntry)
 	}
@@ -1118,7 +1119,7 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	// pushes are logged by a pre-push hook for the check, then removed. The
 	// hook reaches the agent through its environment, never git config, which
 	// the deployment's repository shares with every worktree and go-git.
-	pushes := installPushLog(ctx, worktree)
+	pushes := installPushLog(ctx, worktree, e.pushCheck.Cmd != "")
 	if hook := pushes.env(in.Env); len(hook) > 0 {
 		env := make(map[string]string, len(in.Env)+len(hook))
 		for k, v := range in.Env {
@@ -1139,6 +1140,11 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	if err == nil {
 		if e.pushCheck.Cmd != "" {
 			checkDelta, checkFailure = runPushCheck(ctx, e.pushCheck, worktree, asString(a.Params, "branch"))
+			// A push with --no-verify skips the refusing hook; a branch that
+			// moved while the check failed was moved by the agent.
+			if checkFailure != "" {
+				checkFailure = agentPushedNote(ctx, worktree, asString(a.Params, "branch"), refsBefore, checkFailure)
+			}
 		} else {
 			checkDelta = map[string]any{"push_check_declared": false}
 		}
