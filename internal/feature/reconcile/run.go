@@ -367,6 +367,7 @@ func (s *Service) reconcileNow(
 	outcome.CriteriaMet = final.CriteriaMet
 	outcome.CheckpointID = final.CheckpointID
 	outcome.Escalated = escalated
+	outcome.ReadThirdParty = res.ReadThirdParty || final.ReadThirdParty
 
 	switch {
 	case escalated:
