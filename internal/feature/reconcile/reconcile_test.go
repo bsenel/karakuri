@@ -68,6 +68,9 @@ type fakeLoop struct {
 	remedy string
 	// diagnosis is what the run says it found before it acted (step 14c).
 	diagnosis string
+	// readThirdParty is what the loop's result says about the text the run
+	// read (Phase 46 step 2).
+	readThirdParty bool
 }
 
 func (f *fakeLoop) Run(ctx context.Context, req coreloop.Request) (coreloop.Result, error) {
@@ -120,7 +123,7 @@ func (f *fakeLoop) Run(ctx context.Context, req coreloop.Request) (coreloop.Resu
 	if err := f.store.SaveLoopState(ctx, st); err != nil {
 		return coreloop.Result{}, err
 	}
-	return coreloop.Result{LoopID: id, ObjectiveID: req.Objective.ID}, nil
+	return coreloop.Result{LoopID: id, ObjectiveID: req.Objective.ID, ReadThirdParty: f.readThirdParty}, nil
 }
 
 func (f *fakeLoop) count() int {

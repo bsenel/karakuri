@@ -67,6 +67,11 @@ type State struct {
 	// 40 step 14c), empty on a pass that was given no blocker.
 	Diagnosis string `json:"diagnosis,omitempty"`
 
+	// ReadThirdParty is set when the run read an observation or an action
+	// result carrying Trust: environment.TrustThirdParty (Phase 46, ADR 021).
+	// The loop sets it where it records the source in its evidence.
+	ReadThirdParty bool `json:"read_third_party,omitempty"`
+
 	// RequestJSON is the full marshalled Request as supplied to Run(); enough
 	// to reconstruct the loop's parameters on a cold start.
 	RequestJSON string `json:"request_json,omitempty"`

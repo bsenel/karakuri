@@ -147,6 +147,11 @@ type Outcome struct {
 	// the circuit breaker does not count it, and not a convergence either.
 	Inconclusive bool `json:"inconclusive,omitempty"`
 
+	// ReadThirdParty is true when the pass's loop read text somebody outside
+	// the deployment wrote (Phase 46, ADR 021). Such a pass does not count
+	// as a clean run.
+	ReadThirdParty bool `json:"read_third_party,omitempty"`
+
 	// Ending names how the pass's loop ended when that ending is neither a
 	// result nor a failure (Phase 40 step 7): "refused_by_bounds" for a loop
 	// whose plan its bounds refused, "interrupted_by_restart" for a pass a

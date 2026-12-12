@@ -84,6 +84,11 @@ type Result struct {
 	CriteriaMet  float64                   `json:"criteria_met"`
 	CheckpointID *string                   `json:"checkpoint_id,omitempty"`
 	LearnedFacts []memory.Entry            `json:"learned_facts,omitempty"`
+
+	// ReadThirdParty is true when the run read an observation or an action
+	// result whose Trust was third_party (Phase 46, ADR 021). Reconcile
+	// carries it to the pass's Outcome.
+	ReadThirdParty bool `json:"read_third_party,omitempty"`
 }
 
 type Iteration struct {

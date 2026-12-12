@@ -98,6 +98,10 @@ type loopState struct {
 	// carried a blocker (Phase 40 step 14c), persisted so reconcile records
 	// what each attempt found.
 	diagnosis string
+
+	// readThirdParty is set once an observation or an action result of the
+	// run carried Trust third_party, and stays set (Phase 46, ADR 021).
+	readThirdParty bool
 	// ended is set when finalizeLoop takes the run's own ending, and stoppedBy
 	// and stopReason when Stop takes it instead (Phase 37 step 3). Whichever
 	// is set first under mu is the ending; the other then changes nothing.
@@ -146,6 +150,17 @@ func (ls *loopState) recordRemedy(remedy string) {
 	ls.mu.Lock()
 	defer ls.mu.Unlock()
 	ls.remedy = remedy
+}
+
+// markReadThirdParty records that the run read third-party text. It is called
+// at the two sites that already put a source into the run's evidence.
+func (ls *loopState) markReadThirdParty() {
+	if ls == nil {
+		return
+	}
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	ls.readThirdParty = true
 }
 
 // recordDiagnosis keeps the reasoning of the run's first plan.
@@ -645,6 +660,7 @@ func (s *serviceImpl) persistState(ctx context.Context, state *loopState, comple
 	planRefused := state.planRefused
 	remedy := state.remedy
 	diagnosis := state.diagnosis
+	readThirdParty := state.readThirdParty
 	stoppedBy, stopReason := state.stoppedBy, state.stopReason
 	state.mu.RUnlock()
 	if stoppedBy != "" {
@@ -681,6 +697,7 @@ func (s *serviceImpl) persistState(ctx context.Context, state *loopState, comple
 		PlanRefusedReason: planRefused,
 		Remedy:            remedy,
 		Diagnosis:         diagnosis,
+		ReadThirdParty:    readThirdParty,
 	}
 	return s.store.SaveLoopState(ctx, persisted)
 }
