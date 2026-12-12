@@ -54,6 +54,14 @@ func TestNewClaudeProvider_RefusesAnEmptyModelWithAKey(t *testing.T) {
 			if !strings.Contains(err.Error(), "providers.claude_model") {
 				t.Errorf("error %q should name providers.claude_model", err)
 			}
+			// config.Load reads only the file it is given, so the error must
+			// not send an operator to a file their server may not load.
+			if !strings.Contains(err.Error(), "KARAKURI_PROVIDERS_CLAUDE_MODEL") {
+				t.Errorf("error %q should name KARAKURI_PROVIDERS_CLAUDE_MODEL", err)
+			}
+			if strings.Contains(err.Error(), "config/default.yaml") {
+				t.Errorf("error %q should not point at config/default.yaml", err)
+			}
 		})
 	}
 }
