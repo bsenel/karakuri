@@ -28,6 +28,10 @@ type plannedAction struct {
 	// 48 step 1). Nil, an absent field, means the action before it; a non-nil
 	// empty list means nothing.
 	DependsOn *[]int `json:"depends_on,omitempty"`
+	// Paths lists the paths this action will change, as patterns where ** stands
+	// for any number of directories (Phase 48 step 3). Nil, an absent field, means
+	// the action declares nothing and is treated as touching everything.
+	Paths *[]string `json:"paths,omitempty"`
 }
 
 // resolvedDependencies gives each action's dependencies: an absent depends_on
