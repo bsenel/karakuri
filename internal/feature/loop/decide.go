@@ -143,7 +143,11 @@ func stepDecide(ctx context.Context, sc *stepContext, p plan, mods *corecheckpoi
 	verdict := authority.DecideActions(p.Confidence, threshold, planned, writes, ev)
 	escalate = verdict.Escalate
 	escalateReason = verdict.Reason
-	if err := validateDependsOn(p); err != nil {
+	err := validateDependsOn(p)
+	if err == nil {
+		err = validateDeclaredPaths(p)
+	}
+	if err != nil {
 		// A plan whose dependencies do not form a graph cannot be ordered,
 		// so it is refused whole, through the path an action limit takes.
 		verdict.Refuse = true

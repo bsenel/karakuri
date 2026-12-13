@@ -445,6 +445,15 @@ dispatch:
 				skippedFor = d
 			}
 		}
+		// Phase 48 step 3: an earlier action whose declared paths overlap this
+		// one's finishes first. Waiting in plan order means no action waits on
+		// a later one. This is not a dependency: a failed overlapping action
+		// does not skip this one, only depends_on does that.
+		for j := 0; j < i; j++ {
+			if pathsOverlap(p.Actions[j].Paths, action.Paths) {
+				<-done[j]
+			}
+		}
 		if skippedFor >= 0 {
 			slots[i] = actionOutcome{
 				CapabilityID: action.CapabilityID,

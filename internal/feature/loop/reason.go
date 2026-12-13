@@ -54,6 +54,22 @@ func (p plan) resolvedDependencies() [][]int {
 
 // validateDependsOn refuses a plan whose resolved graph points at an action
 // that is not earlier in the plan, naming the offending action.
+// validateDeclaredPaths refuses a plan whose action declares an empty path,
+// which names nothing and so cannot be compared with another action's paths.
+func validateDeclaredPaths(p plan) error {
+	for i, a := range p.Actions {
+		if a.Paths == nil {
+			continue
+		}
+		for _, path := range *a.Paths {
+			if path == "" {
+				return fmt.Errorf("action %d declares an empty path; paths must name what the action changes", i)
+			}
+		}
+	}
+	return nil
+}
+
 func validateDependsOn(p plan) error {
 	for i, deps := range p.resolvedDependencies() {
 		for _, d := range deps {
@@ -132,6 +148,7 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 		Task: "Plan the next actions to make progress on this objective. " +
 			"Return a JSON object with 'actions' (array of {capability, params, reason, env_id, depends_on}), " +
 			"an action may carry depends_on, a list of indices of earlier actions in the same plan; leave it out to depend on the action before; write depends_on: [] only for an action whose changes no other action in the plan touches, " +
+			"an action may carry paths, a list of the paths it will change (globs, ** for any number of directories); two actions whose paths overlap never run at once, and an action without paths runs alone, " +
 			"'confidence' (0.0-1.0), and 'reasoning' (string). " +
 			"Return raw JSON only — no Markdown code fences, no commentary before or after.\n\n" +
 			provenance +
