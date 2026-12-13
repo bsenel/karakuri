@@ -222,6 +222,9 @@ type LoopStateModel struct {
 	// Diagnosis is what a diagnose-and-fix pass found before it acted (Phase
 	// 40 step 14c), empty on a pass that was given no blocker.
 	Diagnosis string `gorm:"column:diagnosis;not null;default:''"`
+	// ReadThirdParty is set when the run read text somebody outside the
+	// deployment wrote (Phase 46 step 2).
+	ReadThirdParty bool `gorm:"column:read_third_party;not null;default:false"`
 	// RetryAfterMS is how long a provider that refused the run for quota asked
 	// it to wait, in milliseconds; 0 when it did not say (Phase 40 step 8).
 	RetryAfterMS int64 `gorm:"column:retry_after_ms;not null;default:0"`
@@ -339,6 +342,8 @@ type ReconcileOutcomeModel struct {
 	CheckpointID string `gorm:"column:checkpoint_id;not null;default:''"`
 	Error        string `gorm:"column:error;not null;default:''"`
 	Inconclusive bool   `gorm:"column:inconclusive;not null;default:false"`
+	// ReadThirdParty: the pass's loop read third-party text (Phase 46 step 2).
+	ReadThirdParty bool `gorm:"column:read_third_party;not null;default:false"`
 	// Ending names a pass that ended neither as a result nor as a failure:
 	// refused_by_bounds, interrupted_by_restart (Phase 40 step 7).
 	Ending string `gorm:"column:ending;not null;default:''"`

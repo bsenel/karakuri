@@ -661,11 +661,15 @@ func (s *serviceImpl) finalizeLoop(ctx context.Context, state *loopState, obj ob
 		_ = s.store.UpdateObjectiveStatus(ctx, obj.ID, finalStatus)
 	}
 
+	state.mu.RLock()
+	readThirdParty := state.readThirdParty
+	state.mu.RUnlock()
 	result := loop.Result{
-		LoopID:      state.id,
-		ObjectiveID: obj.ID,
-		Status:      finalStatus,
-		Iterations:  iterations,
+		LoopID:         state.id,
+		ObjectiveID:    obj.ID,
+		Status:         finalStatus,
+		Iterations:     iterations,
+		ReadThirdParty: readThirdParty,
 	}
 
 	state.mu.Lock()

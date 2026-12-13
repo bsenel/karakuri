@@ -159,6 +159,11 @@ const (
 	// allowed to, in the same log as the approvals and the refusals.
 	ToolEventPromotion = "promotion"
 	ToolEventDemotion  = "demotion"
+	// ToolEventCleanRunWithheld (Phase 46 step 3) records a converged pass that
+	// was not counted as a clean run because its loop read third-party text.
+	// The payload names the loop, the rung and the reason, so somebody asking
+	// why an objective did not climb finds the pass that did not count.
+	ToolEventCleanRunWithheld = "clean_run_withheld"
 	// ToolEventStop (Phase 37 step 5) records a person or Karakuri stopping
 	// work: a pause, a resume, a loop stop or a stop-all. The payload names
 	// the control, the principal, the reason, and the objective and/or loop
