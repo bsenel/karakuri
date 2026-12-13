@@ -402,6 +402,7 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			evidenceMu.Lock()
 			sc.evidence = sc.evidence.WithSource(envAdapter)
 			evidenceMu.Unlock()
+			sc.state.markReadThirdParty()
 		}
 
 		// A provider that refused for quota refuses the next action too: the

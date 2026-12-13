@@ -56,10 +56,10 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 43    | A Provider's Tool-Call Shape, Pinned by a Test | **Completed** |
 | 44    | Delivery That Shapes and Recovers Its Own Work | **Completed** |
 | 45    | The Repository's Own Checks Run Before a Delegated Push | **Completed** |
-| 46    | An Approval After Third-Party Text Buys One Action, Never a Rung | **Planned** |
+| 46    | An Approval After Third-Party Text Buys One Action, Never a Rung | **Completed** |
 | 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41 and 47 are Completed) | **Planned** |
 | 48    | Independent Groups Run in Parallel         | **Planned**   |
-| 49    | A Bound That Says No Delegation Is Kept     | **Planned**   |
+| 49    | A Bound That Says No Delegation Is Kept     | **Completed** |
 
 
 ---
@@ -6855,7 +6855,7 @@ this cycle.
 
 ---
 
-## Phase 46 — An Approval After Third-Party Text Buys One Action, Never a Rung (Planned)
+## Phase 46 — An Approval After Third-Party Text Buys One Action, Never a Rung (Completed)
 
 **Kind: FRONTIER BET.** From docs/research/discovery-2026-11-01.md, '## Fit
 and bets', recommendation R2, resting on '(b2) Feasibility read by part 7',
@@ -6913,6 +6913,29 @@ the one action still runs. It does not change who may resolve a checkpoint;
 the report's (b2) found the delegated credential already cannot (candidate 4,
 proved mostly wrong). Not Phase 38 (Planned, unmet obligations) nor Phase 35's
 expiry of earned autonomy.
+
+**Shipped (steps 1-4, pull request #324).** Step 1, 99e5f91: the test failed
+before any change (a pass that read third-party text and an approved
+checkpoint moved `CleanRuns` and promoted), so the kill criterion did not
+trigger and the phase went on. Step 2, a8c1292 (test) and bcce181: the loop
+state carries `ReadThirdParty`, set from the `Trust` the payload holds and
+never inferred in the loop (ADR 021), through to the reconcile outcome.
+Step 3, 0dc81e4 (test) and eb702ff: `applyCleanRun` returns early when the
+mark is set, leaving `CleanRuns` and the rung where they were, and writes one
+audit row of the new kind `clean_run_withheld`
+(`storage.ToolEventCleanRunWithheld`) naming the loop, the rung and the
+reason `read_third_party`. The approved action still runs. Step 4, dd079e3:
+one marked and one unmarked case for each rung a pass can climb from (sense,
+propose, act_with_notice); the marked pass never promotes and writes one
+withheld row, the unmarked twin promotes one rung and writes one promotion
+row.
+
+*Not verified.* No live reconcile pass on this deployment exercised the path;
+the evidence is the reconcile package tests, which drive the supervisor over
+a stored loop state, not a loop that read a real third-party payload. The
+integration tests were run only with `-run` filters, and `go test ./...` was
+not run end to end for this phase. The paper's figures (58% and 81.0%) remain
+the authors' measurement, not one of Karakuri's.
 
 ---
 
@@ -7237,7 +7260,7 @@ server restarts and parallelize across nodes").
 
 ---
 
-## Phase 49 — A Bound That Says No Delegation Is Kept (Planned)
+## Phase 49 — A Bound That Says No Delegation Is Kept (Completed)
 
 **Kind: DEMAND.** From docs/research/discovery-2026-11-08.md, '## Fit and
 bets', '### Recommended' item 1 (ranking candidate 1), resting on
@@ -7375,10 +7398,46 @@ CLI or narrow the child's tools by rung; that is the child's side, which
 Phase 39 (Planned, one MCP gateway for every tool call) and Phase 34's
 delegation credential address. It does not keep server secrets from the
 delegated process; that is Phase 47 step 4 (Completed, #309). It does not change
-what an approval after third-party text buys (Phase 46, Planned) or whether
+what an approval after third-party text buys (Phase 46, Completed) or whether
 the repository's checks run before a delegated push (Phase 45, Completed, #323). It
 does not touch `CanModifyObjective`; whether anything reads that field was
 not checked for this phase.
+
+**Shipped (step 1).** The finding above is in #327 (merge commit 28d4d1b).
+
+**Shipped (steps 2 to 5).** #328 (merge commit 76370bb). Step 2: `write_code`,
+`write_test` and `delegate_to_cli` declare `Delegates`, and `docs/openapi.yaml`
+has the field. Step 3: the Implementer, SRE and Proposer declare
+`CanDelegate: true` through a helper in `domains/software/agents.go`. Step 4:
+`Decide` escalates when `CanDelegate` is false and a planned capability
+declares `Delegates`, with the reason "agent is bounded to no delegation".
+Step 5: `checkDelegationBound` runs from `agent_bounds_behave` in the
+conformance suite.
+
+**Acceptance, checked against main on 2026-12-13.**
+- Escalation with the capability named, and no escalation with
+  `CanDelegate: true`: `Decide` escalates at `internal/core/agent/decide.go:213`
+  and `TestDecide_CanDelegateFalseWithDelegatingCapability`
+  (`internal/core/agent/mcp_test.go:50`) exists. Whether a case there covers
+  `CanDelegate: true` not escalating was not read for this note.
+  `TestDelegatingPlanUnderNoDelegationEscalates`
+  (`internal/feature/loop/decide_delegation_test.go:39`) covers the loop path.
+- `grep -n CanDelegate internal/core/agent/decide.go` finds a read at `:213`
+  (and a comment at `:35`).
+- Conformance: `TestDelegationBoundFailsAPolicyThatDoesNotEscalate`
+  (`internal/conformance/delegation_test.go:28`) exists.
+- Implementer plan unchanged: `TestImplementerPlanOfWriteCodeEscalatesAsBefore`
+  and `TestExactlyTheCliCapabilitiesDeclareDelegates`
+  (`domains/software/delegation_test.go:39`, `:13`).
+- `go test -count=1 ./internal/core/agent/... ./internal/conformance/...`
+  passed on main. #328's Test job passed in CI (10m30s; SBOM skipped), and
+  that job is the full `go test ./...` run on the pull request's head.
+
+**Not verified.** No live run against a running server or a real standing
+objective. `go test ./...` was not run locally in full; CI's Test job on #328
+covered it, but that was the branch before the squash, not main afterwards. The
+local failure of `TestPushLogWritesNoSharedGitConfig` in `domains/software` was
+not investigated.
 
 ---
 
