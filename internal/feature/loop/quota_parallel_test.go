@@ -1,0 +1,149 @@
+package loop
+
+// Phase 48 step 4: quota stops new starts, not running work.
+//
+// Read before writing (act.go, stepAct's dispatcher, 2026-12-13): an action
+// that returns *coreerrors.ProviderRateLimitError sets sc.state.outOfQuota and
+// an atomic outOfQuota; the dispatcher checks that atomic after it has a slot
+// and breaks before starting. But the check for a failed dependency comes
+// first, so an action that depends_on the refused one is recorded as
+// "skipped: it depends on action N, which failed", a failure of its own that
+// the pass should not carry. The tests marked "red" pin that.
+//
+// ConsecutiveFailures lives on the reconcile state, not on anything this
+// package reads, so (c) asserts the run outcome only; reconcile's own tests
+// hold what it does with a waiting_for_quota run.
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	coreerrors "github.com/bsenel/karakuri/internal/core/errors"
+	coreloop "github.com/bsenel/karakuri/internal/core/loop"
+	platformagent "github.com/bsenel/karakuri/internal/platform/agent"
+	"github.com/bsenel/karakuri/internal/platform/llm"
+)
+
+// quotaParEnv refuses action 0 for quota after 50ms, while action 1 is still
+// running its full sleep; 2 depends on 0 and 3 is independent.
+func quotaParEnv() *parEnv {
+	env := newParEnv()
+	env.sleeps[parCap(0)] = 50 * time.Millisecond
+	env.sleeps[parCap(1)] = parSleep
+	env.errs[parCap(0)] = fmt.Errorf("delegate_to_cli: %w", &coreerrors.ProviderRateLimitError{Provider: "claude_code", RetryAfter: time.Hour})
+	return env
+}
+
+func quotaParPlan() plan {
+	none := depsOf()
+	return parPlan(parAction(0, none), parAction(1, none), parAction(2, depsOf(0)), parAction(3, none))
+}
+
+// assertOnlyTheRefusalFailed: nothing but action 0 carries Errored or a
+// failed result, and nothing after the refusal produced an outcome.
+func assertOnlyTheRefusalFailed(t *testing.T, outs []actionOutcome) {
+	t.Helper()
+	for _, o := range outs {
+		switch string(o.CapabilityID) {
+		case parCap(0):
+			if !o.Errored {
+				t.Errorf("the refused action is not recorded errored")
+			}
+		case parCap(1):
+			if o.Errored || !o.Result.Success {
+				t.Errorf("a running action did not keep its own result: errored=%v success=%v err=%v", o.Errored, o.Result.Success, o.Err)
+			}
+		default:
+			t.Errorf("action %s has an outcome (errored=%v, err=%v); after the quota refusal nothing else is started or recorded as failed", o.CapabilityID, o.Errored, o.Err)
+		}
+	}
+}
+
+// (a) A running action finishes on its own; nothing starts after the refusal.
+func TestQuotaParallelRunningActionKeepsItsResultAndNothingNewStarts(t *testing.T) {
+	env := quotaParEnv()
+	sc, _ := parFixture(t, env, 3)
+	outs, _ := timedAct(sc, quotaParPlan())
+
+	if !env.ran(1) {
+		t.Fatal("action 1 never started")
+	}
+	env.mustSpan(t, 1)
+	if env.ran(2) || env.ran(3) {
+		t.Errorf("an action started after the quota refusal (ran 2: %v, ran 3: %v)", env.ran(2), env.ran(3))
+	}
+	var got *actionOutcome
+	for i := range outs {
+		if string(outs[i].CapabilityID) == parCap(1) {
+			got = &outs[i]
+		}
+	}
+	if got == nil || got.Errored || !got.Result.Success {
+		t.Errorf("action 1, running when the refusal came, must stay a success; got %+v", got)
+	}
+}
+
+// (b) red: an action that depends_on the refused one is neither started nor
+// recorded as a failure of its own.
+func TestQuotaParallelDependentOfTheRefusedActionIsNotAFailure(t *testing.T) {
+	env := quotaParEnv()
+	sc, _ := parFixture(t, env, 3)
+	outs, _ := timedAct(sc, quotaParPlan())
+
+	if env.ran(2) {
+		t.Error("the dependent of the refused action was started")
+	}
+	assertOnlyTheRefusalFailed(t, outs)
+}
+
+// (c) A whole pass with that refusal ends waiting for quota, not failed.
+// ConsecutiveFailures is reconcile's, not read here; outcome only.
+func TestQuotaParallelWholePassEndsWaitingForQuota(t *testing.T) {
+	env := &quotaEnv{traceEnv: traceEnv{id: "test.env.ok"}, firstErr: fmt.Errorf("delegate_to_cli: %w", &coreerrors.ProviderRateLimitError{Provider: "claude_code", RetryAfter: quotaRetryAfter})}
+	svc, req := quotaFixture(t, env, 5)
+	svc.maxParallelActions = 3
+	const planJSON = `{"actions":[` +
+		`{"capability":"test.act.ok","env_id":"test.env.ok","params":{"n":1},"reason":"delegate","depends_on":[]},` +
+		`{"capability":"test.act.ok","env_id":"test.env.ok","params":{"n":2},"reason":"independent","depends_on":[]},` +
+		`{"capability":"test.act.ok","env_id":"test.env.ok","params":{"n":3},"reason":"after the first","depends_on":[0]}` +
+		`],"confidence":0.95,"reasoning":"r"}`
+	providers := llm.NewRegistry(nil)
+	providers.Register(&traceProvider{reply: planJSON})
+	svc.factory = platformagent.NewFactory(providers, svc.hub, svc.otel, nil)
+
+	run, err := svc.Run(context.Background(), req)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	st := waitStoredCompleted(t, svc.store, run.LoopID)
+	if st.Outcome != coreloop.RunWaitingForQuota {
+		t.Errorf("outcome = %q, want %q", st.Outcome, coreloop.RunWaitingForQuota)
+	}
+	if st.Iteration != 0 {
+		t.Errorf("iteration = %d, want 0: no further iteration after the refusal", st.Iteration)
+	}
+	env.mu.Lock()
+	defer env.mu.Unlock()
+	for _, n := range env.acts {
+		if n == "3" {
+			t.Errorf("the dependent of the refused action reached the executor (acts %v)", env.acts)
+		}
+	}
+}
+
+// (d) Ceiling 1, the same plan: the refusal is the only failure and nothing
+// after it starts.
+func TestQuotaParallelCeilingOneNothingAfterTheRefusalStarts(t *testing.T) {
+	env := quotaParEnv()
+	sc, _ := parFixture(t, env, 1)
+	outs, _ := timedAct(sc, quotaParPlan())
+
+	if env.ran(1) || env.ran(2) || env.ran(3) {
+		t.Errorf("an action started after the refusal (1: %v, 2: %v, 3: %v)", env.ran(1), env.ran(2), env.ran(3))
+	}
+	if len(outs) != 1 || !outs[0].Errored {
+		t.Errorf("outcomes = %d, want only the refused action's own; got %+v", len(outs), outs)
+	}
+}
