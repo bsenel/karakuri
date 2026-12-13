@@ -201,12 +201,13 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			if name := sc.svc.cutRefParam(targetEnv); name != "" {
 				ref, _ = params[name].(string)
 			}
-			sc.state.startAction(StopAction{
+			running := StopAction{
 				CapabilityID: action.CapabilityID,
 				EnvID:        envAdapter,
 				Ref:          ref,
-			})
-			defer sc.state.endAction()
+			}
+			sc.state.startAction(running)
+			defer sc.state.endActionOf(running)
 			result, err := run(actCtx)
 			if err != nil {
 				// What the call reported beside its error stays: a coding

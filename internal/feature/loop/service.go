@@ -214,19 +214,6 @@ func (ls *loopState) startAction(a StopAction) {
 	ls.acting = append(ls.acting, a)
 }
 
-// endAction records that the action started last has returned.
-func (ls *loopState) endAction() {
-	if ls == nil {
-		return
-	}
-	ls.mu.Lock()
-	defer ls.mu.Unlock()
-	if n := len(ls.acting); n > 0 {
-		ls.done = append(ls.done, ls.acting[n-1])
-		ls.acting = ls.acting[:n-1]
-	}
-}
-
 // endActionOf records that a, one of the actions in flight, has returned.
 // Under a ceiling above 1 several run at once, so the one that ended is named
 // rather than assumed to be the last one started.
