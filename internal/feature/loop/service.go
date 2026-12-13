@@ -765,9 +765,10 @@ func (s *serviceImpl) ResumeStoredLoops(ctx context.Context) error {
 			continue
 		}
 		ls := &loopState{
-			id:         st.LoopID,
-			decisionCh: make(chan corecheckpoint.Decision, 1),
-			request:    req,
+			id:             st.LoopID,
+			decisionCh:     make(chan corecheckpoint.Decision, 1),
+			request:        req,
+			readThirdParty: st.ReadThirdParty,
 			result: loop.Result{
 				LoopID:      st.LoopID,
 				ObjectiveID: st.ObjectiveID,
