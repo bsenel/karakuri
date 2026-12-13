@@ -39,5 +39,5 @@ func parallelGroupsNotice(brief string, ceiling int) string {
 	}
 	return fmt.Sprintf("This objective's brief allows parallel groups: you may plan at most %d groups at once. "+
 		"They are the first groups of the owner's order that are independent of each other, "+
-		"each on its own branch with depends_on [] and declared paths; plan the rest in a later pass.\n\n", n)
+		"each as its own action with depends_on [] and declared paths; plan the rest in a later pass.\n\n", n)
 }
