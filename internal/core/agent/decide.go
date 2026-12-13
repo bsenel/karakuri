@@ -30,6 +30,11 @@ type Evidence struct {
 
 	// Delivered is the work the iteration's observations say is already done.
 	Delivered []environment.DeliveredWork
+
+	// Delegating names the planned capabilities that declare Delegates, which
+	// the caller reads off the capability registry; Decide keeps CanDelegate
+	// against them (Phase 49).
+	Delegating []capability.CapabilityID
 }
 
 // HasThirdParty reports whether a stranger's writing reached the planner.
@@ -199,6 +204,15 @@ func (b AuthorityBounds) Decide(confidence, threshold float64, plannedCapabiliti
 				break
 			}
 		}
+	}
+
+	// 4b. Delegation. An agent bounded to no delegation does not hand a task to
+	// a coding-agent CLI without a human approving the plan. It comes after the
+	// approval set so a RequiresApprovalFor reason still wins, and it
+	// escalates rather than refuses, so the person sees the plan (Phase 49).
+	if !v.Escalate && !b.CanDelegate && len(ev.Delegating) > 0 {
+		v.Escalate = true
+		v.Reason = fmt.Sprintf("agent is bounded to no delegation: %q hands its task to a coding-agent CLI", ev.Delegating[0])
 	}
 
 	// 5. A cap of zero is the "draft and ask" bound: no autonomous actions at

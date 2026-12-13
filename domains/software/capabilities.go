@@ -26,6 +26,13 @@ func softwareCapabilities() []capability.Capability {
 		c.Writes = true
 		return c
 	}
+	// delegates marks a capability that hands its task to a coding-agent CLI
+	// (cliPrompt in environments.go), so an agent bounded to no delegation
+	// escalates a plan holding it (Phase 49).
+	delegates := func(c capability.Capability) capability.Capability {
+		c.Delegates = true
+		return c
+	}
 	// run_tests' definition is the test files, so a pass that edits one changed
 	// the measure with the work (Phase 41, decision 6). The web globs are what
 	// web/ runs: vitest's include (web/vitest.config.ts) and Playwright's
@@ -147,8 +154,8 @@ func softwareCapabilities() []capability.Capability {
 
 		act("software.decide.prioritize_tasks", "Prioritize Tasks", "Order a task list by impact and risk", false),
 
-		writes(act("software.act.write_code", "Write Code", "Write implementation into an isolated worktree, via the configured coding-agent CLI", false)),
-		writes(act("software.act.write_test", "Write Test", "Write tests into an isolated worktree, via the configured coding-agent CLI", false)),
+		writes(delegates(act("software.act.write_code", "Write Code", "Write implementation into an isolated worktree, via the configured coding-agent CLI", false))),
+		writes(delegates(act("software.act.write_test", "Write Test", "Write tests into an isolated worktree, via the configured coding-agent CLI", false))),
 		// Takes params.design: the document text. Declared here because a
 		// capability whose only required input is undocumented is one models
 		// call with an empty payload — and this one is planned by two agents
@@ -203,7 +210,7 @@ func softwareCapabilities() []capability.Capability {
 		},
 		act("software.act.create_ticket", "Create Ticket", "Create ticket in project management tool", false),
 		act("software.act.send_message", "Send Message", "Send a message via MessagingAdapter", false),
-		writes(act("software.act.delegate_to_cli", "Delegate to CLI Agent", "Hand a task to a coding-agent CLI (Claude Code, Cursor, Gemini, Copilot) in an isolated worktree", false)),
+		writes(delegates(act("software.act.delegate_to_cli", "Delegate to CLI Agent", "Hand a task to a coding-agent CLI (Claude Code, Cursor, Gemini, Copilot) in an isolated worktree", false))),
 		act("software.act.shell_exec", "Shell Exec", "Run a /bin/sh command with params.cmd (required), optional params.workdir and params.timeout_sec (max 600). Result includes exit_code, stdout, stderr. Dangerous patterns (rm -rf /, mkfs, sudo, curl|sh) are blocked.", true),
 
 		// Not shell_exec under another name: it names the alert it is for and

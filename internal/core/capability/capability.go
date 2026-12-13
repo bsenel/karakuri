@@ -38,6 +38,13 @@ type Capability struct {
 	// already delivered. A capability discovered from an MCP server is never
 	// counted as a write, whatever it declares (ADR 022).
 	Writes bool `json:"writes,omitempty"`
+
+	// Delegates says this capability hands its task to a coding-agent CLI
+	// rather than doing the work itself. It is declared rather than inferred
+	// from the name, for the reason Writes is: a name is a convention a pack
+	// can break without noticing, and the authority policy reads this to keep
+	// an agent's CanDelegate bound (Phase 49).
+	Delegates bool `json:"delegates,omitempty"`
 }
 
 type Schema struct {

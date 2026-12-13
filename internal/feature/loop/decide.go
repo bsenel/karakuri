@@ -126,13 +126,21 @@ func stepDecide(ctx context.Context, sc *stepContext, p plan, mods *corecheckpoi
 	// declaration rather than its name, is what the policy checks against the
 	// delivered work: reviewing a delivered step is not redoing it.
 	var writes []string
+	// The planned actions whose capability declares Delegates, which the
+	// policy keeps the agent's CanDelegate bound against. A copy of the
+	// evidence, so the iteration's own is not written to.
+	ev := sc.evidence
+	ev.Delegating = nil
 	for _, action := range p.Actions {
 		planned = append(planned, environment.Action{CapabilityID: capability.CapabilityID(action.CapabilityID), Params: action.Params})
+		if sc.svc.delegates(action.CapabilityID) {
+			ev.Delegating = append(ev.Delegating, capability.CapabilityID(action.CapabilityID))
+		}
 		if prompt, ok := action.Params["prompt"].(string); ok && sc.svc.writes(action.CapabilityID) {
 			writes = append(writes, prompt)
 		}
 	}
-	verdict := authority.DecideActions(p.Confidence, threshold, planned, writes, sc.evidence)
+	verdict := authority.DecideActions(p.Confidence, threshold, planned, writes, ev)
 	escalate = verdict.Escalate
 	escalateReason = verdict.Reason
 	if verdict.Allowed < len(p.Actions) {
