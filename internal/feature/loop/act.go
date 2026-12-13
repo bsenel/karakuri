@@ -454,6 +454,12 @@ dispatch:
 				<-done[j]
 			}
 		}
+		// Phase 48 step 4: out of quota stops new starts, not running work. An
+		// action that depends on the refused one is not a failure of its own,
+		// so it gets no skipped outcome either: nothing further is reported.
+		if outOfQuota.Load() {
+			break dispatch
+		}
 		if skippedFor >= 0 {
 			slots[i] = actionOutcome{
 				CapabilityID: action.CapabilityID,
