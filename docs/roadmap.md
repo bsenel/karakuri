@@ -57,7 +57,7 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 44    | Delivery That Shapes and Recovers Its Own Work | **Completed** |
 | 45    | The Repository's Own Checks Run Before a Delegated Push | **Completed** |
 | 46    | An Approval After Third-Party Text Buys One Action, Never a Rung | **Completed** |
-| 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41 and 47 are Completed) | **Planned** |
+| 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41, 47 and 53 are Completed) | **Planned** |
 | 48    | Independent Groups Run in Parallel         | **Planned**   |
 | 49    | A Bound That Says No Delegation Is Kept     | **Completed** |
 | 53    | Streams Plan Their Quota and Hand Off Through Checkpoints | **Planned** |
@@ -6959,9 +6959,10 @@ cycle should start immediately, independent of the cycle", are Phase 40 step
 13 as written, and stay there. This phase adds no mechanism for them.
 
 **The release gate.** `v0.1.0-alpha.1` is tagged once Phases 37, 38, 39, 40,
-41 and 47 are all Completed on main. Delivery's order is unchanged; this phase
+41, 47 and 53 are all Completed on main. Delivery's order is unchanged; this phase
 comes right after Phase 39 and before Phase 42. The owner pushes the tag.
-Releasing is the owner's decision, like merging.
+Releasing is the owner's decision, like merging. Phase 53 joined the gate on
+2026-12-13, when the owner said: "This Phase 53 must go in before the release."
 
 **Why.** Read 2026-11-07. There is no development-mode bypass: every
 `/api/v1` route except the public group in `internal/api/server.go` (lines
@@ -7455,6 +7456,12 @@ to pause streams.
 **The owner's decision (2026-12-13).** Recorded here, not reopened: "Karakuri
 should be able to manage the remaining quota, set reminders to continue when
 the quota is back, handoff (via checkpoints if necessary)."
+
+**Part of the release gate (2026-12-13).** The owner added: "This Phase 53
+must go in before the release." `v0.1.0-alpha.1` is therefore tagged only once
+this phase is Completed too (see Phase 47, "The release gate"). Delivery takes
+it right after Phase 48, whose steps are in flight, and before any other
+Planned phase or Engineering Backlog entry.
 
 **Why.** Read 2026-12-13.
 - Phase 40 steps 8, 9 and 9a react to a refusal that has already happened.
