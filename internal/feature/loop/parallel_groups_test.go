@@ -168,8 +168,8 @@ func TestParallelGroupsPlannerIsToldTheNumberOnlyWhenBothConditionsHold(t *testi
 }
 
 // A planner told the number must also be told what such a group is: the first
-// groups of the owner's order that are independent of each other, each on its
-// own branch with depends_on [] and declared paths.
+// groups of the owner's order that are independent of each other, each as its
+// own action with depends_on [] and declared paths.
 func TestParallelGroupsNoticeSaysWhichGroupsMayRunTogether(t *testing.T) {
 	sc := scriptedReasonContext(t, &scriptedAgent{scripted: []coreagent.Output{{Content: goodPlan, Confidence: 0.8}}})
 	sc.obj.Description = "parallel_groups: 2"
@@ -177,7 +177,7 @@ func TestParallelGroupsNoticeSaysWhichGroupsMayRunTogether(t *testing.T) {
 	stepReason(context.Background(), sc, loop.WorldState{})
 	task := sc.agent.(*scriptedAgent).tasksSeen[0]
 
-	for _, want := range []string{"own branch", "owner's order", "independent of each other", "groups at once"} {
+	for _, want := range []string{"its own action", "owner's order", "independent of each other", "groups at once"} {
 		if !strings.Contains(task, want) {
 			t.Errorf("the prompt does not mention %q", want)
 		}
