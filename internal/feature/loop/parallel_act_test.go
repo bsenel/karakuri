@@ -41,6 +41,9 @@ type parEnv struct {
 	sleeps map[string]time.Duration // default parSleep
 	errs   map[string]error         // returned after the sleep
 	block  bool                     // wait for the context instead of sleeping
+	// firstSleep, when set, is the sleep of whichever action starts first.
+	firstSleep time.Duration
+	nStarted   int
 
 	started   chan string
 	cancelled chan string
@@ -66,6 +69,8 @@ func (e *parEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	cap := string(a.CapabilityID)
 	e.mu.Lock()
 	e.spans[cap] = parSpan{start: time.Now()}
+	first := e.nStarted == 0
+	e.nStarted++
 	e.mu.Unlock()
 	e.started <- cap
 
@@ -77,6 +82,9 @@ func (e *parEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	d, ok := e.sleeps[cap]
 	if !ok {
 		d = parSleep
+	}
+	if first && e.firstSleep > 0 {
+		d = e.firstSleep
 	}
 	select {
 	case <-time.After(d):
@@ -399,4 +407,50 @@ func TestParallelActCeilingDefaultsToOne(t *testing.T) {
 	if overlaps(env.mustSpan(t, 0), env.mustSpan(t, 1)) {
 		t.Error("two actions overlapped with no ceiling set")
 	}
+}
+
+// (9) A stop's record names the action still running, not the last one
+// started: the first of two overlapping actions returns while the second runs.
+func TestParallelActRecordsTheActionThatEndedNotTheLastStarted(t *testing.T) {
+	env := newParEnv()
+	env.firstSleep = 50 * time.Millisecond
+	env.sleeps[parCap(0)] = 5 * time.Second
+	env.sleeps[parCap(1)] = 5 * time.Second
+	sc, _ := parFixture(t, env, 2)
+	sc.state = &loopState{}
+	none := depsOf()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan []actionOutcome, 1)
+	go func() { done <- stepAct(ctx, sc, parPlan(parAction(0, none), parAction(1, none))) }()
+
+	var first, second string
+	for i, dst := range []*string{&first, &second} {
+		select {
+		case *dst = <-env.started:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("only %d of 2 independent actions were running at once", i)
+		}
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if finished, _ := sc.state.actions(); len(finished) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the first-started action never ended")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	finished, running := sc.state.actions()
+	if running == nil || running.CapabilityID != second {
+		t.Errorf("in flight = %+v, want %s", running, second)
+	}
+	if len(finished) != 1 || finished[0].CapabilityID != first {
+		t.Errorf("done = %+v, want only %s", finished, first)
+	}
+	cancel()
+	<-done
 }
