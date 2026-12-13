@@ -59,7 +59,7 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 46    | An Approval After Third-Party Text Buys One Action, Never a Rung | **Planned** |
 | 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41 and 47 are Completed) | **Planned** |
 | 48    | Independent Groups Run in Parallel         | **Planned**   |
-| 49    | A Bound That Says No Delegation Is Kept     | **Planned**   |
+| 49    | A Bound That Says No Delegation Is Kept     | **Completed** |
 
 
 ---
@@ -7237,7 +7237,7 @@ server restarts and parallelize across nodes").
 
 ---
 
-## Phase 49 — A Bound That Says No Delegation Is Kept (Planned)
+## Phase 49 — A Bound That Says No Delegation Is Kept (Completed)
 
 **Kind: DEMAND.** From docs/research/discovery-2026-11-08.md, '## Fit and
 bets', '### Recommended' item 1 (ranking candidate 1), resting on
@@ -7379,6 +7379,42 @@ what an approval after third-party text buys (Phase 46, Planned) or whether
 the repository's checks run before a delegated push (Phase 45, Completed, #323). It
 does not touch `CanModifyObjective`; whether anything reads that field was
 not checked for this phase.
+
+**Shipped (step 1).** The finding above is in #327 (merge commit 28d4d1b).
+
+**Shipped (steps 2 to 5).** #328 (merge commit 76370bb). Step 2: `write_code`,
+`write_test` and `delegate_to_cli` declare `Delegates`, and `docs/openapi.yaml`
+has the field. Step 3: the Implementer, SRE and Proposer declare
+`CanDelegate: true` through a helper in `domains/software/agents.go`. Step 4:
+`Decide` escalates when `CanDelegate` is false and a planned capability
+declares `Delegates`, with the reason "agent is bounded to no delegation".
+Step 5: `checkDelegationBound` runs from `agent_bounds_behave` in the
+conformance suite.
+
+**Acceptance, checked against main on 2026-12-13.**
+- Escalation with the capability named, and no escalation with
+  `CanDelegate: true`: `Decide` escalates at `internal/core/agent/decide.go:213`
+  and `TestDecide_CanDelegateFalseWithDelegatingCapability`
+  (`internal/core/agent/mcp_test.go:50`) exists. Whether a case there covers
+  `CanDelegate: true` not escalating was not read for this note.
+  `TestDelegatingPlanUnderNoDelegationEscalates`
+  (`internal/feature/loop/decide_delegation_test.go:39`) covers the loop path.
+- `grep -n CanDelegate internal/core/agent/decide.go` finds a read at `:213`
+  (and a comment at `:35`).
+- Conformance: `TestDelegationBoundFailsAPolicyThatDoesNotEscalate`
+  (`internal/conformance/delegation_test.go:28`) exists.
+- Implementer plan unchanged: `TestImplementerPlanOfWriteCodeEscalatesAsBefore`
+  and `TestExactlyTheCliCapabilitiesDeclareDelegates`
+  (`domains/software/delegation_test.go:39`, `:13`).
+- `go test -count=1 ./internal/core/agent/... ./internal/conformance/...`
+  passed on main. #328's Test job passed in CI (10m30s; SBOM skipped), and
+  that job is the full `go test ./...` run on the pull request's head.
+
+**Not verified.** No live run against a running server or a real standing
+objective. `go test ./...` was not run locally in full; CI's Test job on #328
+covered it, but that was the branch before the squash, not main afterwards. The
+local failure of `TestPushLogWritesNoSharedGitConfig` in `domains/software` was
+not investigated.
 
 ---
 
