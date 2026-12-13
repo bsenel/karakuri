@@ -125,8 +125,13 @@ func (e *parEnv) mustSpan(t *testing.T, i int) parSpan {
 
 // parAction is action i, writing its own branch; deps nil means depends_on is
 // absent from the plan.
+// It declares a path of its own, so that actions meant to run together are not
+// held back as undeclared ones (Phase 48 step 3); a test overrides Paths to
+// say otherwise.
 func parAction(i int, deps *[]int) plannedAction {
+	own := []string{fmt.Sprintf("own/a%d.txt", i)}
 	return plannedAction{
+		Paths:        &own,
 		CapabilityID: parCap(i),
 		EnvID:        "test.env.par",
 		Params:       map[string]any{"branch": fmt.Sprintf("karakuri/b%d", i)},
