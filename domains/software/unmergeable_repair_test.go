@@ -100,7 +100,7 @@ func agentEnv(m map[string]string, extra ...string) []string {
 func (f repairFixture) check(t *testing.T, run func(env map[string]string)) (reason string, violated bool) {
 	t.Helper()
 	ctx := context.Background()
-	log := installPushLog(ctx, f.work)
+	log := installPushLog(ctx, f.work, false)
 	t.Cleanup(func() {
 		if err := log.remove(); err != nil {
 			t.Errorf("removing the push log: %v", err)

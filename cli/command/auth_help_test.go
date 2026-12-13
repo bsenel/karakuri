@@ -24,3 +24,19 @@ func TestAuthHelpGivesExamplesAndPrincipalDefault(t *testing.T) {
 		t.Errorf("--principal usage %q does not say what empty means", usage)
 	}
 }
+
+func TestAuthUsersAddFlagsSayWhatTheyTake(t *testing.T) {
+	add, _, err := authUsersCmd().Find([]string{"add"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"id":    "krk auth login --id",
+		"roles": "krk auth roles list",
+	}
+	for name, sub := range want {
+		if usage := add.Flags().Lookup(name).Usage; !strings.Contains(usage, sub) {
+			t.Errorf("--%s usage %q does not mention %q", name, usage, sub)
+		}
+	}
+}

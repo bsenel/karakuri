@@ -196,12 +196,14 @@ loop is dropped, and nothing runs again unless somebody starts a loop.`,
   krk objective unstanding obj_123`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			if _, _, err := api.Delete("/objectives/" + args[0] + "/standing"); err != nil {
+			data, status, err := api.Delete("/objectives/" + args[0] + "/standing")
+			if err != nil {
 				return err
 			}
-			if output != "quiet" {
-				fmt.Fprintf(c.OutOrStdout(), "objective %s is no longer standing\n", args[0])
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("unstand objective %s: %s; check the ID with 'krk objective list'", args[0], refusal(data, status))
 			}
+			saySucceeded(c, status, "objective %s is no longer standing", args[0])
 			return nil
 		},
 	}

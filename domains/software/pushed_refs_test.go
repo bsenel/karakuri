@@ -525,7 +525,7 @@ func (f sharedWorktreeFixture) checkRun(t *testing.T, run func(t *testing.T)) *e
 func (f sharedWorktreeFixture) checkRunDeclaring(t *testing.T, branch string, run func(t *testing.T)) *environment.BoundsViolation {
 	t.Helper()
 	ctx := context.Background()
-	log := installPushLog(ctx, f.action)
+	log := installPushLog(ctx, f.action, false)
 	t.Cleanup(func() {
 		if err := log.remove(); err != nil {
 			t.Errorf("removing the push log: %v", err)
@@ -652,7 +652,7 @@ func TestPushLogRecordsEveryPushedRef(t *testing.T) {
 	const created = "karakuri/ux-not-mine"
 	f := newSharedWorktreeFixture(t)
 	ctx := context.Background()
-	log := installPushLog(ctx, f.action)
+	log := installPushLog(ctx, f.action, false)
 	t.Cleanup(func() {
 		if err := log.remove(); err != nil {
 			t.Errorf("removing the push log: %v", err)
@@ -719,7 +719,7 @@ func gitConfigUnset(t *testing.T, dir, key, when string) {
 func TestPushLogWritesNoSharedGitConfig(t *testing.T) {
 	f := newSharedWorktreeFixture(t)
 	ctx := context.Background()
-	log := installPushLog(ctx, f.action)
+	log := installPushLog(ctx, f.action, false)
 	if len(log.env(nil)) == 0 {
 		t.Errorf("installPushLog handed the agent no environment (err %v); want GIT_CONFIG_COUNT/KEY/VALUE naming the hook", log.err)
 	}
@@ -752,7 +752,7 @@ func TestPushLogLogsOnlyTheAgentsPushes(t *testing.T) {
 	const mine, theirs = "karakuri/ux-mine", "karakuri/ux-theirs"
 	f := newSharedWorktreeFixture(t)
 	ctx := context.Background()
-	log := installPushLog(ctx, f.action)
+	log := installPushLog(ctx, f.action, false)
 	t.Cleanup(func() {
 		if err := log.remove(); err != nil {
 			t.Errorf("removing the push log: %v", err)
