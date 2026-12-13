@@ -165,3 +165,21 @@ func TestStreamTemplatesForbidMerging(t *testing.T) {
 		})
 	}
 }
+
+// Phase 48 step 5: the delivery brief says when a pass may plan the next
+// independent groups of the order at once, so the owner's brief can allow it
+// with a parallel_groups line. Without that rule in the template the planner
+// is never told what the line means.
+func TestRoadmapDeliveryBriefPlansIndependentGroupsInParallelOnlyWhenAllowed(t *testing.T) {
+	desc := streamTemplate(t, roadmapDeliveryTemplateID).Description
+	for _, want := range []string{
+		"parallel_groups",
+		"the first groups of the order that are independent of each other",
+		"each on its own branch with depends_on: [] and declared paths",
+		"Without that line, or when the prompt does not name a number of groups at once, plan one group",
+	} {
+		if !strings.Contains(desc, want) {
+			t.Errorf("the delivery brief does not say %q:\n%s", want, desc)
+		}
+	}
+}
