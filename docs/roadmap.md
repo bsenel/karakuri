@@ -60,6 +60,7 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41 and 47 are Completed) | **Planned** |
 | 48    | Independent Groups Run in Parallel         | **Planned**   |
 | 49    | A Bound That Says No Delegation Is Kept     | **Completed** |
+| 53    | Streams Plan Their Quota and Hand Off Through Checkpoints | **Planned** |
 
 
 ---
@@ -7440,6 +7441,102 @@ local failure of `TestPushLogWritesNoSharedGitConfig` in `domains/software` was
 not investigated.
 
 ---
+
+## Phase 53 — Streams Plan Their Quota and Hand Off Through Checkpoints (Planned)
+
+**Goal:** the deployment manages its coding agent's quota on its own. It knows
+how much of each provider window is left. It spends the last of a long window
+on the streams that matter most. It continues by itself when the quota comes
+back. It asks the owner through a checkpoint only when the trade-off is the
+owner's to make. Today a person outside Karakuri does this: they read the usage
+from their own session, set a reminder for each reset, and ask in chat whether
+to pause streams.
+
+**The owner's decision (2026-12-13).** Recorded here, not reopened: "Karakuri
+should be able to manage the remaining quota, set reminders to continue when
+the quota is back, handoff (via checkpoints if necessary)."
+
+**Why.** Read 2026-12-13.
+- Phase 40 steps 8, 9 and 9a react to a refusal that has already happened.
+  `classifyClaudeExit` (`internal/platform/tools/cliagent/claude_quota.go`)
+  turns the CLI's plan-limit refusal into `ProviderRateLimitError`.
+  `noteQuota` (`internal/feature/reconcile/service.go`) holds every stream
+  until the returned time, or for `QuotaProbeBackoff` (15 minutes) when there
+  is none. A cut-off pass is resumed with its commits and its unsettled
+  criteria. Nothing reads the quota *before* the refusal, so a stream can
+  start a pass that the window will cut off halfway.
+- `claudeReset` reads only a time of day ("resets 4:20pm (Europe/Paris)") and
+  takes its next occurrence. The weekly window resets days later. If the
+  weekly refusal names a day, the reset is not read, and the hold falls back
+  to a probe every 15 minutes until the week resets. **Not read:** the exact
+  text of the weekly refusal.
+- On 2026-12-12 and 12-13, the weekly window went from 59% to 86% in about 15
+  hours, at roughly 10 points per 5-hour window. All five streams ran at full
+  pace. The owner was asked six times whether to hold UX, tech and discovery
+  so that delivery and review would last until the reset, and the question
+  went unanswered. Step 9's priority order decides who goes *first* once the
+  quota is back. It does not decide who is held *before* the quota runs out.
+
+**Steps.** Order: 1 (a finding), then 2 to 3, then 4 to 6.
+
+1. **Find out what the agent reports about its remaining quota.** Read what a
+   non-interactive run of the coding agent exposes: its structured output,
+   its session log, and any usage or rate-limit event. Find whether it gives
+   the used share and the reset time of the short window and of the weekly
+   window. Record the weekly refusal's exact text.
+   *Kill criterion:* if the agent exposes neither share nor reset before a
+   refusal, write that down. Steps 2 and 4 then use the deployment's own
+   count of passes per window, and say so.
+2. **Quota is read, not guessed.** A vendor-free port in `internal/core`
+   returns, for each window, the used share and the reset time. The coding
+   agent's adapter in `internal/platform` implements it from what step 1
+   found. An adapter that cannot see returns `ErrUnsupported` and never 0%
+   (rule 10). The share and reset of every window appear in
+   `krk objective reconcile-status` and in the digest.
+   *Acceptance:* with a fake reader, the status shows both windows. With an
+   unsupported reader, the status says "unknown", not 0%.
+3. **The weekly reset is a reset.** The refusal parser reads the weekly form
+   from step 1, so a weekly hold lasts until the weekly reset. A probe then
+   comes at that time, not every 15 minutes.
+   *Acceptance:* with the recorded weekly text and a fake clock, the hold ends
+   at the weekly reset, and exactly one probe is made at that time.
+4. **The last of a window goes to the streams that come first.** Reconcile
+   projects each window's burn from the passes of that window so far. When
+   the projection reaches 100% before the window resets, streams below a
+   declared priority threshold are deferred with the reason
+   `quota_reserved` and a `NextReconcileAt` at the reset. The threshold and
+   the projection margin live in `config/default.yaml`. Step 9's order still
+   decides who is first. A stream does not start a pass when the short window
+   is above a declared share. It is scheduled at the reset instead, so a pass
+   is not cut off halfway.
+   *Acceptance:* with a fake reader at 80% of the weekly window and a burn
+   that projects exhaustion before the reset, the UX, backlog and discovery
+   streams are deferred with `quota_reserved`, delivery and review keep their
+   cadence, and the audit log names the projection.
+5. **Continuing is scheduled, not remembered.** Every stream held by steps 3
+   or 4, or by Phase 40 step 8, carries the reset time as its next reconcile.
+   An event is published when the quota is back, and every held stream starts
+   in step 9's order with no person or outside reminder involved.
+   *Acceptance:* with a fake clock across a short and a weekly reset, every
+   held stream starts again at its reset, and nothing outside the server is
+   needed.
+6. **The owner is asked through a checkpoint, once.** When step 4 would defer
+   a stream for longer than a declared bound (one day by default), or when
+   even the high-priority streams project to run out before the reset,
+   reconcile raises one checkpoint for the deployment. The checkpoint names
+   the windows, the projection, which streams are held and until when. Its
+   default is step 4's decision. Approve keeps that decision. Modify takes
+   another order or threshold until the reset. Reject releases every stream.
+   A held stream's next pass receives what was held and why, as step 9a
+   hands over a cut-off pass.
+   *Acceptance:* a projection past the bound raises exactly one checkpoint,
+   not one per stream or per pass. Leaving it unanswered applies the
+   default. A modify changes which streams run until the reset, and only
+   until then.
+
+**What this is not.** It does not change step 9's order, and it does not
+buy quota. It does not let the loop run past its convergence (rule 8): all
+of it is reconcile deciding *when* a pass starts.
 
 ## Engineering Backlog
 
