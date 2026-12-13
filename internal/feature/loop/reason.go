@@ -52,8 +52,6 @@ func (p plan) resolvedDependencies() [][]int {
 	return out
 }
 
-// validateDependsOn refuses a plan whose resolved graph points at an action
-// that is not earlier in the plan, naming the offending action.
 // validateDeclaredPaths refuses a plan whose action declares an empty path,
 // which names nothing and so cannot be compared with another action's paths.
 func validateDeclaredPaths(p plan) error {
@@ -70,6 +68,8 @@ func validateDeclaredPaths(p plan) error {
 	return nil
 }
 
+// validateDependsOn refuses a plan whose resolved graph points at an action
+// that is not earlier in the plan, naming the offending action.
 func validateDependsOn(p plan) error {
 	for i, deps := range p.resolvedDependencies() {
 		for _, d := range deps {
