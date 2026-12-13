@@ -127,7 +127,7 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 		Memory:     memEntries,
 		Task: "Plan the next actions to make progress on this objective. " +
 			"Return a JSON object with 'actions' (array of {capability, params, reason, env_id, depends_on}), " +
-			"an action may carry depends_on, a list of indices of earlier actions in the same plan; leave it out to depend on the action before; write depends_on: [] only for an action that writes a branch no other action in the plan writes, " +
+			"an action may carry depends_on, a list of indices of earlier actions in the same plan; leave it out to depend on the action before; write depends_on: [] only for an action whose changes no other action in the plan touches, " +
 			"'confidence' (0.0-1.0), and 'reasoning' (string). " +
 			"Return raw JSON only — no Markdown code fences, no commentary before or after.\n\n" +
 			provenance +
