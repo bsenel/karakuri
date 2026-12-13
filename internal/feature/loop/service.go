@@ -318,6 +318,10 @@ type serviceImpl struct {
 	// an answer. Zero means it carries no expiry.
 	checkpointTTL time.Duration
 
+	// maxParallelActions bounds how many of a plan's actions run at once
+	// (Phase 48 step 2, loop.max_parallel_actions). Zero means 1.
+	maxParallelActions int
+
 	mu     sync.RWMutex
 	states map[string]*loopState // loopID → state
 	// cancels holds the cancel function of each loop running in this process,
