@@ -24,7 +24,17 @@ type plannedAction struct {
 	Params       map[string]any `json:"params"`
 	Reason       string         `json:"reason"`
 	EnvID        string         `json:"env_id"`
+	// DependsOn lists the indices of earlier actions this one waits for (Phase
+	// 48 step 1). Nil, an absent field, means the action before it; a non-nil
+	// empty list means nothing.
+	DependsOn *[]int `json:"depends_on,omitempty"`
 }
+
+// validateDependsOn is a stub: it accepts every plan until step 1 is written.
+func validateDependsOn(p plan) error { return nil }
+
+// resolvedDependencies is a stub until step 1 is written.
+func (p plan) resolvedDependencies() [][]int { return nil }
 
 type plan struct {
 	Actions    []plannedAction `json:"actions"`
