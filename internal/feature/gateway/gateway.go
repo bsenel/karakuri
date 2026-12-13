@@ -91,6 +91,12 @@ type Call struct {
 	// server, so the caller traces it and names it for a stop as it does the
 	// work perform runs itself. Nil wraps nothing.
 	AroundPack func(ctx context.Context, run Perform) (environment.ActionResult, error)
+
+	// InOrder, when set, runs the call's audit row and cost entry through it,
+	// so a caller that runs several calls at once can have their rows written
+	// in the order it chooses (Phase 48 step 2). Unset, they are written at
+	// once.
+	InOrder func(write func())
 }
 
 // ServePack routes calls for the tools a pack's server lists to that server,
@@ -452,24 +458,31 @@ func (g *Gateway) Call(ctx context.Context, call Call, perform Perform) (environ
 		}
 	}
 
-	g.audit(ctx, call, result, cred)
+	record := func() {
+		g.audit(ctx, call, result, cred)
 
-	// Attributed to the objective rather than the twin, because "which piece
-	// of work spent this" is the question a bill prompts; the twin is still
-	// the subject that pays. A call made for no objective (a served MCP read)
-	// leaves the type empty, which the recorder attributes to the subject.
-	resourceType := "objective"
-	if call.ObjectiveID == "" {
-		resourceType = ""
+		// Attributed to the objective rather than the twin, because "which piece
+		// of work spent this" is the question a bill prompts; the twin is still
+		// the subject that pays. A call made for no objective (a served MCP read)
+		// leaves the type empty, which the recorder attributes to the subject.
+		resourceType := "objective"
+		if call.ObjectiveID == "" {
+			resourceType = ""
+		}
+		g.costs.Record(ctx, karakuriquota.Spend{
+			TwinID:       call.TwinID,
+			ResourceType: resourceType,
+			ResourceID:   call.ObjectiveID,
+			Provider:     call.EnvID,
+			Units:        1,
+			UnitKind:     cost.UnitCalls,
+		})
 	}
-	g.costs.Record(ctx, karakuriquota.Spend{
-		TwinID:       call.TwinID,
-		ResourceType: resourceType,
-		ResourceID:   call.ObjectiveID,
-		Provider:     call.EnvID,
-		Units:        1,
-		UnitKind:     cost.UnitCalls,
-	})
+	if call.InOrder != nil {
+		call.InOrder(record)
+	} else {
+		record()
+	}
 
 	return result, err
 }
@@ -520,6 +533,7 @@ func (g *Gateway) audit(ctx context.Context, call Call, result environment.Actio
 	}
 	row := storage.ToolEvent{
 		ID:          fmt.Sprintf("te-%d-%d", time.Now().UnixNano(), call.Index),
+		Kind:        storage.ToolEventExecute, // what storage would default it to
 		ObjectiveID: call.ObjectiveID,
 		AgentID:     call.AgentID,
 		Capability:  call.Capability,

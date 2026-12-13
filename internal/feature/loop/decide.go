@@ -143,6 +143,14 @@ func stepDecide(ctx context.Context, sc *stepContext, p plan, mods *corecheckpoi
 	verdict := authority.DecideActions(p.Confidence, threshold, planned, writes, ev)
 	escalate = verdict.Escalate
 	escalateReason = verdict.Reason
+	if err := validateDependsOn(p); err != nil {
+		// A plan whose dependencies do not form a graph cannot be ordered,
+		// so it is refused whole, through the path an action limit takes.
+		verdict.Refuse = true
+		verdict.Allowed = 0
+		verdict.Reason = err.Error()
+		escalate = false
+	}
 	if verdict.Allowed < len(p.Actions) {
 		p.Actions = p.Actions[:verdict.Allowed]
 	}
@@ -234,6 +242,7 @@ func stepDecide(ctx context.Context, sc *stepContext, p plan, mods *corecheckpoi
 				Params:       a.Params,
 				Reason:       a.Reason,
 				EnvID:        a.EnvID,
+				DependsOn:    a.DependsOn,
 			})
 		}
 

@@ -113,7 +113,7 @@ type loopState struct {
 	// the run had done and what it cut (Phase 37 step 5). In memory only: a
 	// loop stopped from its stored row alone reports none.
 	done   []StopAction
-	acting *StopAction
+	acting []StopAction
 	mu     sync.RWMutex
 	// persistMu holds a snapshot and its write together, so a runner's write
 	// read before a stop cannot land after the stop's and reopen the row.
@@ -211,33 +211,38 @@ func (ls *loopState) startAction(a StopAction) {
 	}
 	ls.mu.Lock()
 	defer ls.mu.Unlock()
-	ls.acting = &a
+	ls.acting = append(ls.acting, a)
 }
 
-// endAction records that the action in flight has returned.
-func (ls *loopState) endAction() {
+// endActionOf records that a, one of the actions in flight, has returned.
+// Under a ceiling above 1 several run at once, so the one that ended is named
+// rather than assumed to be the last one started.
+func (ls *loopState) endActionOf(a StopAction) {
 	if ls == nil {
 		return
 	}
 	ls.mu.Lock()
 	defer ls.mu.Unlock()
-	if ls.acting != nil {
-		ls.done = append(ls.done, *ls.acting)
-		ls.acting = nil
+	for i, in := range ls.acting {
+		if in == a {
+			ls.done = append(ls.done, in)
+			ls.acting = append(ls.acting[:i], ls.acting[i+1:]...)
+			return
+		}
 	}
 }
 
-// actions returns the actions that have returned and a copy of the one in
-// flight, if any. The one in flight is not known to have ended: a stop
-// cancels it and does not wait for it.
+// actions returns the actions that have returned and a copy of the first one
+// still in flight, if any. The one in flight is not known to have ended: a
+// stop cancels it and does not wait for it.
 func (ls *loopState) actions() ([]StopAction, *StopAction) {
 	ls.mu.RLock()
 	defer ls.mu.RUnlock()
 	done := append([]StopAction{}, ls.done...)
-	if ls.acting == nil {
+	if len(ls.acting) == 0 {
 		return done, nil
 	}
-	cut := *ls.acting
+	cut := ls.acting[0]
 	cut.Ended = StopActionEndedUnknown
 	return done, &cut
 }
@@ -285,6 +290,7 @@ func (s *serviceImpl) planShownAt(ctx context.Context, cpID string) (approvedPla
 			Params:       a.Params,
 			Reason:       a.Reason,
 			EnvID:        a.EnvID,
+			DependsOn:    a.DependsOn,
 		})
 	}
 	approved := approvedPlan{plan: p}
@@ -331,6 +337,10 @@ type serviceImpl struct {
 	// checkpointTTL is how long a checkpoint this loop creates may wait for
 	// an answer. Zero means it carries no expiry.
 	checkpointTTL time.Duration
+
+	// maxParallelActions bounds how many of a plan's actions run at once
+	// (Phase 48 step 2, loop.max_parallel_actions). Zero means 1.
+	maxParallelActions int
 
 	mu     sync.RWMutex
 	states map[string]*loopState // loopID → state
@@ -387,6 +397,7 @@ func NewService(
 	gw *gateway.Gateway,
 	tracer telemetry.Tracer,
 	checkpointTTL time.Duration,
+	maxParallelActions int,
 ) Service {
 	// The whole Deps rather than just the token budget: the loop now also
 	// charges the per-capability allowance and records what work cost, and
@@ -411,6 +422,8 @@ func NewService(
 		cancels: make(map[string]context.CancelCauseFunc),
 
 		checkpointTTL: checkpointTTL,
+
+		maxParallelActions: maxParallelActions,
 	}
 }
 

@@ -10,6 +10,14 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// LoopConfig holds what the reasoning loop is told about how it runs.
+type LoopConfig struct {
+	// MaxParallelActions bounds the actions of one plan running at once (Phase
+	// 48). Actions that depend on each other never overlap whatever this is;
+	// one, the default, runs a plan one action at a time as before.
+	MaxParallelActions int `yaml:"max_parallel_actions"`
+}
+
 type Config struct {
 	Server        ServerConfig        `yaml:"server"`
 	Database      DatabaseConfig      `yaml:"database"`
@@ -23,6 +31,7 @@ type Config struct {
 	Tools         ToolsConfig         `yaml:"tools"`
 	Quota         QuotaConfig         `yaml:"quota"`
 	Reconcile     ReconcileConfig     `yaml:"reconcile"`
+	Loop          LoopConfig          `yaml:"loop"`
 	Reports       ReportsConfig       `yaml:"reports"`
 	Audit         AuditConfig         `yaml:"audit"`
 	OwnAuthors    OwnAuthorsConfig    `yaml:"own_authors"`
@@ -1014,6 +1023,9 @@ func setDefaults(cfg *Config) {
 	}
 	if cfg.Quota.LiteLLMKeyEnv == "" {
 		cfg.Quota.LiteLLMKeyEnv = "LITELLM_MASTER_KEY"
+	}
+	if cfg.Loop.MaxParallelActions <= 0 {
+		cfg.Loop.MaxParallelActions = 1
 	}
 	if cfg.Reconcile.MaxConcurrent <= 0 {
 		// Four rather than one: a deployment holding several standing
