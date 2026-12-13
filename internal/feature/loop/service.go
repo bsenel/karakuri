@@ -270,6 +270,7 @@ func (s *serviceImpl) planShownAt(ctx context.Context, cpID string) (approvedPla
 			Params:       a.Params,
 			Reason:       a.Reason,
 			EnvID:        a.EnvID,
+			DependsOn:    a.DependsOn,
 		})
 	}
 	approved := approvedPlan{plan: p}

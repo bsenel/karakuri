@@ -6306,6 +6306,11 @@ components:
             properties:
               capability:
                 type: string
+              depends_on:
+                items:
+                  type: integer
+                nullable: true
+                type: array
               env_id:
                 type: string
               params:
