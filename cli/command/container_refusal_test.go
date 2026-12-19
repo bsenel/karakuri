@@ -98,6 +98,32 @@ func TestRefusedContainerChangeIsAnError(t *testing.T) {
 	}
 }
 
+func TestFailedContainerReadIsAnError(t *testing.T) {
+	// Name lookups succeed only when the failure under test is the twin's
+	// membership read.
+	var onlyMembership bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if onlyMembership && !strings.HasSuffix(r.URL.Path, "/containers/resources") {
+			_, _ = io.WriteString(w, `[{"id":"c_1"}]`)
+			return
+		}
+		http.Error(w, "database is down", http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	apiURL := loggedInTo(t, srv.URL)
+	reason := "HTTP 500: database is down"
+
+	for _, kind := range []string{"org", "team", "project"} {
+		assertContainerRefused(t, apiURL, []string{kind, "list"},
+			"list "+containerNoun(kind)+"s: "+reason, "krk "+kind+" list")
+		assertContainerRefused(t, apiURL, []string{kind, "delete", "x"},
+			"look up "+kind+` "x": `+reason, "krk "+kind+" list")
+	}
+	onlyMembership = true
+	assertContainerRefused(t, apiURL, []string{"project", "add-twin", "--project", "launch", "--twin", "t_1"},
+		"read the projects and teams of twin t_1: "+reason, "krk twin list")
+}
+
 func TestContainerDeleteStillSucceedsOn204(t *testing.T) {
 	apiURL := startContainerServer(t, http.StatusNoContent, ``)
 	stdout, stderr, err := runKrkStreams(t, "--api-url", apiURL, "--output", "pretty", "org", "delete", "acme")

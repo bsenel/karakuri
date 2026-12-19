@@ -138,9 +138,12 @@ func containerListCmd(kind, short string) *cobra.Command {
 				}
 				q.Set("parent_id", parent)
 			}
-			data, _, err := api.Get("/containers?" + q.Encode())
+			data, status, err := api.Get("/containers?" + q.Encode())
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list %ss: %s\nCheck the server's log, then run 'krk %s list' again", containerNoun(kind), refusal(data, status), kind)
 			}
 			plural := kind + "s"
 			if kind == "org" {
@@ -400,9 +403,12 @@ func setTwinContainers(c *cobra.Command, project, twin string, add bool) error {
 // the caller can address are kept, and the server recomputes the rest.
 func twinContainerIDs(twin string) ([]string, error) {
 	q := url.Values{"resource_type": {"twin"}, "resource_id": {twin}}
-	data, _, err := api.Get("/containers/resources?" + q.Encode())
+	data, status, err := api.Get("/containers/resources?" + q.Encode())
 	if err != nil {
 		return nil, err
+	}
+	if status >= http.StatusBadRequest {
+		return nil, fmt.Errorf("read the projects and teams of twin %s: %s\nRun 'krk twin list' to check the twin ID", twin, refusal(data, status))
 	}
 	var body struct {
 		Scopes []string `json:"scopes"`
@@ -447,9 +453,12 @@ func resolveContainer(kind, name, parentID string) (string, error) {
 	if parentID != "" {
 		q.Set("parent_id", parentID)
 	}
-	data, _, err := api.Get("/containers?" + q.Encode())
+	data, status, err := api.Get("/containers?" + q.Encode())
 	if err != nil {
 		return "", err
+	}
+	if status >= http.StatusBadRequest {
+		return "", fmt.Errorf("look up %s %q: %s\nCheck the server's log, then run 'krk %s list' to see the names that exist", kind, name, refusal(data, status), kind)
 	}
 	var found []struct {
 		ID       string `json:"id"`
