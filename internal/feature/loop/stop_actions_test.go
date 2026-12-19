@@ -6,12 +6,13 @@ import "testing"
 // running as cut and not known to have ended (Phase 37 step 5).
 func TestLoopStateActionsNameTheCompletedAndTheCutAction(t *testing.T) {
 	ls := &loopState{}
-	ls.startAction(StopAction{CapabilityID: "read_file", EnvID: "software"})
-	ls.endAction()
+	read := StopAction{CapabilityID: "read_file", EnvID: "software"}
+	ls.startAction(read)
+	ls.endActionOf(read)
 	ls.startAction(StopAction{
 		CapabilityID: "delegate_to_cli",
 		EnvID:        "software",
-		Branch:       "karakuri/wt",
+		Ref:          "karakuri/wt",
 	})
 
 	done, cut := ls.actions()
@@ -21,7 +22,7 @@ func TestLoopStateActionsNameTheCompletedAndTheCutAction(t *testing.T) {
 	if cut == nil {
 		t.Fatal("cut = nil, want the delegation in flight")
 	}
-	if cut.CapabilityID != "delegate_to_cli" || cut.Branch != "karakuri/wt" {
+	if cut.CapabilityID != "delegate_to_cli" || cut.Ref != "karakuri/wt" {
 		t.Errorf("cut = %+v, want the delegation with its branch", *cut)
 	}
 	if cut.Ended != StopActionEndedUnknown {
@@ -37,8 +38,9 @@ func TestLoopStateActionsBetweenActionsCutNothing(t *testing.T) {
 	if done == nil || len(done) != 0 || cut != nil {
 		t.Fatalf("actions = %v, %v; want an empty list and no cut", done, cut)
 	}
-	ls.startAction(StopAction{CapabilityID: "read_file"})
-	ls.endAction()
+	read := StopAction{CapabilityID: "read_file"}
+	ls.startAction(read)
+	ls.endActionOf(read)
 	if _, cut := ls.actions(); cut != nil {
 		t.Errorf("cut = %+v after the action returned, want none", *cut)
 	}
@@ -47,6 +49,7 @@ func TestLoopStateActionsBetweenActionsCutNothing(t *testing.T) {
 // A step run with no loop state records nothing and does not panic.
 func TestNilLoopStateRecordsNoAction(t *testing.T) {
 	var ls *loopState
-	ls.startAction(StopAction{CapabilityID: "read_file"})
-	ls.endAction()
+	read := StopAction{CapabilityID: "read_file"}
+	ls.startAction(read)
+	ls.endActionOf(read)
 }

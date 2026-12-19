@@ -2612,15 +2612,56 @@ paths:
       operationId: getHealth
       tags:
       - health
-      summary: Report whether the server is up and which providers and adapters it has
+      summary: Report whether the server is up
       security: []
+      responses:
+        '200':
+          description: The server is up.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+  /health/details:
+    get:
+      operationId: getHealthDetails
+      tags:
+      - health
+      summary: Report which providers, adapters and exporters the server runs with
+      x-karakuri-permission: domain:read
       responses:
         '200':
           description: Health and topology.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HealthResponse'
+                $ref: '#/components/schemas/HealthDetails'
+        '401':
+          description: Missing or invalid credential.
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The principal lacks the permission.
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Over the caller's rate or quota limit.
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimitError'
   /loops:
     post:
       operationId: startLoop
@@ -3841,7 +3882,7 @@ paths:
       operationId: declareStanding
       tags:
       - reconcile
-      summary: Declare an objective standing, with its cadence, autonomy and budget
+      summary: Declare an objective standing, with its cadence, autonomy, budget and refs
       x-karakuri-permission: objective:declare
       parameters:
       - name: id
@@ -3864,6 +3905,11 @@ paths:
                   $ref: '#/components/schemas/Autonomy'
                 budget:
                   $ref: '#/components/schemas/Budget'
+                refs:
+                  type: array
+                  description: 'Patterns (path.Match: * stays within one path segment) of the refs this objective claims among its stream''s, such as the software pack''s branches. An objective that claims some answers only for those; one that claims none answers for every ref no other standing objective claims, so a ref whose proposal cannot be merged and that another objective claims raises no blocker on it. Total like the rest of the body: leaving it out gives up any claim. An empty or unreadable pattern is a 400.'
+                  items:
+                    type: string
       responses:
         '200':
           description: The reconcile state.
@@ -6133,6 +6179,8 @@ components:
     Capability:
       additionalProperties: false
       properties:
+        delegates:
+          type: boolean
         description:
           type: string
         domain:
@@ -6258,6 +6306,11 @@ components:
             properties:
               capability:
                 type: string
+              depends_on:
+                items:
+                  type: integer
+                nullable: true
+                type: array
               env_id:
                 type: string
               params:
@@ -6779,7 +6832,7 @@ components:
                 type: string
               title:
                 type: string
-              waiting_pull_requests:
+              waiting_proposals:
                 items:
                   additionalProperties: false
                   properties:
@@ -6893,12 +6946,15 @@ components:
         scope:
           type: string
       type: object
-    HealthResponse:
+    HealthDetails:
       type: object
       additionalProperties: false
       properties:
         status:
           type: string
+        version:
+          type: string
+          description: The server build's version (`dev` for an unstamped build).
         providers:
           type: object
           nullable: true
@@ -6925,6 +6981,12 @@ components:
           properties:
             repo_path:
               type: string
+    HealthStatus:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
     LoopResult:
       additionalProperties: false
       properties:
@@ -6963,6 +7025,9 @@ components:
           type: string
         objective_id:
           type: string
+        read_third_party:
+          description: The run read text somebody outside the deployment wrote, in an observation or an action result.
+          type: boolean
         status:
           type: string
       type: object
@@ -7196,6 +7261,11 @@ components:
           type: string
         priority:
           type: integer
+        refs:
+          items:
+            type: string
+          nullable: true
+          type: array
         status:
           type: string
         success_criteria:
@@ -7642,6 +7712,9 @@ components:
           type: string
         objective_id:
           type: string
+        read_third_party:
+          description: The pass's loop read text somebody outside the deployment wrote, so the pass does not count as a clean run.
+          type: boolean
         started_at:
           format: date-time
           type: string
@@ -7782,7 +7855,7 @@ components:
               format: date-time
               type: string
             unmergeable:
-              description: Branches whose pull request cannot be merged, as an environment's snapshot names them; shown, not acted on.
+              description: Refs whose pull request cannot be merged, as an environment's snapshot names them; shown, not acted on.
               items:
                 type: string
               nullable: true

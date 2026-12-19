@@ -81,8 +81,10 @@ func (h *DomainHandler) Conformance(w http.ResponseWriter, r *http.Request) {
 // so the checks that need one are reported as declared.
 func liveProbe(pack domain.Pack) conformance.ServerProbe {
 	synthetic := "conformance-" + strings.ToLower(rand.Text())
+	manifest := domain.ManifestOf(pack)
 	return conformance.ServerProbe{
 		Call:         domain.CallContract{TwinID: synthetic, ObjectiveID: synthetic, LoopID: synthetic, Pass: 1},
-		SnapshotTool: domain.ManifestOf(pack).SnapshotTool,
+		SnapshotTool: manifest.SnapshotTool,
+		Blind:        manifest.BlindContract,
 	}
 }

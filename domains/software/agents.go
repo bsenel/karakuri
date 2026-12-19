@@ -40,6 +40,13 @@ func softwareAgentDefinitions() []agent.Definition {
 		}
 	}
 
+	// delegating lets an agent hand a task to a coding-agent CLI; every other
+	// agent is bounded to no delegation (Phase 49).
+	delegating := func(b agent.AuthorityBounds) agent.AuthorityBounds {
+		b.CanDelegate = true
+		return b
+	}
+
 	return []agent.Definition{
 		{
 			ID: "software.agent.strategist", Name: "Strategist", Domain: "software",
@@ -66,7 +73,7 @@ func softwareAgentDefinitions() []agent.Definition {
 			ID: "software.agent.implementer", Name: "Implementer", Domain: "software",
 			Capabilities: caps("software.act.write_code", "software.act.write_test", "software.verify.run_tests", "software.verify.lint"),
 			Memory:       mem, ReasoningStrategy: agent.ReasoningChainOfThought,
-			Authority: authority(20, 0.75),
+			Authority: delegating(authority(20, 0.75)),
 			LLMHints:  capability.LLMHints{PreferredProvider: "cursor", FallbackProvider: "claude", TemperatureMax: 0.3},
 		},
 		{
@@ -85,7 +92,7 @@ func softwareAgentDefinitions() []agent.Definition {
 			Memory: mem, ReasoningStrategy: agent.ReasoningReAct,
 			// Listing run_remediation here is the whole gate: a plan that
 			// names it escalates whatever its confidence (ADR 015).
-			Authority: authority(10, 0.8, "software.act.create_pr", CapMarkReady, CapRunRemediation),
+			Authority: delegating(authority(10, 0.8, "software.act.create_pr", CapMarkReady, CapRunRemediation)),
 			LLMHints:  capability.LLMHints{PreferredProvider: "claude", TemperatureMax: 0.4},
 		},
 		{
@@ -118,7 +125,7 @@ func softwareAgentDefinitions() []agent.Definition {
 			// What those actions may hold is the templates' limits, which
 			// confine a pass to its paths, its own branch and a pull request
 			// against main (stream_limits.go).
-			Authority: authority(3, 0.8),
+			Authority: delegating(authority(3, 0.8)),
 			LLMHints:  capability.LLMHints{PreferredProvider: "claude", TemperatureMax: 0.6},
 		},
 	}

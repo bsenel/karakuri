@@ -68,6 +68,11 @@ type Objective struct {
 	// its twin's allowance. Nil means no ceiling of its own, which is what
 	// every objective written before Phase 23 has.
 	Budget *Budget `json:"budget,omitempty"`
+	// Refs are the path.Match patterns of the refs this standing objective
+	// answers for, among those of its stream (see AnswersForRef). Empty
+	// claims none and answers for every ref no other objective claims, which
+	// is what every objective written before the field has.
+	Refs []string `json:"refs,omitempty"`
 
 	// AgentID names the agent this objective runs under. Empty falls back to
 	// the first agent its domain declares, which is what every objective did

@@ -11,6 +11,14 @@ spec:
     path: deploy
     helm:
       releaseName: karakuri
+      # HEAD's appVersion need not be a published tag, so run the image loaded on the node.
+      parameters:
+        - name: image.repository
+          value: karakuri
+        - name: image.tag
+          value: latest
+        - name: image.pullPolicy
+          value: Never
   destination:
     server: https://kubernetes.default.svc
     namespace: karakuri

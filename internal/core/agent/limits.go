@@ -12,7 +12,7 @@ import (
 // ActionLimit bounds the values one parameter of one capability's actions may
 // hold. The core compares strings with patterns and knows nothing of what the
 // parameter means; only the pack that declares the limit knows that one
-// parameter is a tool allow-list and another a branch name (Phase 40 step 1).
+// parameter is a tool allow-list and another a ref name (Phase 40 step 1).
 type ActionLimit struct {
 	// Capability is the capability whose actions the limit applies to.
 	Capability capability.CapabilityID

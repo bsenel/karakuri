@@ -114,7 +114,7 @@ func useRealLoop(t *testing.T, f *fixture) *realLoops {
 	}
 	svc := featureloop.NewService(f.store, platformagent.NewFactory(providers, hub, otel, nil), nil, envReg,
 		featurememory.NewService(f.store, 5), featurecp.NewService(f.store, hub), nil, hub, otel, nil,
-		karakuriquota.Deps{}, gateway.New(f.store, karakuriquota.Deps{}, nil), nil, 0)
+		karakuriquota.Deps{}, gateway.New(f.store, karakuriquota.Deps{}, nil), nil, 0, 1)
 	r := &realLoops{LoopRunner: svc}
 	f.svc.loops = r
 	return r

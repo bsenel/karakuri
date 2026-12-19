@@ -23,7 +23,7 @@ describe('TwinDetailPage failed save', () => {
   it('says the save failed and what to do next', async () => {
     get.mockImplementation((path: string) =>
       Promise.resolve(
-        path === '/health'
+        path === '/health/details'
           ? { adapters: [] }
           : { id: 't1', name: 'Platform team', kind: 'team', domain: 'software' },
       ),

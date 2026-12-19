@@ -52,7 +52,7 @@ const digest: Digest = {
       failures: 1,
       actions: 4,
       // Given in the order the digest wants them shown, not sorted by number.
-      waiting_pull_requests: [
+      waiting_proposals: [
         { number: 281, title: 'feat(web): show the digest', url: 'https://example.test/pull/281', review: 'approved', reviewed_head: true },
         { number: 279, title: 'feat(report): oversight digest', review: 'changes_requested', reviewed_head: true },
         { number: 300, title: 'fix(loop): stop early', review: 'commented', reviewed_head: false },

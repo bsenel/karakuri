@@ -63,7 +63,7 @@ func memoryRecallCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&agentID, "agent", "", "ID of the agent whose memory is searched")
+	cmd.Flags().StringVar(&agentID, "agent", "", "agent_id of the agent whose memory is searched, as shown by 'krk audit --output json' or 'krk artifact list --output json'")
 	cmd.Flags().StringVar(&query, "query", "", "Text to search memory for")
 	cmd.Flags().StringVar(&tier, "tier", "", "Memory tier: working|episodic|semantic|procedural (default \"episodic\")")
 	cmd.Flags().IntVar(&topK, "top-k", 5, "Maximum number of memory entries returned")

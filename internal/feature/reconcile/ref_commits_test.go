@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bsenel/karakuri/domains/software"
 	"github.com/bsenel/karakuri/internal/core/objective"
 	"github.com/bsenel/karakuri/internal/platform/storage"
 	"github.com/bsenel/karakuri/internal/platform/tools/versioncontrol"
@@ -61,8 +62,8 @@ func savePlan(t *testing.T, store storage.StorageAdapter, obj objective.Objectiv
 	}
 }
 
-func readerFor(f *fixture, vc versioncontrol.VersionControlAdapter) BranchCommitsFunc {
-	return NewBranchCommitsReader(f.store, func(context.Context, objective.Objective) versioncontrol.VersionControlAdapter { return vc })
+func readerFor(f *fixture, vc versioncontrol.VersionControlAdapter) RefCommitsFunc {
+	return NewResumeReader(f.store, software.PlannedRef, func(context.Context, objective.Objective) versioncontrol.VersionControlAdapter { return vc })
 }
 
 var streamObj = objective.Objective{ID: "obj-1", TwinID: "twin-1"}

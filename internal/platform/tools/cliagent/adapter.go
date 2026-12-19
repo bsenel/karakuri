@@ -28,12 +28,16 @@ type DelegateInput struct {
 	// CLI on its own default (for Claude Code, ANTHROPIC_MODEL or its setting).
 	// CLIs that take no model flag ignore it.
 	Model string
-	// Env adds environment variables to the CLI's process (merged onto os.Environ()).
+	// Env adds environment variables to the CLI's process (added to the allow-list
+	// it gets; nothing else of the server's environment reaches it).
 	Env map[string]string
 	// Timeout caps the subprocess wall-clock; 0 means inherit ctx deadline.
 	TimeoutSeconds int
 	// MCP optionally attaches one MCP server to this run only. Nil means none.
 	MCP *MCPAttachment
+	// providerEnv names the server's variables the adapter's CLI needs to reach
+	// its provider; each adapter sets its own.
+	providerEnv []string
 }
 
 // MCPAttachment names one MCP server a CLI agent may call for one run.

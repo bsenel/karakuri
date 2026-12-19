@@ -15,7 +15,7 @@ func RunMigrations(db *gorm.DB, _ string) error {
 		&schema.MemorySemanticModel{},
 		&schema.CheckpointModel{},
 		&schema.BlobModel{},
-		&schema.WorktreeModel{},
+		&schema.WorkspaceModel{},
 		&schema.ToolEventModel{},
 		&schema.LoopStateModel{},
 		&schema.ContainerModel{},

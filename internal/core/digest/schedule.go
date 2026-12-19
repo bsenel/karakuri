@@ -30,7 +30,7 @@ type Schedule struct {
 	Instance string `json:"instance,omitempty"`
 
 	// Target is the address within the channel — a Slack channel, an email
-	// recipient, a repository. What it means is the adapter's business.
+	// recipient, a project. What it means is the adapter's business.
 	Target string `json:"target"`
 
 	// Window is how far back a digest looks. Empty means "since the last one

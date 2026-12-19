@@ -145,7 +145,7 @@ func TestTheTemplatesRemedyForTheBlockersKindReachesTheRequest(t *testing.T) {
 			continue
 		}
 		t.Run(tmpl.ID, func(t *testing.T) {
-			want := tmpl.BlockerRemedies[string(reconcile.BlockerUnmergeablePR)]
+			want := tmpl.BlockerRemedies[string(reconcile.BlockerUnmergeable)]
 			if want == "" {
 				t.Fatalf("%s declares no unmergeable_pr remedy", tmpl.ID)
 			}
@@ -163,7 +163,7 @@ func TestTheTemplatesRemedyForTheBlockersKindReachesTheRequest(t *testing.T) {
 				Autonomy:          &objective.Autonomy{Level: objective.AutonomyAct, Ceiling: objective.AutonomyAct},
 			})
 
-			got := unblockRequest(t, f, obj, blk(reconcile.BlockerUnmergeablePR, "karakuri/phase-40-x", 1, t0)).Unblock
+			got := unblockRequest(t, f, obj, blk(reconcile.BlockerUnmergeable, "karakuri/phase-40-x", 1, t0)).Unblock
 			if got == nil || got.Kind != "unmergeable_pr" {
 				t.Fatalf("request.Unblock = %+v, want the unmergeable_pr blocker", got)
 			}

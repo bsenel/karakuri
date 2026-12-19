@@ -8,9 +8,40 @@
 package procenv
 
 import (
+	"maps"
 	"os"
+	"slices"
 	"strings"
 )
+
+// base is what every allow-listed child gets from this process: what it needs
+// to run at all, and what a Go build needs.
+var base = []string{
+	"PATH", "HOME", "TMPDIR",
+	"GOPATH", "GOCACHE", "GOMODCACHE", "GOFLAGS", "GOTOOLCHAIN", "CGO_ENABLED",
+}
+
+// Allow builds the environment of a child that must not see this process's
+// secrets (Phase 47 step 4): the base variables and the ones named, each only
+// when set here, then extra, which replaces a variable of the same name.
+// Nothing else of os.Environ() goes through. The result is never nil, which
+// exec would read as "inherit everything".
+func Allow(extra map[string]string, names ...string) []string {
+	vars := map[string]string{}
+	for _, list := range [][]string{base, names} {
+		for _, name := range list {
+			if v, ok := os.LookupEnv(name); ok {
+				vars[name] = v
+			}
+		}
+	}
+	maps.Copy(vars, extra)
+	out := make([]string, 0, len(vars))
+	for _, name := range slices.Sorted(maps.Keys(vars)) {
+		out = append(out, name+"="+vars[name])
+	}
+	return out
+}
 
 // Merge overlays per-call variables onto this process's environment.
 //

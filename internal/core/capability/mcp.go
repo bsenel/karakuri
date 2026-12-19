@@ -7,7 +7,7 @@ import "strings"
 //
 // It is not a domain pack and never will be. A pack declares its capabilities
 // when it is written and is conformance-checked at boot; these are read off a
-// server this repository did not write, at boot, and change when that server
+// server this codebase did not write, at boot, and change when that server
 // changes. Giving them a domain of their own is what keeps them out of every
 // per-pack check without those checks needing to know MCP exists.
 const MCPDomain = "mcp"
@@ -78,7 +78,7 @@ func MCPToolOf(id CapabilityID) string {
 // Writes is absent rather than false-by-omission: a discovered tool never
 // counts as one of the writes a pack declared, whatever its description claims
 // about writing files. A name that arrived over a socket this morning is not a
-// declaration this repository made, and the loop asks the ID as well as the
+// declaration this codebase made, and the loop asks the ID as well as the
 // field, because anything that rewrites the registry entry could set it.
 //
 // Verifiable is likewise absent. A criterion settled by a tool a third party

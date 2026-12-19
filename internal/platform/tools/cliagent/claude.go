@@ -37,6 +37,15 @@ func NewClaudeCode(bin string) *ClaudeCode {
 	return &ClaudeCode{bin: bin}
 }
 
+// claudeEnv is what the Claude CLI needs to reach its provider: a key or
+// gateway token, the gateway's address and headers, the model an unpinned run
+// uses, and where its login is kept. CLAUDE_CODE_* is not here:
+// procenv.ScrubNestedSession strips it.
+var claudeEnv = []string{
+	"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+	"ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_MODEL", "CLAUDE_CONFIG_DIR",
+}
+
 func (c *ClaudeCode) Name() string { return "claude_code" }
 
 func (c *ClaudeCode) Active() bool { return binaryAvailable(c.bin) }
@@ -127,6 +136,7 @@ func (c *ClaudeCode) Stream(ctx context.Context, in DelegateInput) (<-chan Deleg
 		}
 		args = append(args, in.Prompt)
 
+		in.providerEnv = claudeEnv
 		exitCode, stderr, err := runStreaming(ctx, in, c.bin, args, func(line string) {
 			parseClaudeStreamLine(line, ch)
 		})

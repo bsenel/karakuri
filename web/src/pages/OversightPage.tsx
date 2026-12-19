@@ -113,7 +113,7 @@ function Stream({ objective: o }: { objective: DigestObjective }) {
   const refusals = [...(o.refusals ?? [])].sort((a, b) => a.at.localeCompare(b.at));
   const blocks: Block[] = o.blocks ?? [];
   // The digest orders them; the page does not sort.
-  const waiting = o.waiting_pull_requests ?? [];
+  const waiting = o.waiting_proposals ?? [];
   const quiet = refusals.length === 0 && blocks.length === 0;
 
   return (

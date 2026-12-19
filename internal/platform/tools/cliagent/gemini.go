@@ -24,6 +24,10 @@ func NewGeminiCLI(bin string) *GeminiCLI {
 	return &GeminiCLI{bin: bin}
 }
 
+// geminiEnv is the Gemini CLI's key (the names internal/platform/llm reads, and
+// the CLI's own) and the gateway config/default.yaml says to point it at.
+var geminiEnv = []string{"GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_GEMINI_BASE_URL"}
+
 func (g *GeminiCLI) Name() string { return "gemini_cli" }
 
 func (g *GeminiCLI) Active() bool { return binaryAvailable(g.bin) }
@@ -59,6 +63,7 @@ func (g *GeminiCLI) Stream(ctx context.Context, in DelegateInput) (<-chan Delega
 	go func() {
 		defer close(ch)
 
+		in.providerEnv = geminiEnv
 		exitCode, stderr, err := runStreaming(ctx, in, g.bin, args, func(line string) {
 			ch <- DelegateChunk{Kind: "text", Content: line + "\n"}
 		})

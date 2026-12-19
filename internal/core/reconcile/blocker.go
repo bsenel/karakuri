@@ -13,7 +13,7 @@ const (
 	BlockerVerifyFailed        BlockerKind = "verify_failed"
 	BlockerPlanRefused         BlockerKind = "plan_refused"
 	BlockerPlanError           BlockerKind = "plan_error"
-	BlockerUnmergeablePR       BlockerKind = "unmergeable_pr"
+	BlockerUnmergeable         BlockerKind = "unmergeable_pr"
 	BlockerDeferredQuota       BlockerKind = "deferred_quota"
 	BlockerPushedRefsViolation BlockerKind = "pushed_refs_violation"
 	BlockerNoProgress          BlockerKind = "no_progress"
@@ -23,7 +23,7 @@ const (
 // so the same blocker seen on a later pass is counted, not listed twice.
 type Blocker struct {
 	Kind BlockerKind `json:"kind"`
-	// Subject is the pull request, branch or item the blocker is about.
+	// Subject is the proposal, ref or item the blocker is about.
 	Subject string `json:"subject"`
 	Count   int    `json:"count"`
 	// Attempts is how many diagnose-and-fix passes tried a remedy for this

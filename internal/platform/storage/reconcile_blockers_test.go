@@ -76,7 +76,7 @@ func TestReconcileStateBlockersRoundTrip(t *testing.T) {
 		{Kind: reconcile.BlockerDeferredQuota, Subject: "obj", Count: 1, FirstSeen: at, LastSeen: at},
 	}
 	if err := s.SaveReconcileState(ctx, reconcile.State{
-		ObjectiveID: "obj", Phase: reconcile.PhaseIdle, Blockers: want, BranchSHA: "abc", StalledPasses: 2,
+		ObjectiveID: "obj", Phase: reconcile.PhaseIdle, Blockers: want, TipSHA: "abc", StalledPasses: 2,
 	}); err != nil {
 		t.Fatalf("save: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestReconcileStateBlockersRoundTrip(t *testing.T) {
 			t.Errorf("blockers[%d] = %+v, want %+v", i, g, w)
 		}
 	}
-	if got.BranchSHA != "abc" || got.StalledPasses != 2 {
-		t.Errorf("branch_sha %q stalled_passes %d, want abc and 2", got.BranchSHA, got.StalledPasses)
+	if got.TipSHA != "abc" || got.StalledPasses != 2 {
+		t.Errorf("branch_sha %q stalled_passes %d, want abc and 2", got.TipSHA, got.StalledPasses)
 	}
 }

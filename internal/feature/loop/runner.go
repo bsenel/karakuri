@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"sort"
 	"time"
 
 	coreagent "github.com/bsenel/karakuri/internal/core/agent"
@@ -51,7 +52,7 @@ type stepContext struct {
 	// and never inferred: empty for a one-shot run.
 	rung objective.AutonomyLevel
 
-	// resume is what the request said the cut-off pass left: the branch's
+	// resume is what the request said the cut-off pass left: the ref's
 	// commits and the criteria not settled. Nil for a pass that follows no
 	// cut-off one (Phase 40 step 9a).
 	resume *loop.Resume
@@ -325,7 +326,7 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 				// remains in-memory — a new Resume() call will recreate it.
 				s.persistState(ictx, state, false)
 
-				// Wait for resume signal. Phase 13.5: branch on Choice.
+				// Wait for resume signal. Phase 13.5: switch on Choice.
 				// Approve falls through with the draft. Reject finalizes
 				// the loop. Modify trims actions + runs a revise pass +
 				// re-enters stepDecide once; a second escalation
@@ -524,15 +525,57 @@ func trimRemovedActions(p plan, mods *corecheckpoint.Modifications) plan {
 		remove[id]++
 	}
 	kept := make([]plannedAction, 0, len(p.Actions))
-	for _, a := range p.Actions {
+	newIndex := make(map[int]int, len(p.Actions))
+	for i, a := range p.Actions {
 		if n, ok := remove[a.CapabilityID]; ok && n > 0 {
 			remove[a.CapabilityID] = n - 1
 			continue
 		}
+		newIndex[i] = len(kept)
 		kept = append(kept, a)
 	}
+	renumberDependsOn(p, kept, newIndex)
 	p.Actions = kept
 	return p
+}
+
+// renumberDependsOn rewrites the explicit DependsOn of each kept action after
+// a checkpoint removed others. newIndex maps an old index to its new one. A
+// reference to a kept action is renumbered; a reference to a removed action is
+// replaced by that action's own dependencies, followed through further removed
+// actions. An action without the field stays without it; one with it keeps it,
+// possibly as an explicit empty list. The caller's slices are not mutated.
+func renumberDependsOn(old plan, kept []plannedAction, newIndex map[int]int) {
+	deps := old.resolvedDependencies()
+	for i, a := range old.Actions {
+		ni, ok := newIndex[i]
+		if !ok || a.DependsOn == nil {
+			continue
+		}
+		renumbered := []int{}
+		seen := map[int]bool{}
+		var walk func(ref int)
+		walk = func(ref int) {
+			if n, ok := newIndex[ref]; ok {
+				if !seen[n] {
+					seen[n] = true
+					renumbered = append(renumbered, n)
+				}
+				return
+			}
+			if ref < 0 || ref >= i {
+				return
+			}
+			for _, d := range deps[ref] {
+				walk(d)
+			}
+		}
+		for _, ref := range *a.DependsOn {
+			walk(ref)
+		}
+		sort.Ints(renumbered)
+		kept[ni].DependsOn = &renumbered
+	}
 }
 
 // recordCheckpointTerminal writes an audit row marking a checkpoint
@@ -661,11 +704,15 @@ func (s *serviceImpl) finalizeLoop(ctx context.Context, state *loopState, obj ob
 		_ = s.store.UpdateObjectiveStatus(ctx, obj.ID, finalStatus)
 	}
 
+	state.mu.RLock()
+	readThirdParty := state.readThirdParty
+	state.mu.RUnlock()
 	result := loop.Result{
-		LoopID:      state.id,
-		ObjectiveID: obj.ID,
-		Status:      finalStatus,
-		Iterations:  iterations,
+		LoopID:         state.id,
+		ObjectiveID:    obj.ID,
+		Status:         finalStatus,
+		Iterations:     iterations,
+		ReadThirdParty: readThirdParty,
 	}
 
 	state.mu.Lock()

@@ -309,6 +309,10 @@ func checkAgentBoundsBehave(_ context.Context, p domain.Pack) Result {
 		}
 	}
 
+	if r := checkDelegationBound(p, agent.AuthorityBounds.Decide); !r.Passed {
+		return r
+	}
+
 	return Result{
 		Check:   name,
 		Passed:  true,

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/bsenel/karakuri/internal/core/capability"
@@ -21,7 +23,7 @@ import (
 // savePlanBeforeAct stores the plan with the loop it belongs to before any of
 // its actions runs (Phase 40 step 9a). A loop cut during act, by the quota or a
 // restart, never reaches stepLearn, so without this row the pass that resumes
-// it cannot tell which branch the plan named. Best effort, like the learn row.
+// it cannot tell which ref the plan named. Best effort, like the learn row.
 func savePlanBeforeAct(ctx context.Context, sc *stepContext, p plan) {
 	in, err := json.Marshal(map[string]any{"loop_id": sc.loopID, "plan": p})
 	if err != nil {
@@ -122,15 +124,41 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 		Timestamp: time.Now().UTC(),
 	})
 
-	outcomes := make([]actionOutcome, 0, len(p.Actions))
-	successCount := 0
-
 	// Once per pass: every action of the pass is the same twin's. When the
 	// tenant cannot be told, each call fails in the gateway rather than run
 	// with the empty tenant, which is served with the deployment's secret.
 	tenant, tenantErr := tenantOfTwin(ctx, sc.svc.store, sc.twinID)
 
-	for i, action := range p.Actions {
+	// Phase 48 step 2: an action starts once what it depends on has finished,
+	// and at most ceiling run at once. Each action's slot in the three slices
+	// below is its index in the plan, so the outcomes, and with them the
+	// iteration record, keep plan order whatever order the actions finish in.
+	n := len(p.Actions)
+	ceiling := actionsAtOnce(sc.obj.Description, sc.svc.maxParallelActions)
+	deps := p.resolvedDependencies()
+	done := make([]chan struct{}, n)
+	for i := range done {
+		done[i] = make(chan struct{})
+	}
+	produced := make([]bool, n)
+	slots := make([]actionOutcome, n)
+	failed := make([]bool, n) // read only after done[i] is closed
+	var outOfQuota atomic.Bool
+	var evidenceMu sync.Mutex
+
+	// audited holds an action's audit row back until every earlier action has
+	// finished, so the rows are written in plan order. Every earlier action
+	// has been given its slot before this one, so none waits on a later one.
+	audited := func(i int) func(write func()) {
+		return func(write func()) {
+			for j := 0; j < i; j++ {
+				<-done[j]
+			}
+			write()
+		}
+	}
+
+	runAction := func(i int, action plannedAction) actionOutcome {
 		// a. Find the environment that runs this action.
 		targetEnv, routedBy := sc.svc.resolveEnv(sc.envs, action)
 
@@ -166,20 +194,24 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 				telemetry.Attribute{Key: telemetry.AttrKarakuriEnvironmentID, Value: envAdapter},
 			)
 			defer span.End()
-			// Named for a stop's audit record, with the branch a cut
+			// Named for a stop's audit record, with the ref a cut
 			// delegation may have left half done (Phase 37 step 5); ended
 			// however the call ends.
-			branch, _ := params["branch"].(string)
-			sc.state.startAction(StopAction{
+			ref := ""
+			if name := sc.svc.cutRefParam(targetEnv); name != "" {
+				ref, _ = params[name].(string)
+			}
+			running := StopAction{
 				CapabilityID: action.CapabilityID,
 				EnvID:        envAdapter,
-				Branch:       branch,
-			})
-			defer sc.state.endAction()
+				Ref:          ref,
+			}
+			sc.state.startAction(running)
+			defer sc.state.endActionOf(running)
 			result, err := run(actCtx)
 			if err != nil {
 				// What the call reported beside its error stays: a coding
-				// agent refused for quota still names the salvage branch its
+				// agent refused for quota still names the salvage ref its
 				// edits went to (Phase 40 step 8).
 				result.Success = false
 				if result.Error == "" {
@@ -313,6 +345,7 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 				sc.stampProvenance(row, p, payload)
 			},
 			AroundPack: runTool,
+			InOrder:    audited(i),
 		}, perform)
 
 		// A refusal skips the action and records why, rather than failing the
@@ -321,12 +354,11 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 		var refused *gateway.QuotaRefusal
 		if errors.As(err, &refused) {
 			sc.svc.reportCapabilityPressure(ctx, sc, action.CapabilityID, i, refused.Decision)
-			outcomes = append(outcomes, actionOutcome{
+			return actionOutcome{
 				CapabilityID: action.CapabilityID,
 				Result:       result,
 				Errored:      true,
-			})
-			continue
+			}
 		}
 
 		// A pack's server answered instead of perform (Phase 39 step 3): it
@@ -346,10 +378,6 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 				Payload:     map[string]any{"shas": result.ArtifactSHAs, "capability": action.CapabilityID},
 				Timestamp:   time.Now().UTC(),
 			})
-		}
-
-		if result.Success {
-			successCount++
 		}
 
 		// f2. An action that did something outside its declared bounds, such
@@ -372,17 +400,11 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 		// capability ID would put the wrong kind of identifier in a reason
 		// string that tells a reviewer which environment to go and read.
 		if result.Trust.IsThirdParty() {
+			evidenceMu.Lock()
 			sc.evidence = sc.evidence.WithSource(envAdapter)
+			evidenceMu.Unlock()
+			sc.state.markReadThirdParty()
 		}
-
-		outcomes = append(outcomes, actionOutcome{
-			CapabilityID: action.CapabilityID,
-			EnvID:        envAdapter,
-			Params:       params,
-			Result:       result,
-			Errored:      errored,
-			Err:          actErr,
-		})
 
 		// A provider that refused for quota refuses the next action too: the
 		// pass stops spending actions here (Phase 40 step 8). Read by type,
@@ -393,7 +415,88 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			sc.state.outOfQuota = true
 			sc.state.retryAfter = quota.RetryAfter
 			sc.state.mu.Unlock()
-			break
+			outOfQuota.Store(true)
+		}
+		return actionOutcome{
+			CapabilityID: action.CapabilityID,
+			EnvID:        envAdapter,
+			Params:       params,
+			Result:       result,
+			Errored:      errored,
+			Err:          actErr,
+		}
+	}
+
+	// The dispatcher takes the actions in plan order: it waits for what the
+	// action depends on, then for a slot, and only then starts it. A ceiling
+	// of one therefore runs the plan exactly in order, and no action waits on
+	// a later one.
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, ceiling)
+dispatch:
+	for i, action := range p.Actions {
+		skippedFor := -1
+		for _, d := range deps[i] {
+			<-done[d]
+			// An absent depends_on only orders the action after the one before
+			// it, as a plan always ran; a plan that names its dependencies is
+			// the one that means "do not run this if that failed".
+			if failed[d] && action.DependsOn != nil && skippedFor < 0 {
+				skippedFor = d
+			}
+		}
+		// Phase 48 step 3: an earlier action whose declared paths overlap this
+		// one's finishes first. Waiting in plan order means no action waits on
+		// a later one. This is not a dependency: a failed overlapping action
+		// does not skip this one, only depends_on does that.
+		for j := 0; j < i; j++ {
+			if pathsOverlap(p.Actions[j].Paths, action.Paths) {
+				<-done[j]
+			}
+		}
+		if skippedFor >= 0 {
+			slots[i] = actionOutcome{
+				CapabilityID: action.CapabilityID,
+				EnvID:        action.EnvID,
+				Params:       action.Params,
+				Errored:      true,
+				Err:          fmt.Errorf("skipped: it depends on action %d, which failed", skippedFor),
+			}
+			slots[i].Result = environment.ActionResult{Success: false, Error: slots[i].Err.Error()}
+			produced[i], failed[i] = true, true
+			close(done[i])
+			continue
+		}
+
+		sem <- struct{}{}
+		if outOfQuota.Load() {
+			// A provider that refused for quota refuses the next action too
+			// (Phase 40 step 8): nothing further starts, even in a free slot.
+			<-sem
+			break dispatch
+		}
+		produced[i] = true
+		wg.Add(1)
+		go func(i int, action plannedAction) {
+			defer wg.Done()
+			defer close(done[i])
+			defer func() { <-sem }()
+			out := runAction(i, action)
+			slots[i] = out
+			failed[i] = out.Errored || !out.Result.Success
+		}(i, action)
+	}
+	wg.Wait()
+
+	outcomes := make([]actionOutcome, 0, n)
+	successCount := 0
+	for i := range slots {
+		if !produced[i] {
+			continue
+		}
+		outcomes = append(outcomes, slots[i])
+		if slots[i].Result.Success {
+			successCount++
 		}
 	}
 
@@ -485,7 +588,7 @@ func (s *serviceImpl) resolveEnv(envs []environment.Environment, action plannedA
 //
 // An unknown capability is no write: one the registry has never heard of is
 // one no pack declared. A tool discovered from an MCP server is never one
-// either, however it declares itself: a server this repository did not write
+// either, however it declares itself: a server this codebase did not write
 // sets that declaration (ADR 022).
 func (s *serviceImpl) writes(capID string) bool {
 	if s.capReg == nil || capability.IsMCPCapability(capability.CapabilityID(capID)) {
@@ -493,4 +596,16 @@ func (s *serviceImpl) writes(capID string) bool {
 	}
 	cap, ok := s.capReg.Get(capability.CapabilityID(capID))
 	return ok && cap.Writes
+}
+
+// delegates reports whether a capability declared that it hands its task to a
+// coding-agent CLI. Same trust as writes: an unknown capability and an MCP
+// tool never count, since a server this codebase did not write sets that
+// declaration (ADR 022).
+func (s *serviceImpl) delegates(capID string) bool {
+	if s.capReg == nil || capability.IsMCPCapability(capability.CapabilityID(capID)) {
+		return false
+	}
+	cap, ok := s.capReg.Get(capability.CapabilityID(capID))
+	return ok && cap.Delegates
 }

@@ -339,6 +339,7 @@ export interface HealthAdapter {
   is_default: boolean;
 }
 
+/** GET /health/details, which needs a session. The public /health says only `status`. */
 export interface HealthResponse {
   status: string;
   adapters: HealthAdapter[];
@@ -424,7 +425,7 @@ export interface DigestObjective {
   escalations: number;
   failures: number;
   actions: number;
-  waiting_pull_requests?: WaitingPullRequest[];
+  waiting_proposals?: WaitingPullRequest[];
   refusals?: Refusal[];
   blocks?: Block[];
   autonomy?: AutonomyLevel;

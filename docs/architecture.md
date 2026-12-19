@@ -122,7 +122,7 @@ The `observability` slot (Phase 32) is the exception to the no-op fallback. It i
 
 Credentials are referenced from environment variables via `*_env` sibling keys (`token_env: ACME_GITHUB_TOKEN`); `resolveEnvRefs` substitutes the values at config load. Inline plaintext stays supported for local dev.
 
-`/api/v1/health` returns one row per `(slot, instance, type, active, is_default)` so operators see the full topology. See ADR 006 for the rationale.
+`/api/v1/health/details` (behind a login; the public `/api/v1/health` says only `{"status":"ok"}`) returns one row per `(slot, instance, type, active, is_default)` so operators see the full topology. See ADR 006 for the rationale.
 
 Operator commands:
 ```bash

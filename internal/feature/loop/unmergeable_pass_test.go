@@ -356,6 +356,8 @@ func runUnmergeablePass(t *testing.T, templateID, branch, newBranch string, list
 			MaxAutonomousActions: coreagent.UnlimitedActions,
 			ConfidenceThreshold:  0,
 			ActionLimits:         tmpl.ActionLimits,
+			// The repair it plans is a write_code, which delegates; the real templates' agents may delegate (phase 49 step 3).
+			CanDelegate: true,
 		},
 	}
 	runSync(svc, "loop-6a-0001", loop.Request{Objective: obj, Agent: agentDef, MaxIter: 1}, nil)

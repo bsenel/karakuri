@@ -126,15 +126,35 @@ func stepDecide(ctx context.Context, sc *stepContext, p plan, mods *corecheckpoi
 	// declaration rather than its name, is what the policy checks against the
 	// delivered work: reviewing a delivered step is not redoing it.
 	var writes []string
+	// The planned actions whose capability declares Delegates, which the
+	// policy keeps the agent's CanDelegate bound against. A copy of the
+	// evidence, so the iteration's own is not written to.
+	ev := sc.evidence
+	ev.Delegating = nil
 	for _, action := range p.Actions {
 		planned = append(planned, environment.Action{CapabilityID: capability.CapabilityID(action.CapabilityID), Params: action.Params})
+		if sc.svc.delegates(action.CapabilityID) {
+			ev.Delegating = append(ev.Delegating, capability.CapabilityID(action.CapabilityID))
+		}
 		if prompt, ok := action.Params["prompt"].(string); ok && sc.svc.writes(action.CapabilityID) {
 			writes = append(writes, prompt)
 		}
 	}
-	verdict := authority.DecideActions(p.Confidence, threshold, planned, writes, sc.evidence)
+	verdict := authority.DecideActions(p.Confidence, threshold, planned, writes, ev)
 	escalate = verdict.Escalate
 	escalateReason = verdict.Reason
+	err := validateDependsOn(p)
+	if err == nil {
+		err = validateDeclaredPaths(p)
+	}
+	if err != nil {
+		// A plan whose dependencies do not form a graph cannot be ordered,
+		// so it is refused whole, through the path an action limit takes.
+		verdict.Refuse = true
+		verdict.Allowed = 0
+		verdict.Reason = err.Error()
+		escalate = false
+	}
 	if verdict.Allowed < len(p.Actions) {
 		p.Actions = p.Actions[:verdict.Allowed]
 	}
@@ -226,6 +246,7 @@ func stepDecide(ctx context.Context, sc *stepContext, p plan, mods *corecheckpoi
 				Params:       a.Params,
 				Reason:       a.Reason,
 				EnvID:        a.EnvID,
+				DependsOn:    a.DependsOn,
 			})
 		}
 

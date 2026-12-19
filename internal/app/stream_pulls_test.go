@@ -85,9 +85,9 @@ func TestStreamPullRequestsAreTaggedByStreamWithTheLatestReview(t *testing.T) {
 			"10": {{State: "changes_requested", CommitID: "h1"}, {State: "approved", CommitID: "h2"}, {State: "pending", CommitID: "h2"}},
 		},
 	}
-	got, err := streamPullRequests{store: store, tools: registryWith(f)}.StreamPullRequests(context.Background(), "twin-1")
+	got, err := streamPullRequests{store: store, tools: registryWith(f)}.StreamProposals(context.Background(), "twin-1")
 	if err != nil {
-		t.Fatalf("StreamPullRequests: %v", err)
+		t.Fatalf("StreamProposals: %v", err)
 	}
 	if len(got) != 3 {
 		t.Fatalf("got %d pull requests, want 3 (the human's is no stream's): %+v", len(got), got)
@@ -117,7 +117,7 @@ func TestStreamPullRequestsErrorWhenTheForgeCannotBeRead(t *testing.T) {
 		"unreadable reviews": {active: true, prs: []versioncontrol.PRSummary{{ID: "1", Number: 1, HeadBranch: "karakuri/ux-a"}}, err: errors.New("403")},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := streamPullRequests{store: store, tools: registryWith(f)}.StreamPullRequests(context.Background(), "twin-1")
+			got, err := streamPullRequests{store: store, tools: registryWith(f)}.StreamProposals(context.Background(), "twin-1")
 			if err == nil {
 				t.Fatalf("got %+v and no error, want an error", got)
 			}

@@ -5,8 +5,8 @@
 //
 // Usage:
 //
-//	PR_TITLE='feat(cli): add a flag' go run ./cmd/prtitle
-//	go run ./cmd/prtitle 'feat(cli): add a flag'
+//	PR_TITLE='feat(cli): add a flag' go run ./domains/software/cmd/prtitle
+//	go run ./domains/software/cmd/prtitle 'feat(cli): add a flag'
 //
 // The workflow uses the environment form: a title is text a stranger wrote,
 // and it must never be put on a command line there. The argument is for

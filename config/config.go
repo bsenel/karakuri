@@ -10,6 +10,14 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// LoopConfig holds what the reasoning loop is told about how it runs.
+type LoopConfig struct {
+	// MaxParallelActions bounds the actions of one plan running at once (Phase
+	// 48). Actions that depend on each other never overlap whatever this is;
+	// one, the default, runs a plan one action at a time as before.
+	MaxParallelActions int `yaml:"max_parallel_actions"`
+}
+
 type Config struct {
 	Server        ServerConfig        `yaml:"server"`
 	Database      DatabaseConfig      `yaml:"database"`
@@ -23,6 +31,7 @@ type Config struct {
 	Tools         ToolsConfig         `yaml:"tools"`
 	Quota         QuotaConfig         `yaml:"quota"`
 	Reconcile     ReconcileConfig     `yaml:"reconcile"`
+	Loop          LoopConfig          `yaml:"loop"`
 	Reports       ReportsConfig       `yaml:"reports"`
 	Audit         AuditConfig         `yaml:"audit"`
 	OwnAuthors    OwnAuthorsConfig    `yaml:"own_authors"`
@@ -419,6 +428,9 @@ type ExporterConfig struct {
 	Path     string            `yaml:"path,omitempty"`
 	Formats  map[string]string `yaml:"formats,omitempty"`
 	Rotation RotationConfig    `yaml:"rotation,omitempty"`
+	// ScrapeTokenEnv names the environment variable holding the bearer token
+	// the Prometheus exporter's scrape endpoint requires.
+	ScrapeTokenEnv string `yaml:"scrape_token_env,omitempty"`
 }
 
 type RotationConfig struct {
@@ -433,6 +445,9 @@ type ProvidersConfig struct {
 	// during a model call without asking. Empty allows none. Keep it to
 	// read-only commands: a planner's prompt can carry third-party text.
 	ClaudeCLIAllowedTools []string `yaml:"claude_cli_allowed_tools"`
+	// ClaudeModel is the model the Claude API path sends. There is no default
+	// in code: an empty value is refused when the provider is built.
+	ClaudeModel string `yaml:"claude_model"`
 }
 
 // AuthConfig configures JWT-based authentication and RBAC. There is no
@@ -754,6 +769,7 @@ func ensureGitHubToken() {
 //	KARAKURI_AUTH_BOOTSTRAP_ADMIN    → cfg.Auth.Bootstrap.AdminID
 //	KARAKURI_AUTH_COOKIES_INSECURE   → cfg.Auth.Cookies.InsecureAllowHTTP,
 //	                                   for plain-HTTP local development only
+//	KARAKURI_PROVIDERS_CLAUDE_MODEL  → cfg.Providers.ClaudeModel
 //	KARAKURI_QUOTA_BACKEND           → cfg.Quota.Backend (memory|sql|valkey)
 //	KARAKURI_QUOTA_VALKEY_URL        → cfg.Quota.ValkeyURL
 //	KARAKURI_QUOTA_REQUESTS_PER_MIN  → cfg.Quota.RequestsPerMinute
@@ -768,6 +784,9 @@ func ensureGitHubToken() {
 //	KARAKURI_AUTH_SAML_IDP_METADATA_FILE → cfg.Auth.SAML.IDPMetadataFile
 //	KARAKURI_AUTH_SAML_ROLE_ATTRIBUTE    → cfg.Auth.SAML.RoleAttribute
 func overrideFromEnv(cfg *Config) {
+	if v := os.Getenv("KARAKURI_PROVIDERS_CLAUDE_MODEL"); v != "" {
+		cfg.Providers.ClaudeModel = v
+	}
 	if v := os.Getenv("KARAKURI_DATABASE_DRIVER"); v != "" {
 		cfg.Database.Driver = v
 	}
@@ -1004,6 +1023,9 @@ func setDefaults(cfg *Config) {
 	}
 	if cfg.Quota.LiteLLMKeyEnv == "" {
 		cfg.Quota.LiteLLMKeyEnv = "LITELLM_MASTER_KEY"
+	}
+	if cfg.Loop.MaxParallelActions <= 0 {
+		cfg.Loop.MaxParallelActions = 1
 	}
 	if cfg.Reconcile.MaxConcurrent <= 0 {
 		// Four rather than one: a deployment holding several standing

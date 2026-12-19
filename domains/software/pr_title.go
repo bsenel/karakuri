@@ -44,7 +44,7 @@ var (
 // becomes the commit on main, and the version is derived from those commits.
 //
 // It is the only decider: .github/workflows/pr-title.yml runs it through
-// cmd/prtitle rather than repeating the pattern in shell.
+// domains/software/cmd/prtitle rather than repeating the pattern in shell.
 func ValidPullRequestTitle(title string) error {
 	if strings.TrimSpace(title) == "" {
 		return prTitleError("the title is empty")

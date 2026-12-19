@@ -6,6 +6,9 @@ import (
 	"strings"
 )
 
+// copilotEnv is gh's login: its config directory or a token, and the host.
+var copilotEnv = []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR", "GH_HOST"}
+
 // CopilotCLI is a CLIAgentAdapter for the GitHub Copilot CLI extension
 // (`gh copilot suggest` / `gh copilot explain`). Unlike Claude Code and
 // Cursor CLI, Copilot CLI does not edit files autonomously — it returns
@@ -57,6 +60,7 @@ func (c *CopilotCLI) Delegate(ctx context.Context, in DelegateInput) (DelegateOu
 	// entry, no shell. Stdout comes first and stderr after it, where
 	// CombinedOutput interleaved them.
 	var stdout strings.Builder
+	in.providerEnv = copilotEnv
 	exitCode, stderr, err := runStreaming(ctx, in, c.bin, args, func(line string) {
 		stdout.WriteString(line)
 		stdout.WriteString("\n")

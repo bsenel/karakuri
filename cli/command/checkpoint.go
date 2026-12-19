@@ -110,6 +110,11 @@ func checkpointResolveCmd() *cobra.Command {
 				return fmt.Errorf("resolve checkpoint %s: %s\n`krk checkpoint list` shows the checkpoints still waiting for a decision", args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
+			// As loop stop does: the body is the server's record, and a line
+			// on stderr says what happened. Stdout is unchanged.
+			if output == "pretty" {
+				fmt.Fprintf(c.ErrOrStderr(), "checkpoint %s resolved: %s\n", args[0], decision)
+			}
 			return nil
 		},
 	}

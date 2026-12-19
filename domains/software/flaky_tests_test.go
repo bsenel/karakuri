@@ -254,8 +254,6 @@ func TestFlakyTestsOfRefusesRunsThatSawNoTest(t *testing.T) {
 	}
 }
 
-const flakyCounterEnv = "KARAKURI_FLAKYFIXTURE_COUNTER"
-
 func flakyFixtureDir(t *testing.T) string {
 	t.Helper()
 	dir, err := filepath.Abs(filepath.Join("testdata", "flakyfixture"))
@@ -266,13 +264,13 @@ func flakyFixtureDir(t *testing.T) string {
 }
 
 // withFlakyCounter points the fixture's flaky test at a fresh counter file and
-// returns its path. go test inherits the environment, so every run the
-// verifier makes counts in it.
+// returns its path. The fixture keeps it in TMPDIR, which a verifier's child
+// gets, so every run the verifier makes counts in it.
 func withFlakyCounter(t *testing.T) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "counter")
-	t.Setenv(flakyCounterEnv, path)
-	return path
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	return filepath.Join(dir, "karakuri-flakyfixture-counter")
 }
 
 // flakyRunsMade is how many times the fixture's flaky test ran: how many runs

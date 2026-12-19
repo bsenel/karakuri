@@ -315,6 +315,7 @@ func madeByAction(ctx context.Context, log *pushLog, ref, now string) (bool, err
 // a directory outside the worktree, so the run leaves nothing to commit.
 type pushLog struct {
 	worktree     string
+	refuse       bool   // the hook exits 1 after logging: a push_check is declared
 	dir          string // holds the hooks and the log; removed with the hook
 	err          error  // why the log could not be kept, when it could not
 	reflogBefore int    // entries in the worktree's HEAD reflog before the run
@@ -335,10 +336,10 @@ const pushLogFile = "pushes.log"
 // previous pre-push after logging. It also counts the worktree's HEAD reflog,
 // so reflogSince names only what the run added. A failure to install or count
 // is recorded on the log and surfaces only when a ref's attribution needs it.
-func installPushLog(ctx context.Context, worktree string) *pushLog {
+func installPushLog(ctx context.Context, worktree string, refuse bool) *pushLog {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), salvageTimeout)
 	defer cancel()
-	l := &pushLog{worktree: filepath.Clean(worktree)}
+	l := &pushLog{worktree: filepath.Clean(worktree), refuse: refuse}
 	if entries, err := l.reflog(ctx); err != nil {
 		l.reflogErr = fmt.Errorf("the worktree's HEAD reflog could not be read before the run: %w", err)
 	} else {
@@ -372,27 +373,31 @@ func (l *pushLog) install(ctx context.Context) error {
 	script := "#!/bin/sh\n" +
 		"# Installed by Karakuri for one delegated run: logs what each push sends.\n" +
 		"input=$(cat)\n" +
-		"printf '%s\\n' \"$input\" >> " + shellQuote(filepath.Join(dir, pushLogFile)) + "\n" +
-		"prev=" + shellQuote(filepath.Join(previous, "pre-push")) + "\n" +
-		"if [ -x \"$prev\" ]; then printf '%s\\n' \"$input\" | \"$prev\" \"$@\"; fi\n"
+		"printf '%s\\n' \"$input\" >> " + shellQuote(filepath.Join(dir, pushLogFile)) + "\n"
+	if l.refuse {
+		// A declared push_check makes the push Karakuri's, after the check
+		// passes; no CLI gets its own, whatever it does with DisallowedTools.
+		script += "echo 'Karakuri: a push check is declared; the push is made by Karakuri after the check passes' >&2\n" +
+			"exit 1\n"
+	} else {
+		script += "prev=" + shellQuote(filepath.Join(previous, "pre-push")) + "\n" +
+			"if [ -x \"$prev\" ]; then printf '%s\\n' \"$input\" | \"$prev\" \"$@\"; fi\n"
+	}
 	// #nosec G306 -- git runs a hook only when it is executable; the file sits in a 0o700 directory of the server's own and holds no secret
 	return os.WriteFile(filepath.Join(dir, "pre-push"), []byte(script), 0o700)
 }
 
 // env is what the agent's process needs on top of base, the delegation's own
 // environment, to run the hook: one more git environment config entry,
-// core.hooksPath, after any GIT_CONFIG_KEY_<i>/VALUE_<i> already given, read
-// from base, else the server's environment. None when the log could not be
+// core.hooksPath, after any GIT_CONFIG_KEY_<i>/VALUE_<i> already in base. The
+// server's own do not reach the agent, so its count is not continued. None when the log could not be
 // installed, and none, with the reason on l.err, when the count already set is
 // not one.
 func (l *pushLog) env(base map[string]string) map[string]string {
 	if l == nil || l.err != nil || l.dir == "" {
 		return nil
 	}
-	count, ok := base["GIT_CONFIG_COUNT"]
-	if !ok {
-		count = os.Getenv("GIT_CONFIG_COUNT")
-	}
+	count := base["GIT_CONFIG_COUNT"]
 	n := 0
 	if count != "" {
 		parsed, err := strconv.Atoi(count)

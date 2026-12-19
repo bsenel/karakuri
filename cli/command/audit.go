@@ -89,7 +89,7 @@ run_end, plan, refusal, supersession.`,
 		},
 	}
 	cmd.Flags().StringVar(&objectiveID, "objective", "", "Show only this objective's entries, by objective ID from 'krk objective list'")
-	cmd.Flags().StringVar(&agentID, "agent", "", "Show only entries recorded by this agent, by its agent_id")
+	cmd.Flags().StringVar(&agentID, "agent", "", "Show only entries recorded by this agent, by the agent_id field of 'krk audit --output json'")
 	cmd.Flags().StringVar(&kind, "kind", "", "Filter by one event kind: execute|escalation|approval|modification|rejection|authz_denied|promotion|demotion|stop|baseline|target|measurement|run_end|plan|refusal|supersession")
 	cmd.Flags().StringVar(&provider, "provider", "", "Filter by the provider that drafted the plan")
 	cmd.Flags().StringVar(&model, "model", "", "Filter by the model that drafted the plan")
@@ -141,8 +141,8 @@ window can be compared. The global --output format does not apply.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&from, "from", "", "Start of the window, inclusive (RFC3339)")
-	cmd.Flags().StringVar(&to, "to", "", "End of the window, exclusive (RFC3339)")
+	cmd.Flags().StringVar(&from, "from", "", "Start of the window, inclusive, as an RFC3339 timestamp, e.g. 2026-09-01T00:00:00Z (required)")
+	cmd.Flags().StringVar(&to, "to", "", "End of the window, exclusive, as an RFC3339 timestamp in the past, e.g. 2026-10-01T00:00:00Z (required)")
 	cmd.Flags().StringVar(&out, "out", "", "Write the export to this file instead of stdout")
 	_ = cmd.MarkFlagRequired("from")
 	_ = cmd.MarkFlagRequired("to")

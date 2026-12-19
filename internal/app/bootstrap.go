@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/bsenel/karakuri/auth"
@@ -17,6 +18,7 @@ import (
 	domainlegal "github.com/bsenel/karakuri/domains/legal"
 	domainmech "github.com/bsenel/karakuri/domains/mechanical"
 	domainsw "github.com/bsenel/karakuri/domains/software"
+	domaintally "github.com/bsenel/karakuri/domains/tally"
 	"github.com/bsenel/karakuri/internal/api"
 	karakuriauth "github.com/bsenel/karakuri/internal/auth"
 	"github.com/bsenel/karakuri/internal/conformance"
@@ -78,6 +80,13 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 		return nil, err
 	}
 
+	// Refused before anything starts, as a missing signing key is: there is no
+	// unauthenticated scrape endpoint to fall back to (Phase 47 step 2).
+	scrapeToken, err := metricsScrapeToken(cfg.Observability.Exporters)
+	if err != nil {
+		return nil, err
+	}
+
 	gormDB, err := db.Open(cfg.Database.Driver, cfg.Database.DSN)
 	if err != nil {
 		return nil, err
@@ -88,7 +97,9 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	store := storage.NewGORMStorage(gormDB)
 
 	providers := llm.NewRegistry(cfg.Providers.Fallback)
-	claude, err := llm.NewClaudeProvider(llm.WithCLIAllowedTools(cfg.Providers.ClaudeCLIAllowedTools))
+	claude, err := llm.NewClaudeProvider(
+		llm.WithCLIAllowedTools(cfg.Providers.ClaudeCLIAllowedTools),
+		llm.WithClaudeModel(cfg.Providers.ClaudeModel))
 	if err != nil {
 		return nil, err
 	}
@@ -201,6 +212,7 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	// Register domain packs. toolReg stays the orchestrator's own, for MCP
 	// instances, health and reports; the software pack resolves its own.
 	swPack := newSoftwarePack(cfg, store)
+	tallyPack := domaintally.New()
 	allPacks := []domain.Pack{
 		swPack,
 		domainagri.New(),
@@ -208,6 +220,7 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 		domainhc.New(),
 		domainlegal.New(),
 		domainmech.New(),
+		tallyPack,
 	}
 	// A pack is first-party because a domains: entry registered it, under the
 	// entry's ID (ADR 028 section a); its tools and templates come from its
@@ -366,8 +379,14 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 		}
 	}
 
-	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, hub, otel, capReg, envReg, domReg, allTemplates, auditKeep, semanticBackend, promHandler, authDeps, quotaDeps, gw,
-		featurereport.WithPullRequestReader(streamPullRequests{store: store, tools: toolReg}))
+	// The tally pack's tools answer through its server too, only when enabled
+	// (Phase 39 step 8).
+	if err := serveTallyPack(ctx, gw, activePacks, tallyPack); err != nil {
+		return nil, err
+	}
+
+	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, hub, otel, capReg, envReg, domReg, allTemplates, auditKeep, semanticBackend, promHandler, scrapeToken, authDeps, quotaDeps, gw,
+		featurereport.WithProposalReader(streamPullRequests{store: store, tools: toolReg}))
 
 	// Resume any non-completed loops left behind by a previous server process
 	// (Phase 11). Failures are logged but don't block startup — a working
@@ -415,6 +434,17 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	apiApp.Reports.Start(ctx)
 
 	return &Bootstrap{Config: cfg, App: apiApp, Store: store, tools: toolReg}, nil
+}
+
+// serveTallyPack serves the tally pack's server through the gateway when a
+// domains: entry enabled the pack.
+func serveTallyPack(ctx context.Context, gw *gateway.Gateway, active []domain.Pack, pack *domaintally.Pack) error {
+	for _, p := range active {
+		if p.ID() == pack.ID() {
+			return gw.ServePack(ctx, pack.ID(), pack.MCPServer())
+		}
+	}
+	return nil
 }
 
 // newSoftwarePack builds the software pack from the configuration. It resolves
@@ -487,6 +517,27 @@ func auditRetention(rc config.AuditRetentionConfig) (audit.Retention, error) {
 		return audit.Retention{}, fmt.Errorf("audit.retention: %w", err)
 	}
 	return r, nil
+}
+
+// metricsScrapeToken reads the bearer token /metrics requires from the variable
+// an enabled prometheus exporter names in scrape_token_env. It returns "" when
+// no prometheus exporter is enabled, and an error naming the setting when one is
+// and there is no token to require.
+func metricsScrapeToken(exporters []config.ExporterConfig) (string, error) {
+	var token string
+	for _, ec := range exporters {
+		if !ec.Enabled || ec.Name != "prometheus" {
+			continue
+		}
+		if ec.ScrapeTokenEnv == "" {
+			return "", fmt.Errorf("observability.exporters: prometheus is enabled without scrape_token_env: name the environment variable holding the /metrics bearer token")
+		}
+		token = strings.TrimSpace(os.Getenv(ec.ScrapeTokenEnv))
+		if token == "" {
+			return "", fmt.Errorf("observability.exporters: prometheus scrape_token_env names %s, which is empty: set it to the /metrics bearer token", ec.ScrapeTokenEnv)
+		}
+	}
+	return token, nil
 }
 
 // startAuditRetention prunes the audit log on a daily tick and reports whether

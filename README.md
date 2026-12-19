@@ -395,6 +395,7 @@ database:
   dsn: karakuri.db
 providers:
   default: claude
+  claude_model: claude-sonnet-4-6   # required when ANTHROPIC_API_KEY is set
 auth:
   jwt:
     keys: []       # or set KARAKURI_AUTH_JWT_SECRET; the server refuses to
@@ -746,11 +747,15 @@ gets neither, and says so at startup.
 
 `deploy/` is the chart root (chart name `karakuri` from `Chart.yaml`). The same chart drives Helm direct, Minikube, k3s, and ArgoCD. Tunable values live in [`deploy/values.yaml`](deploy/values.yaml); k3s-specific overrides in [`deploy/values-k3s.yaml`](deploy/values-k3s.yaml).
 
+The chart defaults to the published image. To run the one built from this checkout, use the make targets, which override the image and its pull policy:
+
 ```bash
-helm template karakuri deploy                       # render manifests
-helm upgrade --install karakuri deploy -n karakuri  # install/upgrade
-helm package deploy                                 # produce karakuri-0.1.0.tgz
+make helm-template   # render manifests
+make helm-up         # create the secret, then install/upgrade
+helm package deploy  # produce karakuri-0.1.0.tgz
 ```
+
+**Install a release.** Binaries, the container image and the chart of a tagged release, with checksums and known issues: [`docs/release.md`](docs/release.md).
 
 ### Single source of truth
 
@@ -790,7 +795,7 @@ helm package deploy                                 # produce karakuri-0.1.0.tgz
 
 ## Observability
 
-Karakuri's in-process metrics + logs fan out simultaneously to any subset of eight destinations (Phase 12 + extension), with chain isolation — one downstream outage logs at WARN but never blocks the others. Remote exporters are wrapped in `RetryExporter` (3 attempts, exponential backoff capped at 30s, `ErrPermanent` short-circuits on 401/403, and on 400 from OTLP). Buffered telemetry is flushed to the exporters every 10s and once more on shutdown. Configure under `observability.exporters.{local,aws,datadog,newrelic,elasticsearch,loki,otlp,prometheus}.enabled` in [`deploy/values.yaml`](deploy/values.yaml); credentials flow through the `karakuri-secrets` Kubernetes Secret. The Prometheus exporter mounts `/metrics` outside bearer auth so scrapers don't need a token. See [`docs/roadmap.md`](docs/roadmap.md#phase-12--observability-fan-out-completed) Phase 12 for env var details.
+Karakuri's in-process metrics + logs fan out simultaneously to any subset of eight destinations (Phase 12 + extension), with chain isolation — one downstream outage logs at WARN but never blocks the others. Remote exporters are wrapped in `RetryExporter` (3 attempts, exponential backoff capped at 30s, `ErrPermanent` short-circuits on 401/403, and on 400 from OTLP). Buffered telemetry is flushed to the exporters every 10s and once more on shutdown. Configure under `observability.exporters.{local,aws,datadog,newrelic,elasticsearch,loki,otlp,prometheus}.enabled` in [`deploy/values.yaml`](deploy/values.yaml); credentials flow through the `karakuri-secrets` Kubernetes Secret. The Prometheus exporter mounts `/metrics` behind a scrape token: scrapers send `Authorization: Bearer <token>`, the token is read from the environment variable the exporter's `scrape_token_env` names (`KARAKURI_METRICS_SCRAPE_TOKEN` in the shipped configuration), and the server refuses to start with the exporter enabled and no token. **Breaking** for scrapers that sent none. See [`docs/roadmap.md`](docs/roadmap.md#phase-12--observability-fan-out-completed) Phase 12 for env var details.
 
 ## Development
 

@@ -328,10 +328,10 @@ func (s *Service) reconcileNow(
 	brief := unblockBrief(st.Blockers, tmpl)
 	if brief != nil {
 		brief.Recalled = s.recalledRemedies(ctx, def.ID, brief.Kind)
-		// An unmergeable_pr blocker's subject is the branch; the pass posts
-		// its diagnosis on the open pull request whose head that branch is.
-		if brief.Kind == string(reconcile.BlockerUnmergeablePR) {
-			brief.PullRequest = fp.PullRequests[brief.Subject]
+		// An unmergeable_pr blocker's subject is the ref; the pass posts
+		// its diagnosis on the open proposal whose head that ref is.
+		if brief.Kind == string(reconcile.BlockerUnmergeable) {
+			brief.Proposal = fp.Proposals[brief.Subject]
 		}
 	}
 
@@ -367,6 +367,7 @@ func (s *Service) reconcileNow(
 	outcome.CriteriaMet = final.CriteriaMet
 	outcome.CheckpointID = final.CheckpointID
 	outcome.Escalated = escalated
+	outcome.ReadThirdParty = res.ReadThirdParty || final.ReadThirdParty
 
 	switch {
 	case escalated:
@@ -431,7 +432,9 @@ func (s *Service) reconcileNow(
 	if !escalated && final.BoundsViolation != nil {
 		s.block(ctx, st, obj, *final.BoundsViolation)
 	}
-	cleared := s.noteBlockers(st, outcome, final, &fp)
+	answered := fp
+	answered.Unmergeable = s.answeredRefs(ctx, obj, fp.Unmergeable)
+	cleared := s.noteBlockers(st, outcome, final, &answered)
 	limit, window := blockerLimits(tmpl)
 	noteRecurrence(st, cleared, window, outcome.EndedAt)
 	if attempted := s.noteAttempt(ctx, st, outcome, final, brief); attempted != nil {
@@ -457,7 +460,7 @@ func (s *Service) reconcileNow(
 }
 
 // resumeBrief is what the pass after a cut-off one is given (Phase 40 step
-// 9a): the commits already on the stream's branch and the criteria the cut-off
+// 9a): the commits already on the stream's ref and the criteria the cut-off
 // loop had not settled as met. Nil unless the stream's latest pass ended
 // waiting_for_quota or interrupted_by_restart; any other ending starts clean.
 func (s *Service) resumeBrief(ctx context.Context, obj objective.Objective) *coreloop.Resume {
@@ -492,12 +495,12 @@ func (s *Service) resumeBrief(ctx context.Context, obj objective.Objective) *cor
 			}
 		}
 	}
-	if s.branchCommits == nil {
-		resume.CommitsUnreadable = "no reader for the stream's branch is configured"
+	if s.refCommits == nil {
+		resume.CommitsUnreadable = "no reader for the stream's ref is configured"
 		return resume
 	}
-	branch, commits, rerr := s.branchCommits(withCutLoop(ctx, prev.LoopID), obj)
-	resume.Branch = branch
+	ref, commits, rerr := s.refCommits(withCutLoop(ctx, prev.LoopID), obj)
+	resume.Ref = ref
 	if rerr != nil {
 		resume.CommitsUnreadable = rerr.Error()
 		return resume
@@ -794,7 +797,7 @@ func (s *Service) settleActiveLoop(ctx context.Context, st *reconcile.State, obj
 	if metRequired(ls) {
 		st.LastConvergedAt = &now
 		st.ScoreStreak = 0
-		s.applyCleanRun(ctx, st, obj, decl)
+		s.applyCleanRun(ctx, st, obj, decl, ls.LoopID, ls.ReadThirdParty)
 		_ = s.store.UpdateObjectiveStatus(ctx, obj.ID, objective.StatusConverged)
 		return true, true, false, s.store.SaveReconcileState(ctx, *st)
 	}
@@ -905,7 +908,7 @@ func (s *Service) finish(
 			if fp != nil {
 				st.Converged = *fp
 				st.Converged.TakenAt = now
-				// What the pass itself did to the world (a pull request it
+				// What the pass itself did to the world (a proposal it
 				// opened) is part of what it converged on; read again, or the
 				// next tick sees its own work as drift and plans against an
 				// item only a merge can finish (Phase 40 step 13). A world
@@ -917,7 +920,7 @@ func (s *Service) finish(
 			}
 			st.LastConvergedAt = &now
 			st.ScoreStreak = 0
-			s.applyCleanRun(ctx, st, obj, decl)
+			s.applyCleanRun(ctx, st, obj, decl, outcome.LoopID, outcome.ReadThirdParty)
 			_ = s.store.UpdateObjectiveStatus(ctx, obj.ID, objective.StatusConverged)
 			s.publish(ctx, event.TypeConverged, obj, map[string]any{
 				"criteria_met": outcome.CriteriaMet,
@@ -1042,7 +1045,20 @@ func (s *Service) block(ctx context.Context, st *reconcile.State, obj objective.
 
 // applyCleanRun counts a reconcile nobody objected to and promotes if the
 // declaration says that is now enough.
-func (s *Service) applyCleanRun(ctx context.Context, st *reconcile.State, obj objective.Objective, decl objective.Autonomy) {
+//
+// A pass whose loop read third-party text does not count (Phase 46, ADR 021):
+// an approval after text somebody outside wrote buys the approved action and
+// nothing else. The streak is left where it is, neither grown nor reset, and
+// an audit row says why the pass was not counted.
+func (s *Service) applyCleanRun(ctx context.Context, st *reconcile.State, obj objective.Objective, decl objective.Autonomy, loopID string, readThirdParty bool) {
+	if readThirdParty {
+		s.saveAudit(ctx, obj, storage.ToolEventCleanRunWithheld, "read_third_party", map[string]any{
+			"loop_id": loopID,
+			"rung":    string(st.EffectiveAutonomy(decl)),
+			"reason":  "read_third_party",
+		})
+		return
+	}
 	st.CleanRuns++
 	current := st.EffectiveAutonomy(decl)
 	next, moved := promote(decl, current, st.CleanRuns)
@@ -1095,7 +1111,7 @@ func (s *Service) recordAutonomyChange(ctx context.Context, obj objective.Object
 // Without this, reconcile.default_min_interval is a setting that reads as a
 // guardrail and does nothing: schedule.Allowed only ever sees the cadence, and
 // a cadence with no min_interval imposes no floor at all. An objective sensing
-// every 30 seconds against a busy repository would then drive a paid loop on
+// every 30 seconds against a busy source would then drive a paid loop on
 // every push, which is the exact thing the setting claims to prevent.
 func (s *Service) effectiveCadence(c objective.Cadence) objective.Cadence {
 	if c.MinIntervalDuration() <= 0 && s.cfg.DefaultMinInterval > 0 {

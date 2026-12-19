@@ -44,7 +44,7 @@ func TestTheViewShowsASpentBlockerAsBlockedOnItsDiagnosisWithWhatWasTried(t *tes
 		ObjectiveID: a.ID, TwinID: "twin-1", Phase: reconcile.PhaseIdle,
 		Blockers: []reconcile.Blocker{
 			{Kind: reconcile.BlockerVerifyFailed, Subject: "tests-pass", Count: 4, Attempts: 3, Tried: tried, FirstSeen: seen, LastSeen: seen.Add(3 * time.Hour)},
-			{Kind: reconcile.BlockerUnmergeablePR, Subject: "karakuri/phase-40-x", Count: 2, Attempts: 1, FirstSeen: seen, LastSeen: seen},
+			{Kind: reconcile.BlockerUnmergeable, Subject: "karakuri/phase-40-x", Count: 2, Attempts: 1, FirstSeen: seen, LastSeen: seen},
 		},
 		Handovers: []reconcile.Handover{{
 			Kind: reconcile.BlockerVerifyFailed, Subject: "tests-pass", Reason: reconcile.HandoverAttemptsSpent,
@@ -77,7 +77,7 @@ func TestTheViewShowsASpentBlockerAsBlockedOnItsDiagnosisWithWhatWasTried(t *tes
 		t.Errorf("attempts = %d, want 3", spent.Attempts)
 	}
 
-	trying, ok := blockOn(sum.Blocks, reconcile.BlockerUnmergeablePR, "karakuri/phase-40-x")
+	trying, ok := blockOn(sum.Blocks, reconcile.BlockerUnmergeable, "karakuri/phase-40-x")
 	if !ok {
 		t.Fatalf("blocks = %+v, want the unmergeable_pr blocker still being tried", sum.Blocks)
 	}

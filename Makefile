@@ -10,16 +10,20 @@
 
 # ── Shared constants ─────────────────────────────────────────────────────────
 IMAGE      := karakuri:latest
+# Local clusters run the image built here, not the published one the chart defaults to.
+LOCAL_IMAGE_SET := --set image.repository=karakuri --set image.tag=latest --set image.pullPolicy=Never
 NAMESPACE  := karakuri
 RELEASE    := karakuri
+VERSION    := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS    := -X github.com/bsenel/karakuri/internal/version.Version=$(VERSION)
 CHART      := deploy
 K3S_VALUES := $(CHART)/values-k3s.yaml
 
 # ── Local binary ─────────────────────────────────────────────────────────────
 
 build:
-	go build -o bin/server ./cmd/server/
-	go build -o bin/krk ./cmd/krk/
+	go build -ldflags "$(LDFLAGS)" -o bin/server ./cmd/server/
+	go build -ldflags "$(LDFLAGS)" -o bin/krk ./cmd/krk/
 
 test:
 	go test ./... -count=1
@@ -58,6 +62,7 @@ _secret:
 	  --from-literal=ANTHROPIC_API_KEY=$${ANTHROPIC_API_KEY} \
 	  --from-literal=KARAKURI_AUTH_JWT_SECRET=$${KARAKURI_AUTH_JWT_SECRET} \
 	  --from-literal=KARAKURI_AUTH_BOOTSTRAP_PASSWORD=$${KARAKURI_AUTH_BOOTSTRAP_PASSWORD:-""} \
+	  --from-literal=KARAKURI_METRICS_SCRAPE_TOKEN=$${KARAKURI_METRICS_SCRAPE_TOKEN:-""} \
 	  -n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
 
 _image-load-minikube:
@@ -68,10 +73,10 @@ _image-load-k3s:
 	docker save $(IMAGE) | sudo k3s ctr images import -
 
 _helm-install:
-	helm upgrade --install $(RELEASE) $(CHART) -n $(NAMESPACE) --create-namespace
+	helm upgrade --install $(RELEASE) $(CHART) -n $(NAMESPACE) --create-namespace $(LOCAL_IMAGE_SET)
 
 _helm-install-k3s:
-	helm upgrade --install $(RELEASE) $(CHART) -n $(NAMESPACE) --create-namespace -f $(K3S_VALUES)
+	helm upgrade --install $(RELEASE) $(CHART) -n $(NAMESPACE) --create-namespace $(LOCAL_IMAGE_SET) -f $(K3S_VALUES)
 
 _helm-uninstall:
 	helm uninstall $(RELEASE) -n $(NAMESPACE) || true
@@ -100,7 +105,7 @@ helm-logs:
 	kubectl logs -f deploy/$(RELEASE) -n $(NAMESPACE)
 
 helm-template:
-	helm template $(RELEASE) $(CHART) -n $(NAMESPACE)
+	helm template $(RELEASE) $(CHART) -n $(NAMESPACE) $(LOCAL_IMAGE_SET)
 
 # ── Variant C: Minikube ──────────────────────────────────────────────────────
 

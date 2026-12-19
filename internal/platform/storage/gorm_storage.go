@@ -182,6 +182,10 @@ func (s *GORMStorage) SaveObjective(ctx context.Context, o objective.Objective) 
 	if o.Budget != nil {
 		budgetJ, _ = json.Marshal(o.Budget)
 	}
+	var branchesJ []byte
+	if len(o.Refs) > 0 {
+		branchesJ, _ = json.Marshal(o.Refs)
+	}
 	return s.db.WithContext(ctx).Save(&schema.ObjectiveModel{
 		ID: string(o.ID), Title: o.Title, Description: o.Description, Domain: o.Domain,
 		AdditionalDomainsJSON: string(addJ),
@@ -189,7 +193,7 @@ func (s *GORMStorage) SaveObjective(ctx context.Context, o objective.Objective) 
 		CriteriaJSON: string(critJ), ConstraintsJSON: string(constrJ), ParentID: parentID,
 		Status: string(o.Status),
 		Mode:   string(o.Mode), CadenceJSON: string(cadenceJ), AutonomyJSON: string(autonomyJ),
-		BudgetJSON: string(budgetJ), AgentID: o.AgentID, TemplateID: o.TemplateID,
+		BudgetJSON: string(budgetJ), RefsJSON: string(branchesJ), AgentID: o.AgentID, TemplateID: o.TemplateID,
 	}).Error
 }
 
@@ -264,6 +268,10 @@ func objectiveFromModel(m schema.ObjectiveModel) objective.Objective {
 			budget = &b
 		}
 	}
+	var branches []string
+	if m.RefsJSON != "" {
+		_ = json.Unmarshal([]byte(m.RefsJSON), &branches)
+	}
 	return objective.Objective{
 		ID: objective.ObjectiveID(m.ID), Title: m.Title, Description: m.Description,
 		Domain: m.Domain, AdditionalDomains: additionalDomains,
@@ -274,6 +282,7 @@ func objectiveFromModel(m schema.ObjectiveModel) objective.Objective {
 		Cadence:  cadence,
 		Autonomy: autonomy,
 		Budget:   budget,
+		Refs:     branches,
 		AgentID:  m.AgentID, TemplateID: m.TemplateID,
 		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
 	}
@@ -589,7 +598,7 @@ func checkpointFromModel(m schema.CheckpointModel) checkpoint.Checkpoint {
 // ── Worktrees ─────────────────────────────────────────────────────────────
 
 func (s *GORMStorage) ListWorktrees(ctx context.Context, objectiveID objective.ObjectiveID) ([]Worktree, error) {
-	var models []schema.WorktreeModel
+	var models []schema.WorkspaceModel
 	if err := s.db.WithContext(ctx).Where("objective_id = ?", string(objectiveID)).Find(&models).Error; err != nil {
 		return nil, err
 	}
@@ -751,6 +760,7 @@ func (s *GORMStorage) SaveLoopState(ctx context.Context, st coreloop.State) erro
 		PlanRefusedReason: st.PlanRefusedReason,
 		Remedy:            st.Remedy,
 		Diagnosis:         st.Diagnosis,
+		ReadThirdParty:    st.ReadThirdParty,
 	}
 	if m.RequestJSON == "" {
 		m.RequestJSON = "{}"
@@ -820,6 +830,7 @@ func loopStateFromModel(m schema.LoopStateModel) coreloop.State {
 		PlanRefusedReason: m.PlanRefusedReason,
 		Remedy:            m.Remedy,
 		Diagnosis:         m.Diagnosis,
+		ReadThirdParty:    m.ReadThirdParty,
 		BoundsViolation:   violation,
 		Outcome:           coreloop.RunOutcome(m.Outcome),
 		Criteria:          criteria,

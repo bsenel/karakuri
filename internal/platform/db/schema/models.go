@@ -42,6 +42,7 @@ type ObjectiveModel struct {
 	CadenceJSON  string    `gorm:"column:cadence_json;not null;default:''"`
 	AutonomyJSON string    `gorm:"column:autonomy_json;not null;default:''"`
 	BudgetJSON   string    `gorm:"column:budget_json;not null;default:''"`
+	RefsJSON     string    `gorm:"column:refs_json;not null;default:''"`
 	AgentID      string    `gorm:"column:agent_id;not null;default:''"`
 	TemplateID   string    `gorm:"column:template_id;not null;default:''"`
 	CreatedAt    time.Time `gorm:"column:created_at;autoCreateTime"`
@@ -152,7 +153,7 @@ type BlobModel struct {
 
 func (BlobModel) TableName() string { return "blobs" }
 
-type WorktreeModel struct {
+type WorkspaceModel struct {
 	TaskID      string    `gorm:"primaryKey;column:task_id"`
 	ObjectiveID string    `gorm:"column:objective_id;not null;index"`
 	Path        string    `gorm:"column:path;not null"`
@@ -160,7 +161,7 @@ type WorktreeModel struct {
 	CreatedAt   time.Time `gorm:"column:created_at;autoCreateTime"`
 }
 
-func (WorktreeModel) TableName() string { return "worktrees" }
+func (WorkspaceModel) TableName() string { return "worktrees" }
 
 type ToolEventModel struct {
 	ID          string  `gorm:"primaryKey;column:id"`
@@ -221,6 +222,9 @@ type LoopStateModel struct {
 	// Diagnosis is what a diagnose-and-fix pass found before it acted (Phase
 	// 40 step 14c), empty on a pass that was given no blocker.
 	Diagnosis string `gorm:"column:diagnosis;not null;default:''"`
+	// ReadThirdParty is set when the run read text somebody outside the
+	// deployment wrote (Phase 46 step 2).
+	ReadThirdParty bool `gorm:"column:read_third_party;not null;default:false"`
 	// RetryAfterMS is how long a provider that refused the run for quota asked
 	// it to wait, in milliseconds; 0 when it did not say (Phase 40 step 8).
 	RetryAfterMS int64 `gorm:"column:retry_after_ms;not null;default:0"`
@@ -338,6 +342,8 @@ type ReconcileOutcomeModel struct {
 	CheckpointID string `gorm:"column:checkpoint_id;not null;default:''"`
 	Error        string `gorm:"column:error;not null;default:''"`
 	Inconclusive bool   `gorm:"column:inconclusive;not null;default:false"`
+	// ReadThirdParty: the pass's loop read third-party text (Phase 46 step 2).
+	ReadThirdParty bool `gorm:"column:read_third_party;not null;default:false"`
 	// Ending names a pass that ended neither as a result nor as a failure:
 	// refused_by_bounds, interrupted_by_restart (Phase 40 step 7).
 	Ending string `gorm:"column:ending;not null;default:''"`

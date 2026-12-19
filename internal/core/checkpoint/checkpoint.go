@@ -32,6 +32,9 @@ type Action struct {
 	Params       map[string]any `json:"params,omitempty"`
 	Reason       string         `json:"reason,omitempty"`
 	EnvID        string         `json:"env_id,omitempty"`
+	// DependsOn mirrors the plan's depends_on: nil is absent (the action
+	// before it), a non-nil empty list is nothing.
+	DependsOn *[]int `json:"depends_on,omitempty"`
 }
 
 type Checkpoint struct {

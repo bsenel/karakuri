@@ -74,6 +74,7 @@ func NewRoot() *cobra.Command {
 		projectCmd(),
 		costCmd(),
 		evalCmd(),
+		versionCmd(),
 	)
 	explainArgs(root)
 	return root

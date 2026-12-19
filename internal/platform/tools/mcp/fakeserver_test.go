@@ -146,6 +146,9 @@ func stdioConfig(allowed ...string) Config {
 type httpFake struct {
 	sse bool
 
+	// tools, when set, replaces fakeTools. Every tool in it answers "ok".
+	tools []Tool
+
 	// breakStream, in sse mode, ends the stream answering a tools/call after
 	// the progress notification and before the result.
 	breakStream bool
@@ -157,6 +160,14 @@ type httpFake struct {
 	initialized bool
 	sessions    []string // Mcp-Session-Id seen on each request after initialize
 	auth        []string
+	calls       []CallToolParams // every tools/call received, arguments exactly as sent
+}
+
+// received returns a copy of the tools/call requests the server has seen.
+func (f *httpFake) received() []CallToolParams {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]CallToolParams(nil), f.calls...)
 }
 
 func (f *httpFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -177,7 +188,25 @@ func (f *httpFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if req.Method == MethodInitialize {
 		w.Header().Set(sessionHeader, "session-1")
 	}
-	resp, ok := fakeHandle(req)
+	var resp Response
+	var ok bool
+	switch {
+	case f.tools != nil && req.Method == MethodToolsList:
+		resp = Response{JSONRPC: "2.0", ID: req.ID}
+		resp.Result, _ = json.Marshal(ListToolsResult{Tools: f.tools})
+		ok = true
+	case f.tools != nil && req.Method == MethodToolsCall:
+		var p CallToolParams
+		_ = json.Unmarshal(req.Params, &p)
+		f.mu.Lock()
+		f.calls = append(f.calls, p)
+		f.mu.Unlock()
+		resp = Response{JSONRPC: "2.0", ID: req.ID}
+		resp.Result, _ = json.Marshal(TextResult("ok"))
+		ok = true
+	default:
+		resp, ok = fakeHandle(req)
+	}
 	if !ok {
 		if req.IsNotification() {
 			w.WriteHeader(http.StatusAccepted)
