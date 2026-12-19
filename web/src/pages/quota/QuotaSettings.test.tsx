@@ -80,6 +80,31 @@ describe('QuotaSettings', () => {
     expect(screen.queryByText(/Set by/)).not.toBeInTheDocument();
   });
 
+  // The same visible words repeat on every limit, so the name is what says which
+  // one a button changes.
+  it('names the limit on each change and reset button', async () => {
+    const stored = ['llm-tokens', 'capability', 'adapter', 'request'].map((name) => ({
+      name,
+      cap: 10,
+      reason: 'the team grew',
+      updated_by: 'ann',
+      updated_at: '2026-08-13T09:00:00Z',
+    }));
+    get.mockImplementation((path: string) =>
+      Promise.resolve(path === '/quota' ? config() : { stored, editable: true }),
+    );
+
+    render(<QuotaSettings />);
+    for (const limit of ['LLM tokens', 'Capability', 'Adapter', 'Request rate']) {
+      expect(
+        await screen.findByRole('button', { name: `change ${limit} limit` }),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByRole('button', { name: `reset to configured: ${limit} limit` }),
+      ).toBeInTheDocument();
+    }
+  });
+
   it('says it is loading, and announces it', () => {
     get.mockReturnValue(new Promise(() => {}));
 

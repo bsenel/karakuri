@@ -138,11 +138,19 @@ export function QuotaSettings() {
               <div className="grow" />
               {mayEdit && c.editable && (
                 <>
-                  <button className="linklike small" onClick={() => setEditing(tier.name)}>
+                  <button
+                    className="linklike small"
+                    aria-label={`change ${tier.label} limit`}
+                    onClick={() => setEditing(tier.name)}
+                  >
                     change
                   </button>
                   {row && (
-                    <button className="linklike small" onClick={() => void reset(tier.name)}>
+                    <button
+                      className="linklike small"
+                      aria-label={`reset to configured: ${tier.label} limit`}
+                      onClick={() => void reset(tier.name)}
+                    >
                       reset to configured
                     </button>
                   )}
@@ -187,11 +195,19 @@ export function QuotaSettings() {
           <div className="grow" />
           {mayEdit && c.editable && (
             <>
-              <button className="linklike small" onClick={() => setEditing('request')}>
+              <button
+                className="linklike small"
+                aria-label="change Request rate limit"
+                onClick={() => setEditing('request')}
+              >
                 change
               </button>
               {stored.has('request') && (
-                <button className="linklike small" onClick={() => void reset('request')}>
+                <button
+                  className="linklike small"
+                  aria-label="reset to configured: Request rate limit"
+                  onClick={() => void reset('request')}
+                >
                   reset to configured
                 </button>
               )}
