@@ -1,0 +1,16 @@
+test(software): pin the weekly quota reset (phase 53 step 3, red)
+
+go test ./internal/platform/tools/cliagent/ fails in
+TestClaudeCode_WeeklyAndUnzonedResetsAreRead, because the reset is not read:
+
+  date_and_zone: RetryAfter = 0s, want 74h33m54s
+  date_in_the_zone_of_a_UTC_clock: RetryAfter = 0s, want 75h33m54s
+  date_in_the_zone_of_a_Paris_clock: RetryAfter = 0s, want 74h33m54s
+  weekday_and_zone: RetryAfter = 0s, want 14h33m54s
+  time_of_day_without_a_zone: RetryAfter = 0s, want 7h18m54s
+  date_in_the_next_year: RetryAfter = 0s, want 70h0m0s
+
+The cases that expect 0, the session-log case and the reconcile hold case
+pass today; they are pins.
+
+Co-Authored-By: Karakuri <noreply@karakuri.dev>

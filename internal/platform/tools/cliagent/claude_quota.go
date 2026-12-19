@@ -30,10 +30,36 @@ func (e *claudeExitError) Error() string {
 // makes it a quota refusal: a limit that does not reset is a real failure.
 var claudePlanLimit = regexp.MustCompile(`(?i)hit your [^.]{0,40}\blimit\b.*\bresets\b`)
 
-// claudeReset reads the reset in the form recorded on 2026-11-14, "resets
-// 4:20pm (Europe/Paris)" or "resets 9pm (Europe/Paris)". Any other form gives
-// no time.
-var claudeReset = regexp.MustCompile(`(?i)\bresets\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*\(([^()\s]+)\)`)
+// claudeReset reads the reset in three forms, each with the zone in parentheses
+// optional:
+//   - a time of day, "resets 4:20pm (Europe/Paris)", recorded on 2026-11-14;
+//   - a month and day, "resets Nov 18, 12pm", which EB-012 (docs/roadmap.md)
+//     quotes from a weekly refusal;
+//   - a weekday, "resets Mon 12:00am", as the CLI's errors page showed the
+//     weekly refusal when read on 2026-12-19.
+//
+// Any other form gives no time. The groups are month, day, weekday, hour,
+// minute, am or pm, and zone.
+var claudeReset = regexp.MustCompile(`(?i)\bresets\s+` +
+	`(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+(\d{1,2}),\s*|(sun|mon|tue|wed|thu|fri|sat)\s+)?` +
+	`(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?:\s*\(([^()]+)\))?`)
+
+// claudeMonths and claudeWeekdays give claudeReset's names, lower-cased.
+var (
+	claudeMonths = map[string]time.Month{
+		"jan": time.January, "feb": time.February, "mar": time.March, "apr": time.April,
+		"may": time.May, "jun": time.June, "jul": time.July, "aug": time.August,
+		"sep": time.September, "oct": time.October, "nov": time.November, "dec": time.December,
+	}
+	claudeWeekdays = map[string]time.Weekday{
+		"sun": time.Sunday, "mon": time.Monday, "tue": time.Tuesday, "wed": time.Wednesday,
+		"thu": time.Thursday, "fri": time.Friday, "sat": time.Saturday,
+	}
+)
+
+// claudeWeeklyHorizon is the furthest a date or weekday reset may be: a weekly
+// window resets within seven days, plus a day of slack.
+const claudeWeeklyHorizon = 8 * 24 * time.Hour
 
 // classifyClaudeExit names a non-zero exit whose stderr or last output holds
 // the CLI's plan-limit refusal as the domain's rate limit, wrapping err so its
@@ -61,35 +87,72 @@ func classifyClaudeExit(err error, now time.Time, logPath string) error {
 	}
 }
 
-// untilClaudeReset is how long from now until the next occurrence of the reset
-// time text names, in the time zone it names; 0 when it cannot be read.
+// untilClaudeReset is how long from now until the reset text names, in one of
+// claudeReset's forms; 0 when it cannot be read. A time of day is its next
+// occurrence. A date or a weekday must fall after now and within
+// claudeWeeklyHorizon, otherwise it is 0, so the session log or the probe
+// backoff decides: a wrong long hold is worse than a probe. With no zone named,
+// the zone is now's: it is inferred, not recorded, that the CLI then means the
+// local time of its host, which is the server's.
 func untilClaudeReset(text string, now time.Time) time.Duration {
 	m := claudeReset.FindStringSubmatch(text)
 	if m == nil {
 		return 0
 	}
-	hour, err := strconv.Atoi(m[1])
+	month, weekday := strings.ToLower(m[1]), strings.ToLower(m[3])
+	hour, err := strconv.Atoi(m[4])
 	if err != nil || hour < 1 || hour > 12 {
 		return 0
 	}
 	minute := 0
-	if m[2] != "" {
-		if minute, err = strconv.Atoi(m[2]); err != nil || minute > 59 {
+	if m[5] != "" {
+		if minute, err = strconv.Atoi(m[5]); err != nil || minute > 59 {
 			return 0
 		}
 	}
 	hour %= 12
-	if strings.EqualFold(m[3], "pm") {
+	if strings.EqualFold(m[6], "pm") {
 		hour += 12
 	}
-	loc, err := time.LoadLocation(m[4])
-	if err != nil {
-		return 0
+	loc := now.Location()
+	if m[7] != "" {
+		if loc, err = time.LoadLocation(m[7]); err != nil {
+			return 0
+		}
 	}
 	local := now.In(loc)
-	reset := time.Date(local.Year(), local.Month(), local.Day(), hour, minute, 0, 0, loc)
-	if !reset.After(now) {
-		reset = time.Date(local.Year(), local.Month(), local.Day()+1, hour, minute, 0, 0, loc)
+	// on is the reset's time of day on the given date.
+	on := func(year int, month time.Month, day int) time.Time {
+		return time.Date(year, month, day, hour, minute, 0, 0, loc)
 	}
-	return reset.Sub(now)
+	var reset time.Time
+	switch {
+	case month != "":
+		day, err := strconv.Atoi(m[2])
+		if err != nil {
+			return 0
+		}
+		year := local.Year()
+		if !on(year, claudeMonths[month], day).After(now) {
+			year++ // kept only if within the horizon: Dec 30 to Jan 2
+		}
+		reset = on(year, claudeMonths[month], day)
+		// time.Date normalizes a date that does not exist, Feb 31 to March.
+		if reset.Day() != day {
+			return 0
+		}
+	case weekday != "":
+		ahead := int(claudeWeekdays[weekday]-local.Weekday()+7) % 7
+		reset = on(local.Year(), local.Month(), local.Day()+ahead)
+	default:
+		reset = on(local.Year(), local.Month(), local.Day())
+		if !reset.After(now) {
+			reset = on(local.Year(), local.Month(), local.Day()+1)
+		}
+	}
+	until := reset.Sub(now)
+	if until <= 0 || ((month != "" || weekday != "") && until > claudeWeeklyHorizon) {
+		return 0
+	}
+	return until
 }
