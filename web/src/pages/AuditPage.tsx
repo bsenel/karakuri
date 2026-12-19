@@ -4,6 +4,13 @@ import { api } from '@/api/client';
 import { describe } from '@/api/useApi';
 import type { AuditEvent } from '@/api/types';
 
+// The kinds `krk audit --kind` documents, in its order.
+const KINDS = [
+  'execute', 'escalation', 'approval', 'modification', 'rejection', 'authz_denied',
+  'promotion', 'demotion', 'stop', 'baseline', 'target', 'measurement',
+  'run_end', 'plan', 'refusal', 'supersession',
+];
+
 // The server ignores a since it cannot parse and answers with unfiltered rows,
 // so only a timestamp it will accept is sent.
 const RFC3339 = /^(\d{4})-(0[1-9]|1[0-2])-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
@@ -96,12 +103,7 @@ export function AuditPage() {
             <span className="small muted">Kind</span>
             <select value={kind} onChange={(e) => setParam('kind', e.target.value)}>
               <option value="">all</option>
-              <option value="execute">execute</option>
-              <option value="escalation">escalation</option>
-              <option value="approval">approval</option>
-              <option value="modification">modification</option>
-              <option value="rejection">rejection</option>
-              <option value="authz_denied">authz_denied</option>
+              {KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
             </select>
           </label>
           <label className="col" style={{ flex: '1 1 200px' }}>

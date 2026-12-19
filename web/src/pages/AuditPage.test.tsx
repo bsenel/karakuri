@@ -127,6 +127,19 @@ describe('AuditPage', () => {
     expect(region).toContainElement(await screen.findByRole('button', { name: /ev-1/ }));
   });
 
+  it('offers every kind that krk audit documents, after all', async () => {
+    get.mockResolvedValue([]);
+
+    renderPage();
+    await screen.findByText(/No audit events yet/);
+    const options = Array.from(screen.getByRole('combobox').querySelectorAll('option'));
+    expect(options.map((o) => o.textContent)).toEqual([
+      'all', 'execute', 'escalation', 'approval', 'modification', 'rejection', 'authz_denied',
+      'promotion', 'demotion', 'stop', 'baseline', 'target', 'measurement',
+      'run_end', 'plan', 'refusal', 'supersession',
+    ]);
+  });
+
   it('says when since is incomplete, and leaves it out of the request', async () => {
     get.mockResolvedValue([]);
 
