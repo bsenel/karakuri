@@ -104,6 +104,16 @@ func objectiveCreateCmd() *cobra.Command {
 // of a JSON body word for word, led by the "field" it names when there is one,
 // with the status after it. A body in any other shape is kept whole, so
 // nothing the server said is lost.
+// refused is the error for a request the server answered with a 4xx or 5xx:
+// what was attempted, why the server said no, and the command that shows the
+// right input. It returns nil for a status below 400.
+func refused(what string, data []byte, status int, hint string) error {
+	if status < http.StatusBadRequest {
+		return nil
+	}
+	return fmt.Errorf("%s: %s\n%s", what, refusal(data, status), hint)
+}
+
 func refusal(data []byte, status int) string {
 	var body struct {
 		Error string `json:"error"`

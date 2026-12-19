@@ -109,10 +109,10 @@ configuration priced those calls.`,
 	cmd.Flags().DurationVar(&since, "since", 30*24*time.Hour,
 		"how far back to total, in hours, minutes or seconds: 24h, 90m; there is no day unit, 30 days is 720h")
 	cmd.Flags().StringVar(&twin, "twin", "", "only this twin's spend (see: krk twin list)")
-	cmd.Flags().StringVar(&org, "org", "", "only this organisation's spend")
-	cmd.Flags().StringVar(&team, "team", "", "only this team's spend; needs --org")
-	cmd.Flags().StringVar(&project, "project", "", "only this project's spend; cannot be combined with --org or --team")
-	cmd.Flags().StringVar(&provider, "provider", "", "only this provider's spend")
+	cmd.Flags().StringVar(&org, "org", "", "only this organisation's spend, by ID (see: krk org list)")
+	cmd.Flags().StringVar(&team, "team", "", "only this team's spend, by ID (see: krk team list); needs --org")
+	cmd.Flags().StringVar(&project, "project", "", "only this project's spend, by ID (see: krk project list); cannot be combined with --org or --team")
+	cmd.Flags().StringVar(&provider, "provider", "", "only this provider's spend, by name; krk cost report --group-by provider lists the names")
 	cmd.Flags().StringVar(&groupBy, "group-by", "",
 		"bucket by: day, subject, resource, provider, model, label (comma-separated)")
 	cmd.Flags().IntVar(&limit, "limit", 0, "keep only the largest N buckets; 0 asks for no cut")
