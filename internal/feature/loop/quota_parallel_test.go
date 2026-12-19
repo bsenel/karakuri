@@ -13,9 +13,18 @@ package loop
 // ConsecutiveFailures lives on the reconcile state, not on anything this
 // package reads, so (c) asserts the run outcome only; reconcile's own tests
 // hold what it does with a waiting_for_quota run.
+//
+// The review of pull request #333 (at 0361471) added the case where every call
+// is refused. Independent actions under a ceiling of 3 all start before the
+// first refusal returns, so each later one gets its own refusal and was
+// recorded as a failure of its own, and its RetryAfter of 0 erased the wait the
+// first one named. (e) is red for that. (f) pins the roadmap's acceptance at a
+// ceiling of 1, and (g) pins that an ordinary error beside a refusal is still
+// reported; neither is red.
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -145,5 +154,97 @@ func TestQuotaParallelCeilingOneNothingAfterTheRefusalStarts(t *testing.T) {
 	}
 	if len(outs) != 1 || !outs[0].Errored {
 		t.Errorf("outcomes = %d, want only the refused action's own; got %+v", len(outs), outs)
+	}
+}
+
+// refusingEnv refuses every call for quota. Action 0 is refused first and names
+// an hour; the others are refused well after it and name no reset.
+func refusingEnv() *parEnv {
+	env := newParEnv()
+	for i := 1; i < 4; i++ {
+		env.sleeps[parCap(i)] = 400 * time.Millisecond
+		env.errs[parCap(i)] = fmt.Errorf("delegate_to_cli: %w", &coreerrors.ProviderRateLimitError{Provider: "claude_code"})
+	}
+	env.sleeps[parCap(0)] = 50 * time.Millisecond
+	env.errs[parCap(0)] = fmt.Errorf("delegate_to_cli: %w", &coreerrors.ProviderRateLimitError{Provider: "claude_code", RetryAfter: time.Hour})
+	return env
+}
+
+func independentPlan(n int) plan {
+	none := depsOf()
+	actions := make([]plannedAction, n)
+	for i := range actions {
+		actions[i] = parAction(i, none)
+	}
+	return parPlan(actions...)
+}
+
+// assertOneRefusal: the pass reports action 0's refusal and nothing else, and
+// waits as long as that refusal asked.
+func assertOneRefusal(t *testing.T, sc *stepContext, outs []actionOutcome) {
+	t.Helper()
+	if len(outs) != 1 || string(outs[0].CapabilityID) != parCap(0) || !outs[0].Errored {
+		t.Errorf("outcomes = %d, want only action 0's, errored", len(outs))
+		for _, o := range outs {
+			t.Logf("outcome %s: errored=%v err=%v", o.CapabilityID, o.Errored, o.Err)
+		}
+	}
+	sc.state.mu.Lock()
+	defer sc.state.mu.Unlock()
+	if !sc.state.outOfQuota || sc.state.retryAfter != time.Hour {
+		t.Errorf("state out of quota = %v, retry after %s; want the pass out of quota for an hour", sc.state.outOfQuota, sc.state.retryAfter)
+	}
+}
+
+// (e) red: actions already running when the first refusal comes back, and
+// refused in turn, are not failures of their own.
+func TestQuotaParallelLaterRefusalsAreNotFailuresOfTheirOwn(t *testing.T) {
+	env := refusingEnv()
+	sc, _ := parFixture(t, env, 3)
+	outs, _ := timedAct(sc, independentPlan(4))
+
+	first, ok0 := env.span(0)
+	for _, i := range []int{1, 2} {
+		s, ok := env.span(i)
+		if !ok0 || !ok || !s.start.Before(first.end) {
+			t.Fatalf("premise: action %d was not running when action 0 was refused, so this proves nothing", i)
+		}
+	}
+	if env.ran(3) {
+		t.Error("action 3 started after the refusal")
+	}
+	assertOneRefusal(t, sc, outs)
+}
+
+// (f) A pin, not a red test: the roadmap's acceptance read literally, at a
+// ceiling of 1.
+func TestQuotaParallelCeilingOneEveryCallRefusedStartsOneAction(t *testing.T) {
+	env := refusingEnv()
+	sc, _ := parFixture(t, env, 1)
+	outs, _ := timedAct(sc, independentPlan(4))
+
+	if !env.ran(0) || env.ran(1) || env.ran(2) || env.ran(3) {
+		t.Errorf("want only action 0 started (ran 0: %v, 1: %v, 2: %v, 3: %v)", env.ran(0), env.ran(1), env.ran(2), env.ran(3))
+	}
+	assertOneRefusal(t, sc, outs)
+}
+
+// (g) A pin, not a red test: a running action that fails for a reason of its
+// own keeps that failure beside another's quota refusal.
+func TestQuotaParallelAnOrdinaryFailureBesideARefusalIsKept(t *testing.T) {
+	env := refusingEnv()
+	env.errs[parCap(1)] = fmt.Errorf("adapter refused the call")
+	sc, _ := parFixture(t, env, 3)
+	outs, _ := timedAct(sc, independentPlan(2))
+
+	if !env.ran(1) {
+		t.Fatal("action 1 never started")
+	}
+	if len(outs) != 2 || string(outs[1].CapabilityID) != parCap(1) || !outs[1].Errored || outs[1].Err == nil {
+		t.Fatalf("outcomes = %+v, want action 1's own errored outcome after action 0's", outs)
+	}
+	var quota *coreerrors.ProviderRateLimitError
+	if errors.As(outs[1].Err, &quota) {
+		t.Errorf("action 1 err = %v, want its ordinary error", outs[1].Err)
 	}
 }
