@@ -143,6 +143,9 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 	produced := make([]bool, n)
 	slots := make([]actionOutcome, n)
 	failed := make([]bool, n) // read only after done[i] is closed
+	// Set for an action refused for quota after another one was; each slot is
+	// written by its own goroutine and read after wg.Wait.
+	laterRefusal := make([]bool, n)
 	var outOfQuota atomic.Bool
 	var evidenceMu sync.Mutex
 
@@ -413,9 +416,14 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 		if errors.As(actErr, &quota) {
 			sc.state.mu.Lock()
 			sc.state.outOfQuota = true
-			sc.state.retryAfter = quota.RetryAfter
+			// The longest wait any refusal named: one that names no reset
+			// never erases it.
+			sc.state.retryAfter = max(sc.state.retryAfter, quota.RetryAfter)
 			sc.state.mu.Unlock()
-			outOfQuota.Store(true)
+			// Phase 48 step 4: an action already running when another was
+			// refused is not a failure of its own. Its audit row, written by
+			// the gateway, still says the call was refused.
+			laterRefusal[i] = outOfQuota.Swap(true)
 		}
 		return actionOutcome{
 			CapabilityID: action.CapabilityID,
@@ -457,6 +465,9 @@ dispatch:
 		// Phase 48 step 4: out of quota stops new starts, not running work. An
 		// action that depends on the refused one is not a failure of its own,
 		// so it gets no skipped outcome either: nothing further is reported.
+		// The same holds for one whose dependency failed for another reason:
+		// the pass ends waiting for quota, so what was not reached has no
+		// outcome.
 		if outOfQuota.Load() {
 			break dispatch
 		}
@@ -497,7 +508,7 @@ dispatch:
 	outcomes := make([]actionOutcome, 0, n)
 	successCount := 0
 	for i := range slots {
-		if !produced[i] {
+		if !produced[i] || laterRefusal[i] {
 			continue
 		}
 		outcomes = append(outcomes, slots[i])
