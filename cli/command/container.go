@@ -203,8 +203,12 @@ func containerDeleteCmd(kind, short string) *cobra.Command {
 			// A container with children is refused by the server rather than
 			// cascaded — deleting a tree would revoke access to everything
 			// under it in one call.
-			if _, _, err := api.Delete("/containers/" + id); err != nil {
+			data, status, err := api.Delete("/containers/" + id)
+			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("delete %s %s: %s\n%s", containerNoun(kind), args[0], refusal(data, status), deleteNextStep(kind, args[0], status))
 			}
 			client.PrintOutput([]byte(fmt.Sprintf("{%q:%q}", "deleted", id)), output)
 			// The id alone does not say what went; in the pretty format a line
@@ -220,6 +224,19 @@ func containerDeleteCmd(kind, short string) *cobra.Command {
 		cmd.Flags().StringVar(&org, "org", "", "Name of the organisation the team is in, from krk org list")
 	}
 	return cmd
+}
+
+// deleteNextStep says what to do about a refused delete. The server answers
+// 409 only for a container that still has children: an organisation holds teams
+// and subsidiaries, a team holds teams.
+func deleteNextStep(kind, name string, status int) string {
+	switch {
+	case status == http.StatusConflict && kind == "org":
+		return fmt.Sprintf("Delete or move what it holds first: `krk team list --org %s` shows its teams, and `krk org list` shows subsidiaries by their parent_id", name)
+	case status == http.StatusConflict && kind == "team":
+		return "Delete or move the teams inside it first; `krk team list` shows them by their parent_id"
+	}
+	return fmt.Sprintf("Run 'krk %s list' to see what still exists", kind)
 }
 
 // containerNoun is the word a line for a person uses for kind: "org" is
