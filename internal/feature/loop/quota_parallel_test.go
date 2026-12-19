@@ -21,11 +21,17 @@ package loop
 // first one named. (e) is red for that. (f) pins the roadmap's acceptance at a
 // ceiling of 1, and (g) pins that an ordinary error beside a refusal is still
 // reported; neither is red.
+//
+// The review at a15d017 found that a refusal was noted only after the gateway
+// had written the call's audit row, which waits for every earlier action. So a
+// refused action behind a still running one did not stop new starts, and the
+// slot the earlier one freed could start another. (h) is red for that.
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,6 +39,7 @@ import (
 	coreloop "github.com/bsenel/karakuri/internal/core/loop"
 	platformagent "github.com/bsenel/karakuri/internal/platform/agent"
 	"github.com/bsenel/karakuri/internal/platform/llm"
+	"github.com/bsenel/karakuri/internal/platform/storage"
 )
 
 // quotaParEnv refuses action 0 for quota after 50ms, while action 1 is still
@@ -197,10 +204,12 @@ func assertOneRefusal(t *testing.T, sc *stepContext, outs []actionOutcome) {
 }
 
 // (e) red: actions already running when the first refusal comes back, and
-// refused in turn, are not failures of their own.
+// refused in turn, are not failures of their own. The audit rows asserted at
+// the end are a pin, which passed before any fix: they are the only record left
+// of a later refusal.
 func TestQuotaParallelLaterRefusalsAreNotFailuresOfTheirOwn(t *testing.T) {
 	env := refusingEnv()
-	sc, _ := parFixture(t, env, 3)
+	sc, rows := parFixture(t, env, 3)
 	outs, _ := timedAct(sc, independentPlan(4))
 
 	first, ok0 := env.span(0)
@@ -214,6 +223,50 @@ func TestQuotaParallelLaterRefusalsAreNotFailuresOfTheirOwn(t *testing.T) {
 		t.Error("action 3 started after the refusal")
 	}
 	assertOneRefusal(t, sc, outs)
+
+	saved := rows.saved()
+	for _, i := range []int{0, 1, 2} {
+		var got []storage.ToolEvent
+		for _, r := range saved {
+			if r.Kind == storage.ToolEventExecute && r.Capability == parCap(i) {
+				got = append(got, r)
+			}
+		}
+		if len(got) != 1 || got[0].Success || !strings.Contains(got[0].PayloadJSON, "provider rate limited") {
+			t.Errorf("action %d audit rows = %+v, want one unsuccessful row holding the refusal", i, got)
+		}
+	}
+}
+
+// (h) red: a refusal is noticed while an earlier action is still running, so
+// the slot that action frees starts nothing.
+func TestQuotaParallelARefusalIsNoticedWhileAnEarlierActionRuns(t *testing.T) {
+	env := newParEnv()
+	env.sleeps[parCap(0)] = parSleep
+	env.sleeps[parCap(1)] = 50 * time.Millisecond
+	env.errs[parCap(1)] = fmt.Errorf("delegate_to_cli: %w", &coreerrors.ProviderRateLimitError{Provider: "claude_code", RetryAfter: time.Hour})
+	sc, _ := parFixture(t, env, 2)
+	outs, _ := timedAct(sc, independentPlan(3))
+
+	if !env.mustSpan(t, 1).end.Before(env.mustSpan(t, 0).end) {
+		t.Fatal("premise: action 1 was not refused while action 0 was running, so this proves nothing")
+	}
+	if env.ran(2) {
+		t.Error("action 2 started after the refusal")
+	}
+	if len(outs) != 2 ||
+		string(outs[0].CapabilityID) != parCap(0) || outs[0].Errored || !outs[0].Result.Success ||
+		string(outs[1].CapabilityID) != parCap(1) || !outs[1].Errored {
+		t.Errorf("outcomes = %d, want action 0's success and action 1's refusal", len(outs))
+		for _, o := range outs {
+			t.Logf("outcome %s: errored=%v success=%v err=%v", o.CapabilityID, o.Errored, o.Result.Success, o.Err)
+		}
+	}
+	sc.state.mu.Lock()
+	defer sc.state.mu.Unlock()
+	if !sc.state.outOfQuota || sc.state.retryAfter != time.Hour {
+		t.Errorf("state out of quota = %v, retry after %s; want the pass out of quota for an hour", sc.state.outOfQuota, sc.state.retryAfter)
+	}
 }
 
 // (f) A pin, not a red test: the roadmap's acceptance read literally, at a

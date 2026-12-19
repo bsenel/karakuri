@@ -212,6 +212,24 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			sc.state.startAction(running)
 			defer sc.state.endActionOf(running)
 			result, err := run(actCtx)
+			// A provider that refused for quota refuses the next action too: the
+			// pass stops spending actions here (Phase 40 step 8). Read by type,
+			// never by text, so an exit 1 with nothing said goes on as before.
+			// Noted here and not after gw.Call, which returns only once every
+			// earlier action has finished and the audit row is written.
+			var quota *coreerrors.ProviderRateLimitError
+			if errors.As(err, &quota) {
+				sc.state.mu.Lock()
+				sc.state.outOfQuota = true
+				// The longest wait any refusal named: one that names no reset
+				// never erases it.
+				sc.state.retryAfter = max(sc.state.retryAfter, quota.RetryAfter)
+				sc.state.mu.Unlock()
+				// Phase 48 step 4: an action already running when another was
+				// refused is not a failure of its own. Its audit row, written by
+				// the gateway, still says the call was refused.
+				laterRefusal[i] = outOfQuota.Swap(true)
+			}
 			if err != nil {
 				// What the call reported beside its error stays: a coding
 				// agent refused for quota still names the salvage ref its
@@ -409,22 +427,6 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			sc.state.markReadThirdParty()
 		}
 
-		// A provider that refused for quota refuses the next action too: the
-		// pass stops spending actions here (Phase 40 step 8). Read by type,
-		// never by text, so an exit 1 with nothing said goes on as before.
-		var quota *coreerrors.ProviderRateLimitError
-		if errors.As(actErr, &quota) {
-			sc.state.mu.Lock()
-			sc.state.outOfQuota = true
-			// The longest wait any refusal named: one that names no reset
-			// never erases it.
-			sc.state.retryAfter = max(sc.state.retryAfter, quota.RetryAfter)
-			sc.state.mu.Unlock()
-			// Phase 48 step 4: an action already running when another was
-			// refused is not a failure of its own. Its audit row, written by
-			// the gateway, still says the call was refused.
-			laterRefusal[i] = outOfQuota.Swap(true)
-		}
 		return actionOutcome{
 			CapabilityID: action.CapabilityID,
 			EnvID:        envAdapter,
