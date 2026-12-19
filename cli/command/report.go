@@ -12,6 +12,18 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// windowFormat is how a --window value is written. The server parses a Go
+// duration, which has no day unit.
+const windowFormat = "in hours, minutes or seconds, e.g. 24h; there is no day unit, a week is 168h"
+
+// refusedRead is the error for a report read the server turned down.
+func refusedRead(what string, data []byte, status int) error {
+	if status == http.StatusBadRequest {
+		return fmt.Errorf("%s: %s\nThe window is given in hours, minutes or seconds; there is no day unit, so a week is --window 168h", what, refusal(data, status))
+	}
+	return fmt.Errorf("%s: %s", what, refusal(data, status))
+}
+
 // reportCmd groups the digest commands: what a twin's standing objectives did,
 // and what they need somebody to decide.
 func reportCmd() *cobra.Command {
@@ -93,7 +105,7 @@ func reportCreateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&dailyAt, "daily-at", "", "Send daily at HH:MM in --timezone")
 	cmd.Flags().StringVar(&tz, "timezone", "", "IANA timezone for --cron and --daily-at (default UTC)")
 	cmd.Flags().StringSliceVar(&quiet, "quiet", nil, "Blackout windows as HH:MM-HH:MM; a digest due inside one waits for the opening")
-	cmd.Flags().StringVar(&window, "window", "", "How far back to look, e.g. 24h. Empty means since the last one was sent, so a missed run catches up")
+	cmd.Flags().StringVar(&window, "window", "", "How far back to look, "+windowFormat+". Empty means since the last one was sent, so a missed run catches up")
 	cmd.Flags().BoolVar(&sendWhenEmpty, "send-when-empty", false, "Send even when nothing happened (off: a mail that says nothing happened is one people stop reading)")
 	_ = cmd.MarkFlagRequired("twin")
 	_ = cmd.MarkFlagRequired("target")
@@ -115,9 +127,12 @@ func reportListCmd() *cobra.Command {
 			if twinID != "" {
 				path += "?twin_id=" + url.QueryEscape(twinID)
 			}
-			data, _, err := api.Get(path)
+			data, status, err := api.Get(path)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list reports: %s", refusal(data, status))
 			}
 			printList(c, data, "digest schedules", createWith("krk report create"))
 			return nil
@@ -147,16 +162,19 @@ tomorrow's would have looked like.`,
 			if window != "" {
 				path += "&window=" + url.QueryEscape(window)
 			}
-			data, _, err := api.Get(path)
+			data, status, err := api.Get(path)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return refusedRead("preview report", data, status)
 			}
 			client.PrintOutput(data, output)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&twinID, "twin", "", "Twin to report on, by twin ID from 'krk twin list' (required)")
-	cmd.Flags().StringVar(&window, "window", "24h", "How far back to look, e.g. 24h or 168h for a week")
+	cmd.Flags().StringVar(&window, "window", "24h", "How far back to look, "+windowFormat)
 	_ = cmd.MarkFlagRequired("twin")
 	return cmd
 }
@@ -187,10 +205,13 @@ passes, senses, convergences, escalations and failures in the window. Under it:
   # The same over the last week.
   krk report oversight --twin twin_1 --window 168h`,
 		RunE: func(c *cobra.Command, _ []string) error {
-			data, _, err := api.Get("/reports/preview?twin_id=" + url.QueryEscape(twinID) +
+			data, status, err := api.Get("/reports/preview?twin_id=" + url.QueryEscape(twinID) +
 				"&window=" + url.QueryEscape(window))
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return refusedRead("read oversight", data, status)
 			}
 			if output == "json" || output == "quiet" {
 				client.PrintOutput(data, output)
@@ -205,7 +226,7 @@ passes, senses, convergences, escalations and failures in the window. Under it:
 		},
 	}
 	cmd.Flags().StringVar(&twinID, "twin", "", "Twin to report on, by twin ID from 'krk twin list' (required)")
-	cmd.Flags().StringVar(&window, "window", "24h", "How far back to look, e.g. 24h or 168h for a week")
+	cmd.Flags().StringVar(&window, "window", "24h", "How far back to look, "+windowFormat)
 	_ = cmd.MarkFlagRequired("twin")
 	return cmd
 }
