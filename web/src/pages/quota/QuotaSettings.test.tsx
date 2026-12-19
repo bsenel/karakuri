@@ -105,6 +105,18 @@ describe('QuotaSettings', () => {
     }
   });
 
+  it('names the open edit form after the limit being edited', async () => {
+    get.mockImplementation((path: string) =>
+      Promise.resolve(path === '/quota' ? config() : { stored: [], editable: true }),
+    );
+
+    render(<QuotaSettings />);
+    for (const limit of ['LLM tokens', 'Request rate']) {
+      fireEvent.click(await screen.findByRole('button', { name: `change ${limit} limit` }));
+      expect(screen.getByRole('group', { name: `Edit ${limit} limit` })).toBeInTheDocument();
+    }
+  });
+
   it('says it is loading, and announces it', () => {
     get.mockReturnValue(new Promise(() => {}));
 
