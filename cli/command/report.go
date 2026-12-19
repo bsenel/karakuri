@@ -302,9 +302,12 @@ func reportSendCmd() *cobra.Command {
   krk report send <id>`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Post("/reports/"+args[0]+"/send", map[string]any{})
+			data, status, err := api.Post("/reports/"+args[0]+"/send", map[string]any{})
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("send report %s: %s\nCheck the ID and the schedule's channel and target with 'krk report list'", args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil
