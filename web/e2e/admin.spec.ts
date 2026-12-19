@@ -104,8 +104,8 @@ test.describe('admin flows', () => {
     await page.getByRole('link', { name: 'Quota' }).click();
     await page.getByRole('link', { name: 'Requests' }).click();
     await page.getByRole('button', { name: 'Ask for more' }).click();
-    await page.getByLabel('Twin').selectOption({ label: twinName });
-    await page.getByLabel('Cap').fill('3000000');
+    await page.getByLabel('Twin', { exact: true }).selectOption({ label: twinName });
+    await page.getByLabel('Cap', { exact: true }).fill('3000000');
     await page.getByLabel('Reason').fill('e2e: launch week');
     await page.getByRole('button', { name: 'Submit' }).click();
 
