@@ -35,9 +35,12 @@ func checkpointListCmd() *cobra.Command {
 			if twinID != "" {
 				path += "?twin_id=" + twinID
 			}
-			data, _, err := api.Get(path)
+			data, status, err := api.Get(path)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list checkpoints: %s", refusal(data, status))
 			}
 			printList(c, data, "pending checkpoints", "A running loop opens one when it needs approval; see: krk loop status <loop-id>")
 			return nil
@@ -55,9 +58,12 @@ func checkpointGetCmd() *cobra.Command {
 		Example: `  krk checkpoint get cp_123`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Get("/checkpoints/" + args[0])
+			data, status, err := api.Get("/checkpoints/" + args[0])
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("get checkpoint %s: %s", args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil

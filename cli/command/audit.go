@@ -88,9 +88,12 @@ run_end, plan, refusal, supersession.`,
 			if encoded := q.Encode(); encoded != "" {
 				path += "?" + encoded
 			}
-			data, _, err := api.Get(path)
+			data, status, err := api.Get(path)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list audit entries: %s", refusal(data, status))
 			}
 			printList(c, data, "audit entries", "")
 			return nil
