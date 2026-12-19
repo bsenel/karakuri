@@ -152,6 +152,7 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 			"'confidence' (0.0-1.0), and 'reasoning' (string). " +
 			"Return raw JSON only — no Markdown code fences, no commentary before or after.\n\n" +
 			provenance +
+			parallelGroupsNotice(sc.obj.Description, sc.svc.maxParallelActions) +
 			buildResumeNotice(sc) +
 			buildUnblockNotice(sc) +
 			buildObservationLines(ws) +

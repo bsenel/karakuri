@@ -134,7 +134,7 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 	// below is its index in the plan, so the outcomes, and with them the
 	// iteration record, keep plan order whatever order the actions finish in.
 	n := len(p.Actions)
-	ceiling := max(sc.svc.maxParallelActions, 1)
+	ceiling := actionsAtOnce(sc.obj.Description, sc.svc.maxParallelActions)
 	deps := p.resolvedDependencies()
 	done := make([]chan struct{}, n)
 	for i := range done {

@@ -161,7 +161,13 @@ func streamTemplateList() []objective.Template {
 				"For each one the git observation lists, the plan either cherry-picks it onto the item's branch in a write action " +
 				"that then runs that item's targeted tests and keeps it only if they pass, never onto main, " +
 				"or discards it with git push origin --delete <branch> when the work is redone, already delivered or broken. " +
-				"The action's reason says which it chose and why.",
+				"The action's reason says which it chose and why. " +
+				// Phase 48 step 5: the owner's brief opts in with a line, and
+				// the ceiling is the deployment's; the prompt names the number.
+				"When the owner's brief carries a parallel_groups: N line and the prompt names a number of groups at once, " +
+				"the plan may hold the first groups of the order that are independent of each other, up to that number, " +
+				"each on its own branch with depends_on: [] and declared paths. " +
+				"Without that line, or when the prompt does not name a number of groups at once, plan one group at a time.",
 			SuccessCriteria: []objective.Criterion{
 				verified("pr", "The item's pull request was opened or updated in this pass (params: branch, since)", CapStreamPR, 0.2),
 				verified("ci", "Every check is green at the pull request's head (params: branch)", CapCIGreen, 0.2),
