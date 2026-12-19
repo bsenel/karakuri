@@ -270,6 +270,11 @@ audit:
 #
 # Nothing here does anything until somebody declares a standing objective. A
 # deployment that only runs one-shot loops is unaffected by all of it.
+loop:
+  # Actions of one plan that may run at once. Actions that depend on each
+  # other never overlap; 1 runs a plan one action at a time.
+  max_parallel_actions: 1
+
 reconcile:
   enabled: true
 

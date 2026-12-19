@@ -24,6 +24,66 @@ type plannedAction struct {
 	Params       map[string]any `json:"params"`
 	Reason       string         `json:"reason"`
 	EnvID        string         `json:"env_id"`
+	// DependsOn lists the indices of earlier actions this one waits for (Phase
+	// 48 step 1). Nil, an absent field, means the action before it; a non-nil
+	// empty list means nothing.
+	DependsOn *[]int `json:"depends_on,omitempty"`
+	// Paths lists the paths this action will change, as patterns where ** stands
+	// for any number of directories (Phase 48 step 3). Nil, an absent field, means
+	// the action declares nothing and is treated as touching everything.
+	Paths *[]string `json:"paths,omitempty"`
+}
+
+// resolvedDependencies gives each action's dependencies: an absent depends_on
+// is the action before it, action 0 depends on nothing, and an explicit empty
+// list is nothing.
+func (p plan) resolvedDependencies() [][]int {
+	out := make([][]int, len(p.Actions))
+	for i, a := range p.Actions {
+		switch {
+		case a.DependsOn != nil:
+			out[i] = *a.DependsOn
+		case i > 0:
+			out[i] = []int{i - 1}
+		default:
+			out[i] = []int{}
+		}
+	}
+	return out
+}
+
+// validateDeclaredPaths refuses a plan whose action declares an empty path,
+// which names nothing and so cannot be compared with another action's paths.
+func validateDeclaredPaths(p plan) error {
+	for i, a := range p.Actions {
+		if a.Paths == nil {
+			continue
+		}
+		for _, path := range *a.Paths {
+			if path == "" {
+				return fmt.Errorf("action %d declares an empty path; paths must name what the action changes", i)
+			}
+		}
+	}
+	return nil
+}
+
+// validateDependsOn refuses a plan whose resolved graph points at an action
+// that is not earlier in the plan, naming the offending action.
+func validateDependsOn(p plan) error {
+	for i, deps := range p.resolvedDependencies() {
+		for _, d := range deps {
+			switch {
+			case d < 0 || d >= len(p.Actions):
+				return fmt.Errorf("action %d depends on %d, which is not an action in the plan", i, d)
+			case d == i:
+				return fmt.Errorf("action %d depends on itself", i)
+			case d > i:
+				return fmt.Errorf("action %d depends on %d, a later action; depends_on may name only earlier actions", i, d)
+			}
+		}
+	}
+	return nil
 }
 
 type plan struct {
@@ -86,10 +146,13 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 		WorldState: ws,
 		Memory:     memEntries,
 		Task: "Plan the next actions to make progress on this objective. " +
-			"Return a JSON object with 'actions' (array of {capability, params, reason, env_id}), " +
+			"Return a JSON object with 'actions' (array of {capability, params, reason, env_id, depends_on}), " +
+			"an action may carry depends_on, a list of indices of earlier actions in the same plan; leave it out to depend on the action before; write depends_on: [] only for an action whose changes no other action in the plan touches, " +
+			"an action may carry paths, a list of the paths it will change (globs, ** for any number of directories); two actions whose paths overlap never run at once, and an action without paths runs alone, " +
 			"'confidence' (0.0-1.0), and 'reasoning' (string). " +
 			"Return raw JSON only — no Markdown code fences, no commentary before or after.\n\n" +
 			provenance +
+			parallelGroupsNotice(sc.obj.Description, sc.svc.maxParallelActions) +
 			buildResumeNotice(sc) +
 			buildUnblockNotice(sc) +
 			buildObservationLines(ws) +

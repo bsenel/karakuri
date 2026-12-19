@@ -172,7 +172,7 @@ func settleCLIStartup(t *testing.T, sleeps ...string) coreobjective.Criterion {
 	providers.Register(&planProvider{reply: startupPlan(t, envID, workdir, sleeps...)})
 	svc := featureloop.NewService(store, platformagent.NewFactory(providers, hub, otel, nil), capReg, envReg,
 		featurememory.NewService(store, 5), featurecp.NewService(store, hub), nil, hub, otel, nil,
-		karakuriquota.Deps{}, gateway.New(store, karakuriquota.Deps{}, nil), nil, 0)
+		karakuriquota.Deps{}, gateway.New(store, karakuriquota.Deps{}, nil), nil, 0, 1)
 
 	def := coreagent.Definition{
 		ID: "cli-startup-agent", Name: "CLI Startup Agent", Domain: "software",
