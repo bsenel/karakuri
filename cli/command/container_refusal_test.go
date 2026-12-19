@@ -1,6 +1,7 @@
 package command
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -61,7 +62,7 @@ func assertContainerRefused(t *testing.T, apiURL string, args []string, wants ..
 			t.Errorf("krk %v: err %q, want it to contain %q", args, err, want)
 		}
 	}
-	for _, word := range []string{"deleted", "renamed", "moved", "is now"} {
+	for _, word := range []string{"deleted", "renamed", "moved", "is now", "shared into"} {
 		if strings.Contains(stdout, word) || strings.Contains(stderr, word) {
 			t.Errorf("krk %v printed a success line: %q %q", args, stdout, stderr)
 		}
@@ -78,6 +79,23 @@ func TestRefusedContainerDeleteIsAnError(t *testing.T) {
 		"delete team eng: "+reason, "krk team list")
 	assertContainerRefused(t, apiURL, []string{"project", "delete", "launch"},
 		"delete project launch: "+reason, "krk project list")
+}
+
+func TestRefusedContainerChangeIsAnError(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusConflict} {
+		apiURL := startContainerServer(t, status, `{"error":"the server said no"}`)
+		reason := fmt.Sprintf("the server said no (HTTP %d)", status)
+		for _, kind := range []string{"org", "team", "project"} {
+			assertContainerRefused(t, apiURL, []string{kind, "rename", "old", "--to", "new"},
+				"rename "+containerNoun(kind)+" old: "+reason, "krk "+kind+" list", "krk "+kind+" rename --help")
+		}
+		assertContainerRefused(t, apiURL, []string{"team", "move", "eng", "--to-org", "globex"},
+			"move team eng to organisation globex: "+reason, "krk team list --org globex")
+		assertContainerRefused(t, apiURL, []string{"project", "add-twin", "--project", "launch", "--twin", "t_1"},
+			"add twin t_1 to project launch: "+reason, "krk project list", "krk twin list")
+		assertContainerRefused(t, apiURL, []string{"project", "remove-twin", "--project", "launch", "--twin", "t_1"},
+			"remove twin t_1 from project launch: "+reason, "krk project list", "krk twin list")
+	}
 }
 
 func TestContainerDeleteStillSucceedsOn204(t *testing.T) {

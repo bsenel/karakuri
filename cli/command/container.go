@@ -175,6 +175,9 @@ func containerRenameCmd(kind, short string) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("rename %s %s: %s\nRun 'krk %s list' to see the names already taken, or 'krk %s rename --help' for the flags", containerNoun(kind), args[0], refusal(data, status), kind, kind)
+			}
 			client.PrintOutput(data, output)
 			saySucceeded(c, status, "%s %s renamed to %s", containerNoun(kind), args[0], name)
 			return nil
@@ -282,6 +285,9 @@ func teamMoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("move team %s to organisation %s: %s\nRun 'krk team list --org %s' to see the teams already there", args[0], toOrg, refusal(data, status), toOrg)
+			}
 			client.PrintOutput(data, output)
 			saySucceeded(c, status, "team %s is now in organisation %s", args[0], toOrg)
 			return nil
@@ -364,12 +370,18 @@ func setTwinContainers(c *cobra.Command, project, twin string, add bool) error {
 	if err != nil {
 		return err
 	}
+	if status >= http.StatusBadRequest {
+		action := "add twin " + twin + " to"
+		if !add {
+			action = "remove twin " + twin + " from"
+		}
+		return fmt.Errorf("%s project %s: %s\nRun 'krk project list' to check the project and 'krk twin list' to check the twin ID", action, project, refusal(data, status))
+	}
 	client.PrintOutput(data, output)
 	// The body lists the twin's scopes by ID; in the pretty format a line on
-	// stderr says, by the names typed, what changed. A refusal the client does
-	// not turn into an error must not read as success, so the status is
-	// checked first. Stdout is the same in every format.
-	if output == "pretty" && status < http.StatusBadRequest {
+	// stderr says, by the names typed, what changed. Stdout is the same in
+	// every format.
+	if output == "pretty" {
 		state := "now"
 		if !add {
 			state = "no longer"
