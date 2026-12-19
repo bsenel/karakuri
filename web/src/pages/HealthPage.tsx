@@ -19,7 +19,8 @@ export function HealthPage() {
     return () => clearInterval(id);
   }, []);
 
-  if (err) {
+  // Only before the first answer: a later failed poll keeps what was read.
+  if (err && !h) {
     return (
       <>
         <h1>Health</h1>
@@ -52,6 +53,15 @@ export function HealthPage() {
   return (
     <>
       <h1>Health</h1>
+      {err && (
+        <>
+          <p><span className="pill red" role="alert">{err}</span></p>
+          <p className="muted">
+            Could not read the server's health. Check that the server is running.
+            Trying again every 5 seconds. What is below is from the last successful read.
+          </p>
+        </>
+      )}
 
       <h2>Providers</h2>
       <div className="row" style={{ flexWrap: 'wrap' }}>

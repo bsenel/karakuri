@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // vi.mock is hoisted above the imports, so the stub has to be created inside
@@ -54,6 +54,30 @@ describe('HealthPage', () => {
     );
     expect(screen.getByText(/Check that the server is running/)).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('keeps the last successful read on the page when a later poll fails', async () => {
+    vi.useFakeTimers();
+    try {
+      get.mockResolvedValueOnce({
+        status: 'ok',
+        providers: {},
+        adapters: [{ slot: 'storage', instance: 'sqlite', type: 'gorm', active: true, is_default: true }],
+      });
+      get.mockRejectedValue(new APIError(503, '{"message":"database is unreachable"}'));
+
+      render(<HealthPage />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(screen.getByRole('table', { name: 'storage adapters' })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(screen.getByRole('alert')).toHaveTextContent('database is unreachable');
+      expect(screen.getByRole('table', { name: 'storage adapters' })).toBeInTheDocument();
+      expect(screen.getByText(/from the last successful read/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says so when no providers or adapters are configured', async () => {
