@@ -197,3 +197,19 @@ func TestClaudeCode_QuotaResetInTheOutputWinsOverTheSessionLog(t *testing.T) {
 		t.Errorf("RetryAfter = %v, want %v from the output's own reset", rateLimitOf(t, err).RetryAfter, want)
 	}
 }
+
+// A weekly refusal whose text gives no readable reset still holds until the
+// weekly reset when the session log names it, days ahead.
+func TestClaudeCode_WeeklyQuotaReturnTimeIsReadFromTheSessionLog(t *testing.T) {
+	bin := stubSessionCLI(t, "You've hit your weekly limit · resets soon", "")
+	log := strings.Replace(quotaLine(atRecordedRefusal().Add(72*time.Hour)), "five_hour", "seven_day", 1) + "\n"
+
+	err := delegateWithLog(t, bin, &log)
+
+	if !errors.Is(err, coreerrors.ErrProviderRateLimited) {
+		t.Fatalf("error %q is not ErrProviderRateLimited", err)
+	}
+	if got := rateLimitOf(t, err).RetryAfter; got != 72*time.Hour {
+		t.Errorf("RetryAfter = %v, want 72h from the log's resetsAt", got)
+	}
+}

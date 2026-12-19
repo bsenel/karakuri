@@ -123,3 +123,60 @@ func TestClaudeCode_ExitWithoutAQuotaReasonIsAFailureAsToday(t *testing.T) {
 		})
 	}
 }
+
+// Phase 53 step 3: the weekly window resets days later, so its refusal names a
+// date or a weekday, and may name no zone. EB-012 quotes the date form; the
+// CLI's errors page shows the weekday form. A reset that cannot be the next one
+// of a weekly window gives 0, so the session log or the probe backoff decides
+// instead of a wrong long hold.
+func TestClaudeCode_WeeklyAndUnzonedResetsAreRead(t *testing.T) {
+	paris, err := time.LoadLocation("Europe/Paris")
+	if err != nil {
+		t.Fatalf("load zone: %v", err)
+	}
+	// A Sunday, 09:26:06 in Paris.
+	sunday := time.Date(2026, 11, 15, 8, 26, 6, 0, time.UTC)
+	const weekly = "You've hit your weekly limit · resets "
+	const session = "You've hit your session limit · resets "
+	toNov18NoonParis := 74*time.Hour + 33*time.Minute + 54*time.Second
+
+	cases := []struct {
+		name    string
+		now     time.Time
+		printed string
+		want    time.Duration
+	}{
+		{"date and zone", sunday, weekly + "Nov 18, 12pm (Europe/Paris)", toNov18NoonParis},
+		{"date in the zone of a UTC clock", sunday, weekly + "Nov 18, 12pm",
+			75*time.Hour + 33*time.Minute + 54*time.Second},
+		{"date in the zone of a Paris clock", sunday.In(paris), weekly + "Nov 18, 12pm", toNov18NoonParis},
+		{"weekday and zone", sunday, weekly + "Mon 12:00am (Europe/Paris)",
+			14*time.Hour + 33*time.Minute + 54*time.Second},
+		{"time of day without a zone", sunday, session + "3:45pm",
+			7*time.Hour + 18*time.Minute + 54*time.Second},
+		{"date in the next year", time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC),
+			weekly + "Jan 2, 9am (Europe/Paris)", 70 * time.Hour},
+
+		{"date just passed is not next year's", sunday, weekly + "Nov 15, 9am (Europe/Paris)", 0},
+		{"weekday just passed is not seven days on", sunday, weekly + "Sun 9am (Europe/Paris)", 0},
+		{"further than a weekly window", sunday, weekly + "Nov 30, 9am (Europe/Paris)", 0},
+		// The clock is close enough that Feb 31, rolled over to Mar 3, would
+		// be inside a weekly window.
+		{"not a date", time.Date(2027, 2, 28, 10, 0, 0, 0, time.UTC),
+			weekly + "Feb 31, 9am (Europe/Paris)", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := newPrintingStubCLI(t, tc.printed, 1)
+
+			err := delegateWithClock(t, bin, func() time.Time { return tc.now })
+
+			if !errors.Is(err, coreerrors.ErrProviderRateLimited) {
+				t.Fatalf("error %q is not ErrProviderRateLimited", err)
+			}
+			if got := rateLimitOf(t, err).RetryAfter; got != tc.want {
+				t.Errorf("RetryAfter = %v, want %v for %q", got, tc.want, tc.printed)
+			}
+		})
+	}
+}

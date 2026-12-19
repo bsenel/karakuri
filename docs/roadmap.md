@@ -7494,6 +7494,41 @@ Planned phase or Engineering Backlog entry.
    *Kill criterion:* if the agent exposes neither share nor reset before a
    refusal, write that down. Steps 2 and 4 then use the deployment's own
    count of passes per window, and say so.
+
+   *Step 1 finding (2026-12-19).* Share and reset are documented as available
+   before a refusal, but not on every run, so the kill criterion is not met by
+   the documentation. In the TypeScript Agent SDK reference
+   (<https://code.claude.com/docs/en/agent-sdk/typescript>, read 2026-12-19) a
+   `rate_limit_event` message carries `rate_limit_info`, holding `status`
+   (`allowed`, `allowed_warning`, `rejected`) and the optional fields
+   `resetsAt` and `utilization`. The Python reference
+   (<https://code.claude.com/docs/en/agent-sdk/python>, read 2026-12-19)
+   describes `utilization` as the fraction consumed, 0.0 to 1.0, `resets_at`
+   as a Unix timestamp, and `rate_limit_type` as one of `five_hour`,
+   `seven_day`, `seven_day_opus`, `seven_day_sonnet`, `overage`. It says the
+   event is emitted when the rate limit status changes, for example from
+   `allowed` to `allowed_warning`. So the event may be absent from a run, and
+   either field may be absent from the event. Today's adapter drops the event:
+   `parseClaudeStreamLine`
+   (`internal/platform/tools/cliagent/claude.go`) has no case for that type.
+   The status line (<https://code.claude.com/docs/en/statusline>, read
+   2026-12-19) documents `rate_limits.five_hour` and `rate_limits.seven_day`
+   with `used_percentage` and `resets_at`; that is input to a status-line
+   script, and it was not shown to exist for a `--print` run. The session log
+   gives no earlier warning: `claude_quota_log.go` reads
+   `apiErrorParams.rate_limit_info.resetsAt` from a `usage_limit_reached`
+   line, which exists only after a refusal (the shape was read from real logs
+   on 2026-11-21, per `claude_quota_log_test.go`). The weekly refusal's text:
+   EB-012 quotes `You've hit your weekly limit · resets Nov 18, 12pm` from this
+   deployment's server log of 2026-11-15T09:26:06+01:00. It quotes no zone
+   there, and whether the CLI printed one was not recorded. The errors page
+   (<https://code.claude.com/docs/en/errors>, read 2026-12-19) shows another
+   form, `You've hit your weekly limit · resets Mon 12:00am`. **Not
+   observed:** the stream of a live run. The session that planned this step
+   could not run the CLI or search its session logs, so no real
+   `rate_limit_event` line has been seen on this deployment. Step 2's reader
+   must therefore return `ErrUnsupported` until an event with the fields has
+   been seen, never 0%.
 2. **Quota is read, not guessed.** A vendor-free port in `internal/core`
    returns, for each window, the used share and the reset time. The coding
    agent's adapter in `internal/platform` implements it from what step 1
