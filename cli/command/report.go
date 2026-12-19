@@ -270,7 +270,8 @@ func countOf(n int, noun string) string {
 
 func printOversight(w io.Writer, d oversightView) {
 	if len(d.Objectives) == 0 {
-		fmt.Fprintln(w, "No streams in this window.")
+		// The digest lists every standing objective whatever the window is.
+		fmt.Fprintln(w, "This twin has no standing objectives.\nDeclare one with `krk objective standing <id>`.")
 		return
 	}
 	for _, o := range d.Objectives {

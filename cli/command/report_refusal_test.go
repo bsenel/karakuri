@@ -89,6 +89,21 @@ func TestReportWindowHelpSaysThereIsNoDayUnit(t *testing.T) {
 	}
 }
 
+// The digest lists every standing objective whatever the window, so an empty
+// list means the twin has none.
+func TestReportOversightEmptySaysTheTwinHasNoStandingObjectives(t *testing.T) {
+	apiURL := startStatusServer(t, http.StatusOK, `{"twin_id":"t1","objectives":[]}`)
+	stdout, err := runKrkCapturingStdout(t, "--api-url", apiURL, "report", "oversight", "--twin", "t1")
+	if err != nil {
+		t.Fatalf("krk report oversight: %v", err)
+	}
+	t.Log(stdout)
+	want := "This twin has no standing objectives.\nDeclare one with `krk objective standing <id>`.\n"
+	if stdout != want {
+		t.Errorf("stdout = %q, want %q", stdout, want)
+	}
+}
+
 func TestReportSendStillPrintsOn200(t *testing.T) {
 	apiURL := startStatusServer(t, http.StatusOK, `{"status":"sent"}`)
 	stdout, err := runKrkCapturingStdout(t, "--api-url", apiURL, "report", "send", "rep_1")
