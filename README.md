@@ -151,7 +151,9 @@ krk report preview --twin twin_1 --window 24h
 A digest is assembled from records that already exist — reconcile outcomes, the
 audit log, pending checkpoints, the cost ledger — so the same window produces
 the same report tomorrow, and a preview is not an approximation of tonight's
-delivery but a copy of it.
+delivery but a copy of it. The one exception is the provider quota: the digest
+and `reconcile-status` show each window's used share and reset as last reported
+when you ask, or `unknown` if nothing has been reported.
 
 An agent writes the narrative and nothing else: it never decides what is in the
 report or what counts as a decision. When no model is available the structured

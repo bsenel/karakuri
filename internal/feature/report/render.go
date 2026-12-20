@@ -13,6 +13,7 @@ import (
 
 	coreagent "github.com/bsenel/karakuri/internal/core/agent"
 	"github.com/bsenel/karakuri/internal/core/digest"
+	"github.com/bsenel/karakuri/internal/core/providerquota"
 )
 
 // render asks an agent to write the narrative, and falls back to a plain
@@ -188,6 +189,8 @@ func Plain(d digest.Digest) string {
 		}
 	}
 
+	writeQuota(&b, d.Quota)
+
 	b.WriteString("\nSpend\n")
 	switch {
 	case !d.Spend.Priced:
@@ -205,6 +208,32 @@ func Plain(d digest.Digest) string {
 	}
 
 	return b.String()
+}
+
+// writeQuota prints the provider's quota windows. Anything but known is said as
+// unknown, so a quota nobody read never looks like an unused one.
+func writeQuota(b *strings.Builder, q providerquota.Status) {
+	b.WriteString("\nProvider quota\n")
+	if q.State != providerquota.StateKnown {
+		b.WriteString("  unknown")
+		if q.Reason != "" {
+			fmt.Fprintf(b, ": %s", q.Reason)
+		}
+		b.WriteString("\n")
+		return
+	}
+	for _, w := range q.Windows {
+		used, resets := "not reported", "not reported"
+		if w.UsedShare != nil {
+			used = fmt.Sprintf("%.0f%%", *w.UsedShare*100)
+		}
+		// With the date: a weekly reset is days away.
+		if w.ResetsAt != nil {
+			resets = w.ResetsAt.UTC().Format(time.RFC1123)
+		}
+		fmt.Fprintf(b, "  · %s: used %s, resets %s, observed %s\n",
+			w.Name, used, resets, w.ObservedAt.UTC().Format(time.RFC1123))
+	}
 }
 
 // roughly renders a duration the way somebody reads it aloud. "waiting 3 days"

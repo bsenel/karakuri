@@ -4,8 +4,8 @@
 // It is a value assembled from records that already exist — reconcile
 // outcomes, the audit log, pending checkpoints, the cost ledger — rather than
 // a new thing written as work happens. Nothing here is a second source of
-// truth, so a digest can be regenerated for any past window and will say the
-// same thing.
+// truth, so a digest regenerated for a past window reads the same records; the
+// exception is Quota.
 package digest
 
 import (
@@ -53,7 +53,8 @@ type Digest struct {
 	AutonomyChanges []AutonomyChange `json:"autonomy_changes,omitempty"`
 
 	// Quota is the provider's quota as read when the digest is assembled, not
-	// as it was in the window.
+	// as it was in the window, so it is the one part that does not repeat for a
+	// past window.
 	Quota providerquota.Status `json:"quota"`
 
 	// Prose is the rendered narrative. Empty when no agent was available to
