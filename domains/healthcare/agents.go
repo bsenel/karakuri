@@ -12,13 +12,13 @@ import (
 // that touches a treatment plan must escalate to a human before firing.
 //
 //   - triage    — observation + risk scoring only; MaxAutonomousActions = 0
-//                 so the agent never executes act.* capabilities on its own.
+//     so the agent never executes act.* capabilities on its own.
 //   - clinician — full reasoning + low-risk acts (write_clinical_note,
-//                 order_test for routine indications); recommend_treatment is
-//                 always in RequiresApprovalFor and the confidence threshold
-//                 is high enough that uncertain plans escalate too.
+//     order_test for routine indications); recommend_treatment is
+//     always in RequiresApprovalFor and the confidence threshold
+//     is high enough that uncertain plans escalate too.
 //   - auditor   — verify-only; runs guideline_adherence + clinical_review and
-//                 is permitted zero autonomous acts.
+//     is permitted zero autonomous acts.
 //
 // Together these three roles cover the diagnosis_support and guideline_check
 // objective templates without ever bypassing the checkpoint gate.
