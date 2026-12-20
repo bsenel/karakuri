@@ -23,8 +23,8 @@ func (p *Pack) Description() string { return "Stub domain pack for legal; full i
 func (p *Pack) Init(_ context.Context, _ domain.Config) error { return nil }
 func (p *Pack) Teardown(_ context.Context) error              { return nil }
 
-func (p *Pack) Capabilities() []capability.Capability          { return nil }
-func (p *Pack) EnvironmentFactories() []environment.Factory    { return nil }
-func (p *Pack) AgentDefinitions() []agent.Definition           { return nil }
-func (p *Pack) ObjectiveTemplates() []objective.Template       { return nil }
-func (p *Pack) PlannerHints() []domain.PlannerHint             { return nil }
+func (p *Pack) Capabilities() []capability.Capability       { return nil }
+func (p *Pack) EnvironmentFactories() []environment.Factory { return nil }
+func (p *Pack) AgentDefinitions() []agent.Definition        { return nil }
+func (p *Pack) ObjectiveTemplates() []objective.Template    { return nil }
+func (p *Pack) PlannerHints() []domain.PlannerHint          { return nil }

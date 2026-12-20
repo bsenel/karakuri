@@ -162,20 +162,18 @@ func timedAct(sc *stepContext, p plan) ([]actionOutcome, time.Duration) {
 
 func overlaps(a, b parSpan) bool { return a.start.Before(b.end) && b.start.Before(a.end) }
 
-// (1) Two independent actions and a ceiling of 2 take one sleep.
+// (1) Two independent actions under a ceiling of 2 run together.
 func TestParallelActCeilingTwoRunsIndependentActionsTogether(t *testing.T) {
 	env := newParEnv()
 	sc, _ := parFixture(t, env, 2)
 	none := depsOf()
-	out, took := timedAct(sc, parPlan(parAction(0, none), parAction(1, none)))
+	out, _ := timedAct(sc, parPlan(parAction(0, none), parAction(1, none)))
 
 	if len(out) != 2 || !out[0].Result.Success || !out[1].Result.Success {
 		t.Fatalf("outcomes = %+v, want two successes", out)
 	}
-	if limit := time.Duration(1.6 * float64(parSleep)); took >= limit {
-		t.Errorf("act step took %s, want under %s: two independent actions under a ceiling of 2 run together", took, limit)
-	}
-	if env.ran(0) && env.ran(1) && !overlaps(env.mustSpan(t, 0), env.mustSpan(t, 1)) {
+	// The spans decide, not the step's duration, which a loaded runner stretches.
+	if !overlaps(env.mustSpan(t, 0), env.mustSpan(t, 1)) {
 		t.Error("the two independent actions did not overlap")
 	}
 }

@@ -15,10 +15,12 @@ type Pack struct{}
 
 func New() *Pack { return &Pack{} }
 
-func (p *Pack) ID() string          { return "agriculture" }
-func (p *Pack) Name() string        { return "Agriculture" }
-func (p *Pack) Version() string     { return "1.0.0" }
-func (p *Pack) Description() string { return "Capabilities, environments, and agents for autonomous precision agriculture" }
+func (p *Pack) ID() string      { return "agriculture" }
+func (p *Pack) Name() string    { return "Agriculture" }
+func (p *Pack) Version() string { return "1.0.0" }
+func (p *Pack) Description() string {
+	return "Capabilities, environments, and agents for autonomous precision agriculture"
+}
 
 func (p *Pack) Init(_ context.Context, _ domain.Config) error { return nil }
 func (p *Pack) Teardown(_ context.Context) error              { return nil }

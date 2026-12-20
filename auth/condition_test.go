@@ -24,8 +24,8 @@ func TestConditionValidate(t *testing.T) {
 		{Kind: CondAttrEquals, Key: "principal.team"},
 		{Kind: CondAttrEquals, Key: "principal.team", Values: []string{"a", "b"}},
 		{Kind: CondAttrIn, Key: "principal.team"},
-		{Kind: CondAttrIn, Key: "team", Values: []string{"eng"}},          // no namespace
-		{Kind: CondAttrIn, Key: "user.team", Values: []string{"eng"}},     // unknown namespace
+		{Kind: CondAttrIn, Key: "team", Values: []string{"eng"}},           // no namespace
+		{Kind: CondAttrIn, Key: "user.team", Values: []string{"eng"}},      // unknown namespace
 		{Kind: CondAttrEquals, Key: "principal.", Values: []string{"eng"}}, // empty attr
 	}
 	for _, c := range invalid {

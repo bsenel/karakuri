@@ -5,10 +5,10 @@ not promise and what is known to be wrong with it. The plan behind it is
 [Phase 47](roadmap.md) of the roadmap.
 
 **The tag waits for the gate.** `v0.1.0-alpha.1` is tagged once Phases 37, 38,
-39, 40, 41 and 47 are all Completed on main. The owner pushes the tag; no
-automation creates one. Until then nothing below exists as a release, and the
-commands are the ones the workflows will run for it, not output anyone has
-installed.
+39, 40, 41, 47, 50, 51, 52 and 53 are all Completed on main. The owner pushes
+the tag; no automation creates one. Until then nothing below exists as a
+release, and the commands are the ones the workflows will run for it, not output
+anyone has installed.
 
 ## What it contains
 
@@ -31,6 +31,14 @@ The gate phases, as the roadmap states their goals:
   up, `/metrics` needs a scrape token, a test keeps every route behind a login,
   what an agent wrote runs without the server's secrets or the operator's `krk`
   session, every build says its version, and a tag publishes the release.
+- **Phase 50, an approved action is re-checked when it runs.** An approval that
+  waited is checked against the limits in force when the action runs.
+- **Phase 51, a model call has one deadline, retries included.**
+- **Phase 52, the audit row records the model that answered.** A mismatch with
+  the requested model is visible.
+- **Phase 53, streams plan their quota and hand off through checkpoints.** The
+  deployment manages its coding agent's quota on its own and continues when it
+  comes back.
 
 Nothing in the alpha answers a caller who has not logged in, beyond what
 logging in needs: `GET /api/v1/health` (`{"status":"ok"}`), the login and
