@@ -5,7 +5,8 @@
 // checkpoints and the cost ledger already record everything a digest says.
 // Nothing here is written as work happens, so a digest can be regenerated for
 // any past window and will say the same thing — which is also what makes it
-// safe to send twice by mistake and dull to get wrong.
+// safe to send twice by mistake and dull to get wrong. The quota is the
+// exception: it is read when the digest is assembled.
 package report
 
 import (
@@ -18,6 +19,7 @@ import (
 	"github.com/bsenel/karakuri/internal/core/digest"
 	coreloop "github.com/bsenel/karakuri/internal/core/loop"
 	"github.com/bsenel/karakuri/internal/core/objective"
+	"github.com/bsenel/karakuri/internal/core/providerquota"
 	"github.com/bsenel/karakuri/internal/core/reconcile"
 	"github.com/bsenel/karakuri/internal/platform/storage"
 )
@@ -85,6 +87,7 @@ func (s *Service) Assemble(ctx context.Context, twinID string, since, until time
 
 	d.Decisions = s.decisions(ctx, twinID, titles)
 	d.Spend = s.spend(ctx, twinID, since, until)
+	d.Quota = providerquota.ReadStatus(ctx, s.quotaReader)
 	return d, nil
 }
 

@@ -82,5 +82,5 @@ func WithProposalReader(r ProposalReader) Option {
 
 // WithQuotaReader lets the digest show the provider's quota windows.
 func WithQuotaReader(r providerquota.Reader) Option {
-	return func(*Service) {}
+	return func(s *Service) { s.quotaReader = r }
 }

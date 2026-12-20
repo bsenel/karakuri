@@ -386,7 +386,8 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	}
 
 	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, hub, otel, capReg, envReg, domReg, allTemplates, auditKeep, semanticBackend, promHandler, scrapeToken, authDeps, quotaDeps, gw,
-		featurereport.WithProposalReader(streamPullRequests{store: store, tools: toolReg}))
+		featurereport.WithProposalReader(streamPullRequests{store: store, tools: toolReg}),
+		featurereport.WithQuotaReader(swPack.QuotaReader()))
 
 	// The status reads the quota from the pack's own adapters: toolReg never
 	// runs the coding agent. Set before the supervisor starts.
