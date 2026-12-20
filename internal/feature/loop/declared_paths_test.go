@@ -88,14 +88,13 @@ func TestDeclaredPathsSameFileNeverOverlaps(t *testing.T) {
 func TestDeclaredPathsDisjointPathsRunTogether(t *testing.T) {
 	env := newParEnv()
 	sc, _ := parFixture(t, env, 2)
-	out, took := timedAct(sc, parPlan(declaring(0, pathsOf("internal/feature/loop/**")), declaring(1, pathsOf("web/src/**"))))
+	out, _ := timedAct(sc, parPlan(declaring(0, pathsOf("internal/feature/loop/**")), declaring(1, pathsOf("web/src/**"))))
 
 	if len(out) != 2 || !out[0].Result.Success || !out[1].Result.Success {
 		t.Fatalf("outcomes = %+v, want two successes", out)
 	}
-	if limit := time.Duration(1.6 * float64(parSleep)); took >= limit {
-		t.Errorf("act step took %s, want under %s: disjoint paths run together", took, limit)
-	}
+	// The spans decide, not the step's duration: a loaded runner made the step
+	// slow while the two actions did run together.
 	if !overlaps(env.mustSpan(t, 0), env.mustSpan(t, 1)) {
 		t.Error("two actions declaring disjoint paths did not overlap")
 	}
