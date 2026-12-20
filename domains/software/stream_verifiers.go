@@ -27,6 +27,9 @@ const (
 	// CapPathsDeclared verifies that the pull request's diff touches only the
 	// declared path globs.
 	CapPathsDeclared = "software.verify.paths_declared"
+	// CapPRsReviewed verifies that no open stream pull request lacks a review
+	// at its head commit (EB-016).
+	CapPRsReviewed = "software.verify.prs_reviewed"
 )
 
 // Bounds on params.wait_sec for ci_green: how long a pending check is waited
