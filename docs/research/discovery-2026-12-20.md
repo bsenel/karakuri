@@ -4,7 +4,7 @@
 
 | Part | Scope | Status |
 |------|-------|--------|
-| 1 | Users and jobs, state of earlier reports | not started |
+| 1 | Users and jobs, state of earlier reports | complete (2026-12-20); all four items still partly thin |
 | 2 | What users ask for and complain about | not started |
 | 3 | Competitive teardown (breadth) | not started |
 | 4 | Competitive teardown (depth) | not started |
@@ -26,7 +26,7 @@ Every source carries its URL, the date read, primary or secondary, and full text
 ## Who the users are and what they are trying to do
 
 <!-- p1:start -->
-Part 1 status: in progress.
+Part 1 status: complete (all four items (a) to (d) reached three searches and two page reads; every one is still partly thin, see below). Layout note: the verdict lines for (c), (b) and (a) sit together after (d).
 
 ### State of earlier reports and proposals
 
@@ -119,11 +119,73 @@ Reading note: the fetch agent could give only summaries and quotes of 125 charac
 - Inferred: "an instance that is down" and "hangs in running" are the cases where nothing runs to report. For Karakuri's standing objectives this is the dead-trigger question again: a reconcile pass that does not happen produces no event. Whether reconcile alerts on a missed pass was not checked here.
 - What would make this person NOT want Karakuri: the post is an advertisement for a monitor, and the setting it describes is n8n's own.
 
+#### (d) A regulated organisation describing an agent that acts on its own authority
+
+Searched (2026-12-20, three wordings): (1) "bank OR insurer engineering blog AI agent acts autonomously in production approval limits audit our own account 2026"; (2) "NHS OR HMRC OR gov.uk blog agentic AI agent takes action without human review algorithmic transparency record 2026"; (3) "health system OR insurer deployed autonomous AI agent claims prior authorization acts on its own authority talk by the team that runs it". Pages opened: two (below). The results were consultancy, vendor and policy pieces. None of them was opened and none is cited; the search summaries said that no bank, insurer, health body or public body published an account of an agent acting on its own authority. A search summary also quoted an FSB warning about agents acting "outside intended boundaries"; the FSB page I then opened does not contain that sentence (below), so the quote is not used.
+
+Reading note: relayed by a fetch agent; quotes are [Q] as relayed.
+
+**Financial Stability Board, "Sound Practices for Responsible Adoption of Artificial Intelligence (AI): Final report"**, 2026-10-15, https://www.fsb.org/2026/10/sound-practices-for-responsible-adoption-of-artificial-intelligence-ai-final-report/. Primary (a regulator-coordinating body, not a firm). The HTML page was read; the PDF (https://www.fsb.org/uploads/P151026-1.pdf) returned bytes the fetch agent could not read, so the report's body is **not read [N]**.
+- Who speaks: the FSB, writing for financial institutions, not an organisation running an agent. Job: set 12 practices for adopting AI.
+- Quoted from the page: "Financial institutions implement appropriate and effective human oversight relevant to the materiality, risk, autonomy, complexity, and explainability" (Sound Practice 10, fragment); "Financial institutions define clear roles and responsibilities." (Sound Practice 2). Page text on agentic AI: "rapid advances – particularly in generative AI (GenAI) and agentic AI – have generated significant interest."
+- Observed (relay): no explicit text on agents acting outside intended boundaries, and none on logging; Sound Practice 3 asks for "documentation of AI use".
+- Inferred for Karakuri: a buyer in financial services is told to size human oversight to autonomy and risk. That is the shape of earned autonomy with checkpoints, but this is a general practice, not a described deployment, and the report's detail is unread.
+- What would make this reader NOT want Karakuri: the practices ask the firm to own governance; a tool is only one input.
+
+**Insurance Thought Leadership, "Insurers Need Authority Layers for AI Agents"**, Bhargavi Vepuri ("a director in the insurtech and fintech field and an independent researcher"; no employer named), 2026-09-15, https://www.insurancethoughtleadership.com/ai-machine-learning/insurers-need-authority-layers-ai-agents. Primary as an opinion piece; **general advice, not a deployment report**. Read in full.
+- The sentences that carry the point: "The most effective operational definition requires establishing an authority envelope for each production agent." and "Can we prove which authority rule permitted or blocked a consequential action?" and "Can we revoke an agent's authority quickly without disabling the entire business process?" The envelope should cover "any limits on transactions or value" and "any conditions that require human consent."
+- Inferred for Karakuri: the vocabulary is close to `agent.AuthorityBounds` and the audit row's record of the rung that allowed an action. The three questions she asks of an insurer's own agent are ones Karakuri's evidence export is built to answer; whether it answers the revocation one (stop one agent's authority, keep the process) was not checked. It is a practitioner's view, not a buyer's requirement.
+- What would make this reader NOT want Karakuri: she writes of an "authority layer" an insurer builds into its own stack.
+
+**Verdict for (d): still thin.** Three searches and two pages. No regulated organisation describes, in its own words, an agent that acts on its own authority. What exists is a regulator-linked practice list (body unread) and one opinion piece. Eight cycles now.
+
 **Verdict for (c): less thin, still short of the brief.** Self-hosting is now stated by three people (two in 313040, one in 314412), which closes the gap left open since 2026-10-04 on whether n8n posters self-host. No poster says they run an unattended agent; the stated job is monitoring ordinary workflows. LangGraph, Dify, OpenHands and Temporal operators: none read.
 
 **Verdict for (b): less thin, still one engineering team with a full account.** Kiro, PagerDuty, LaunchDarkly and Snowflake are four teams; only LaunchDarkly describes agents that act (open a PR) on a standing trigger, and it keeps a human on the merge.
 
 **Verdict for (a): still thin.** Three searches and five pages were read. The two teams that wrote about their own agents (Kiro, PagerDuty) describe read-only or customer-facing agents, not one that acted in an incident. The one incident where an agent did act (PocketOS) is known only through press.
+
+### Segments (part 1)
+
+| Segment | Job | Evidence added | Still thin? |
+|---|---|---|---|
+| (a) Team that ran an agent in an incident or on call | Triage alarms and incidents with an agent a human can trust | Kiro blog 2026-08-21 (read-only default, rule per action); PagerDuty blog 2026-06-11 (kill switch from day one); SREcon26 abstract (slides unread); PocketOS only via press, founder's post [N] | Yes: nobody describes an agent that acted during an incident |
+| (b) Product teams, enterprises | Run standing agents with a human on the merge; roll an assistant out to staff | LaunchDarkly 2026-09-03 (three agents, alert to PR, on-call reviews; trigger failures); Snowflake talk (extract only) | Less thin; one full account of an agent that acts |
+| (c) Self-hosting operators | Know when an unattended workflow failed | n8n 313040 (19 posts, self-hosting stated by two), n8n 314412 (one) | Less thin; nobody runs an unattended agent; LangGraph, Dify, OpenHands, Temporal operators unread |
+| (d) Regulated organisation | Show who authorised an agent's action | FSB 2026-10-15 (page only, body unread); an insurance opinion piece (general advice) | Yes: no organisation's own account |
+
+### Still thin (part 1)
+
+- (a) The PocketOS founder's own post: X returned HTTP 402 (two URLs, above). Next: the Railway side, or a post he mirrored elsewhere. SREcon26 slides are a PDF the fetch agent could not read as text; the Budichenko and Zhou talks were not opened. Next: read the saved slide PDFs with a text extractor, and the Budichenko talk page.
+- (b) Only LaunchDarkly describes an agent that acts; its approval design is from a relay of the post. Next: PagerDuty "Before AI Ships Code, Show Me the Receipts" (2026-07-08), Digits.
+- (c) No unattended agent operator; no LangGraph, Dify, OpenHands or Temporal operator read. Next: forum.langchain.com self-hosted tag; the n8n topics 313710 and 325617 that thread 313040 links.
+- (d) The FSB report PDF is unread; no insurer, bank, health or public body account. Next: the ATRS hub for a tool record whose `human review` field says none, the FSB PDF text.
+- Earlier thin spots: incident account now nine cycles; product teams and enterprises six cycles, now partly filled; self-hosters in their own words partly filled; regulated organisation eight cycles.
+- Method limit: every page was read through a fetch agent that gives model-written reports. Quotes of 125 characters or fewer are relayed, not checked byte for byte. Nothing was tested.
+
+### Sources (part 1)
+
+All read 2026-12-20. "Relay" means a fetch agent's report.
+
+| Source | Primary or secondary | Full text or extract | Grade |
+|---|---|---|---|
+| `gh pr list --state all --label karakuri:discovery`; `grep -n '^## Phase' docs/roadmap.md` at 6c6146e | Primary | Full | [Q] |
+| docs/research/discovery-2026-11-22.md (state table) and discovery-2026-11-29.md (part 1) | Primary (repository) | Full | [Q] |
+| https://www.techradar.com/pro/it-took-9-seconds-tech-founder-outlines-how-rogue-claude-powered-ai-tool-wiped-entire-company-database-and-backups-but-says-theres-no-such-thing-as-bad-publicity | Secondary | Full, relay summary | [E] |
+| https://www.theregister.com/5224442 | Secondary | Full, relay summary | [E] |
+| https://x.com/cantworkitout/status/2048103471019434248 and https://x.com/lifeof_jer/status/2048103471019434248 (the founder's post) | Primary | HTTP 402 / not fetched | [N] |
+| https://kiro.dev/blog/trust-agent-triage/ | Primary | Full, relay with verbatim quotes | [Q] |
+| https://www.pagerduty.com/eng/production-ai-agents-closing-the-gaps-between-idea-and-reality/ | Primary | Full, relay with verbatim quotes | [Q] |
+| https://www.usenix.org/conference/srecon26emea/presentation/guenther | Primary | Abstract page, relay summary | [E] |
+| https://www.usenix.org/system/files/srecon26emea_slides_guenther.pdf | Primary | Raw PDF bytes, no text | [N] |
+| https://launchdarkly.com/blog/building-a-self-driving-ops-triage-loop/ | Primary | Full, relay mostly summary, short quotes | [E], quotes [Q] |
+| https://ai.engineer/talks/DrTdD-ttjCY-building-gtm-ai-agents-lessons-from-deploying | Primary | Chapter summaries and slide text, no transcript | [E] |
+| https://community.n8n.io/raw/313040 | Primary | Full raw text, relay summary, short quotes | [E], quotes [Q] |
+| https://community.n8n.io/raw/314412 | Primary | Full raw text, relay summary | [E], quote [Q] |
+| https://www.fsb.org/2026/10/sound-practices-for-responsible-adoption-of-artificial-intelligence-ai-final-report/ | Primary | HTML page only | [Q] short quotes |
+| https://www.fsb.org/uploads/P151026-1.pdf | Primary | Unreadable bytes | [N] |
+| https://www.insurancethoughtleadership.com/ai-machine-learning/insurers-need-authority-layers-ai-agents | Primary (opinion) | Full, relay with verbatim quotes | [Q] |
+| Budichenko and Zhou SREcon26 talk pages; digits.com; PagerDuty "receipts"; WeAreDevelopers "Autopsy" | n/a | Seen in search results, not opened | [N] |
 
 <!-- p1:end -->
 
