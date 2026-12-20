@@ -16,19 +16,35 @@ func TestReconcileServiceReadsTheSoftwarePacksQuota(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BootstrapServer: %v", err)
 	}
+	wantSoftwareQuotaReader(t, "reconcile.Service", b.App.Reconcile)
+}
 
-	field := reflect.ValueOf(b.App.Reconcile).Elem().FieldByName("quotaReader")
+// The digest reads the same quota as the reconcile status.
+func TestReportServiceReadsTheSoftwarePacksQuota(t *testing.T) {
+	t.Setenv(scrapeTokenVar, scrapeToken)
+	b, err := bootstrapWithPrometheus(t, "      scrape_token_env: "+scrapeTokenVar)
+	if err != nil {
+		t.Fatalf("BootstrapServer: %v", err)
+	}
+	wantSoftwareQuotaReader(t, "report.Service", b.App.Reports)
+}
+
+// wantSoftwareQuotaReader checks that service's quotaReader is the software
+// pack's.
+func wantSoftwareQuotaReader(t *testing.T, name string, service any) {
+	t.Helper()
+	field := reflect.ValueOf(service).Elem().FieldByName("quotaReader")
 	if !field.IsValid() {
-		t.Fatal("reconcile.Service has no quotaReader field")
+		t.Fatalf("%s has no quotaReader field", name)
 	}
 	if field.IsNil() {
-		t.Fatal("BootstrapServer leaves reconcile.Service.quotaReader nil: the status always says unknown")
+		t.Fatalf("BootstrapServer leaves %s.quotaReader nil: the quota always reads unknown", name)
 	}
 	reader := field.Elem().Type()
 	for reader.Kind() == reflect.Pointer {
 		reader = reader.Elem()
 	}
 	if !strings.HasSuffix(reader.PkgPath(), "/domains/software") {
-		t.Errorf("the quota reader is a %s from %q, want the software pack's", reader, reader.PkgPath())
+		t.Errorf("%s reads the quota from a %s of %q, want the software pack's", name, reader, reader.PkgPath())
 	}
 }

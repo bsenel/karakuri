@@ -132,6 +132,18 @@ func TestMCPServerListsObjectivesAndReadsADigest(t *testing.T) {
 	if res.IsError {
 		t.Errorf("digest_read failed: %s", res.Text())
 	}
+	// No quota reader is set here, so the digest has to say unknown.
+	var read struct {
+		Quota struct {
+			State string `json:"state"`
+		} `json:"quota"`
+	}
+	if err := json.Unmarshal([]byte(res.Text()), &read); err != nil {
+		t.Fatalf("digest_read is not JSON: %v: %s", err, res.Text())
+	}
+	if read.Quota.State != "unknown" {
+		t.Errorf("digest_read quota state = %q, want unknown", read.Quota.State)
+	}
 }
 
 // ...and cannot resolve a checkpoint, however much it holds. The refusal says

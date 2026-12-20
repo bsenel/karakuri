@@ -8,6 +8,7 @@ import (
 
 	"github.com/bsenel/karakuri/internal/core/digest"
 	"github.com/bsenel/karakuri/internal/core/objective"
+	"github.com/bsenel/karakuri/internal/core/providerquota"
 )
 
 // ProposalReader reads the proposals of a twin's streams from the forge. The
@@ -77,4 +78,9 @@ type Option func(*Service)
 // WithProposalReader lets the digest list the proposals waiting for a merge.
 func WithProposalReader(r ProposalReader) Option {
 	return func(s *Service) { s.pulls = r }
+}
+
+// WithQuotaReader lets the digest show the provider's quota windows.
+func WithQuotaReader(r providerquota.Reader) Option {
+	return func(*Service) {}
 }

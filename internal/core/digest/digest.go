@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/bsenel/karakuri/internal/core/objective"
+	"github.com/bsenel/karakuri/internal/core/providerquota"
 )
 
 // Digest is one report over one twin and one window.
@@ -50,6 +51,10 @@ type Digest struct {
 	// change in what Karakuri may do without asking is the one line in a
 	// report that should never be scrolled past.
 	AutonomyChanges []AutonomyChange `json:"autonomy_changes,omitempty"`
+
+	// Quota is the provider's quota as read when the digest is assembled, not
+	// as it was in the window.
+	Quota providerquota.Status `json:"quota"`
 
 	// Prose is the rendered narrative. Empty when no agent was available to
 	// write one, in which case the structured fields are delivered on their

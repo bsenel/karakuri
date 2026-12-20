@@ -6854,6 +6854,8 @@ components:
           type: array
         prose:
           type: string
+        quota:
+          $ref: '#/components/schemas/ProviderQuota'
         since:
           format: date-time
           type: string

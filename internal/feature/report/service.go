@@ -12,6 +12,7 @@ import (
 
 	"github.com/bsenel/karakuri/internal/core/digest"
 	"github.com/bsenel/karakuri/internal/core/objective"
+	"github.com/bsenel/karakuri/internal/core/providerquota"
 	platformagent "github.com/bsenel/karakuri/internal/platform/agent"
 	"github.com/bsenel/karakuri/internal/platform/schedule"
 	"github.com/bsenel/karakuri/internal/platform/storage"
@@ -51,6 +52,8 @@ type Service struct {
 	holder  string
 	pulls   ProposalReader
 	now     func() time.Time
+	// quotaReader is what the digest reads the quota windows from.
+	quotaReader providerquota.Reader
 }
 
 func NewService(
