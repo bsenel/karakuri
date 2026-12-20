@@ -8,7 +8,7 @@ This report continues [discovery-2026-11-22.md](discovery-2026-11-22.md) (writte
 |------|-------|--------|
 | 1 | State of earlier reports; users and jobs | complete |
 | 2 | What they ask for and complain about | complete: Phase 50's demand comes from individuals, not two clean orgs; Phase 51's provider-call demand is one thread (litellm #49751) |
-| 3 | Competitive teardown, first three products | in progress (action 1 of 6); truncated: no product read yet |
+| 3 | Competitive teardown, first three products | truncated (action 1 of 6): three products read from release pages, as model-written extracts |
 | 4 | Competitive teardown, other products; capability matrix | complete for D, E, F (action 2 of 6); truncated: Claude Code and Phoenix before 11-19, no issue thread in full, step 3 not attempted; part 3 present at 0ad5e86 |
 | 5 | Technical frontier | truncated (action 3 of 6): A2A, IETF, provider capabilities, a third and fourth paper; papers read to the method only, results by extract; part 4 present at 27e27d6 |
 | 6 | Governance and buying criteria; feasibility | truncated (action 4 of 6): feasibility rows for 11-22 ranks 4 to 8 and the three open questions written; governance not read (no page fetched); parts 1 to 5 all present through c5b557e, none missing |
@@ -335,8 +335,8 @@ Thin: Codex before 2026-12-04; Agents SDK 2026-06-06 to 08-14; the Codex and Age
 | https://github.com/openai/codex/releases (pages 1, 2) | 2026-12-06 | primary | extract, model-written |
 | https://github.com/openai/openai-agents-python/releases (pages 1, 2) | 2026-12-06 | primary | extract, model-written, truncated |
 | https://github.com/openai/codex/issues?q=is%3Aissue+sort%3Areactions-%2B1-desc | 2026-12-06 | primary | extract, model-written |
-| https://github.com/langchain-ai/langgraph/releases | 2026-12-06 | primary | [N] not read |
-| https://github.com/temporalio/temporal/releases | 2026-12-06 | primary | [N] not read |
+| https://github.com/langchain-ai/langgraph/releases | 2026-12-06 | primary | extract, model-written, truncated (section b) |
+| https://github.com/temporalio/temporal/releases | 2026-12-06 | primary | extract, model-written, page 1 (section c) |
 <!-- p3:end -->
 
 <!-- p4:start -->

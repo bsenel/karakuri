@@ -57,7 +57,7 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 44    | Delivery That Shapes and Recovers Its Own Work | **Completed** |
 | 45    | The Repository's Own Checks Run Before a Delegated Push | **Completed** |
 | 46    | An Approval After Third-Party Text Buys One Action, Never a Rung | **Completed** |
-| 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41, 47 and 50 to 53 are Completed) | **Planned** |
+| 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41, 47 and 50 to 53 are Completed) | **Completed** |
 | 48    | Independent Groups Run in Parallel         | **Planned**   |
 | 49    | A Bound That Says No Delegation Is Kept     | **Completed** |
 | 50    | An Approved Action Is Re-checked When It Runs | **Planned** |
@@ -7452,8 +7452,10 @@ not investigated.
 
 **Kind: DEMAND.** From docs/research/discovery-2026-11-22.md, '## Fit and
 bets', ranking candidate 1 ('passes the bar'), resting on part 6 feasibility
-row F1. Three organisations' trackers ask for an approval bound to the action
-and run it was given for, or for authority re-checked after a wait:
+row F1, with the demand re-read and corrected in
+docs/research/discovery-2026-11-29.md, part 2 item 1. Two individuals and one
+thread closed as not planned ask for an approval bound to the action and run it
+was given for, or for authority re-checked after a wait:
 openai-agents-python #5413, "Approval decision transfers across runs when call
 ID is reused", open
 (https://github.com/openai/openai-agents-python/issues/5413, read 2026-11-27,
@@ -7461,8 +7463,9 @@ ID is reused", open
 2026-10-16 (https://github.com/langchain-ai/langgraph/issues/8102, read
 2026-11-27, [Q]/[E]); and Temporal forum t/19610 on authorization drift in
 long-running workflows (https://community.temporal.io/t/19610, read
-2026-11-27, title only). The demand is partial: the wait itself has one clean
-source (t/19610); the bind-to-action neighbour has two organisations.
+2026-11-27, title only). The demand is low to medium and does not rest on two
+organisations: t/19610 is one individual's design question, and #5413 is one
+bug report with no reactions and no maintainer reply.
 
 **Goal:** between an approval and the act, a loop re-checks the approved
 actions against the bounds as they are then, on both approve paths; a check
@@ -7520,12 +7523,15 @@ name that neighbour and this phase leaves it to step 1's findings.
 
 **Kind: DEMAND.** From docs/research/discovery-2026-11-22.md, '## Fit and
 bets', ranking candidate 2 ('passes the bar'), resting on part 6 feasibility
-row F4. Users of two organisations' tools report a configured timeout that is
-not honoured end to end: claude-code #110211 and #112366
+row F4, with the demand re-read and corrected in
+docs/research/discovery-2026-11-29.md, part 2 item 2. The phase rests mainly on
+Karakuri's own code, where one model call has no deadline, and not on user
+demand. One thread asks for a deadline on a provider call and its retries:
+BerriAI's litellm #49751, with no reactions, closed as completed on 2026-11-08.
+claude-code #110211 and #112366
 (https://github.com/anthropics/claude-code/issues/110211 and /112366, read
-2026-11-27, [Q]) and BerriAI's litellm #49751, carried from
-docs/research/discovery-2026-11-15.md and not re-read this cycle. Counts are
-low: 2 and 1 comments.
+2026-11-27, [Q]) are about hook, MCP and Bash timers, so they support only the
+general point that a configured timeout is honoured.
 
 **Goal:** each reason step's model calls, its rate-limit wait and retry and
 its parse retry included, run under one deadline, and a step that hits it
@@ -7599,9 +7605,9 @@ model, and an empty model cannot be compared (report part 5 C3).
 1. **Report the requested id.** Each adapter that wraps one configured model
    answers `Model() string` with it (`internal/platform/llm/*.go`), so the
    row stops being empty. The Claude API path sends `providers.claude_model`.
-   The CLI fallback picks its own model and ignores that setting, so there the
-   requested id stays empty unless the CLI reports one: the row must not name
-   a model that may not have been used.
+   A CLI fallback, Claude's or Gemini's, is not told which model to use, so
+   there the requested id stays empty unless the CLI reports one: the row must
+   not name a model that may not have been used.
 2. **Store the answered id.** Add the response's model id to
    `CompletionResponse` where the provider returns one (the API paths would
    need a call that returns the response, not `GenerateFromSinglePrompt`;
