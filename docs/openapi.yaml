@@ -7463,6 +7463,11 @@ components:
                 format: date-time
                 nullable: true
                 type: string
+              starts_at:
+                description: When the window started, absent when unknown.
+                format: date-time
+                nullable: true
+                type: string
               used_share:
                 nullable: true
                 type: number

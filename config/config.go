@@ -179,6 +179,18 @@ type ReconcileConfig struct {
 	// the supervisor's tick rejects it as system:timeout. Empty means off: a
 	// checkpoint carries no expiry and waits until somebody answers.
 	CheckpointTTL string `yaml:"checkpoint_ttl"`
+
+	// QuotaReservePriority is the priority below which a stream is held when
+	// a quota window is projected to run out before it resets. 0 is off.
+	QuotaReservePriority int `yaml:"quota_reserve_priority"`
+
+	// QuotaProjectionMargin is how far short of 100% a projection already
+	// counts as running out, as a share of the window.
+	QuotaProjectionMargin float64 `yaml:"quota_projection_margin"`
+
+	// QuotaShortWindowMaxShare is the used share of a window of a day or less
+	// above which no stream starts a pass. 0 is off.
+	QuotaShortWindowMaxShare float64 `yaml:"quota_short_window_max_share"`
 }
 
 // IsEnabled reports whether the supervisor should run. Nil means yes: the
