@@ -56,9 +56,12 @@ the given slot=instance pairs. <twin-id> is an ID shown by 'krk twin list'.`,
 				}
 				bindings[k] = v
 			}
-			data, _, err := api.Put("/twins/"+args[0]+"/bindings",
+			data, status, err := api.Put("/twins/"+args[0]+"/bindings",
 				map[string]any{"adapter_bindings": bindings})
 			if err != nil {
+				return err
+			}
+			if err := refused("set bindings on twin "+args[0], data, status, "`krk twin bindings "+args[0]+"` shows the slots the twin has now"); err != nil {
 				return err
 			}
 			client.PrintOutput(data, output)
@@ -87,10 +90,13 @@ func twinCreateCmd() *cobra.Command {
 			default:
 				return fmt.Errorf("invalid --kind %q: use person, team or organization, e.g. `krk twin create --name \"Ada\" --kind person`", kind)
 			}
-			data, _, err := api.Post("/twins", map[string]string{
+			data, status, err := api.Post("/twins", map[string]string{
 				"name": name, "kind": kind, "domain": domain,
 			})
 			if err != nil {
+				return err
+			}
+			if err := refused("create twin", data, status, "`krk domain list` shows the domains a twin can work in"); err != nil {
 				return err
 			}
 			client.PrintOutput(data, output)

@@ -43,13 +43,16 @@ func memoryRecallCmd() *cobra.Command {
 				}
 				tiers = []string{tier}
 			}
-			data, _, err := api.Post("/memory/recall", map[string]any{
+			data, status, err := api.Post("/memory/recall", map[string]any{
 				"agent_id": agentID,
 				"query":    query,
 				"tiers":    tiers,
 				"top_k":    topK,
 			})
 			if err != nil {
+				return err
+			}
+			if err := refused("recall memory", data, status, "`krk audit --output json` shows the agent_id values that exist"); err != nil {
 				return err
 			}
 			client.PrintOutput(data, output)
