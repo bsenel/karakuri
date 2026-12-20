@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
@@ -740,7 +741,22 @@ func Load(path string) (*Config, error) {
 	ensureGitHubToken()
 	resolveEnvRefs(&cfg)
 	overrideFromEnv(&cfg)
+	if err := validate(&cfg); err != nil {
+		return nil, err
+	}
 	return &cfg, nil
+}
+
+// validate refuses values no default could stand in for. Each condition is
+// written as "not inside the range" so that NaN is refused too.
+func validate(cfg *Config) error {
+	if m := cfg.Reconcile.QuotaProjectionMargin; !(m >= 0 && m < 1) {
+		return fmt.Errorf("reconcile.quota_projection_margin: %v is outside [0,1)", m)
+	}
+	if s := cfg.Reconcile.QuotaShortWindowMaxShare; !(s >= 0 && s <= 1) {
+		return fmt.Errorf("reconcile.quota_short_window_max_share: %v is outside [0,1]", s)
+	}
+	return nil
 }
 
 // ensureGitHubToken populates GITHUB_TOKEN from `gh auth token` when the
