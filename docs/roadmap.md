@@ -7509,7 +7509,7 @@ loop, whose restart re-reads them.
 - `go test ./...` passes.
 
 **What this is not.** It does not change what an approval after third-party
-text buys (Phase 46, Planned), nor refuse an answer to a superseded
+text buys (Phase 46, Completed), nor refuse an answer to a superseded
 checkpoint, which is built (Phase 40, `internal/feature/checkpoint/service.go:195-197`).
 It does not bind approvals to a call id across runs in the API; the sources
 name that neighbour and this phase leaves it to step 1's findings.
@@ -7598,7 +7598,10 @@ model, and an empty model cannot be compared (report part 5 C3).
 **Steps.**
 1. **Report the requested id.** Each adapter that wraps one configured model
    answers `Model() string` with it (`internal/platform/llm/*.go`), so the
-   row stops being empty.
+   row stops being empty. The Claude API path sends `providers.claude_model`.
+   The CLI fallback picks its own model and ignores that setting, so there the
+   requested id stays empty unless the CLI reports one: the row must not name
+   a model that may not have been used.
 2. **Store the answered id.** Add the response's model id to
    `CompletionResponse` where the provider returns one (the API paths would
    need a call that returns the response, not `GenerateFromSinglePrompt`;
@@ -7607,8 +7610,8 @@ model, and an empty model cannot be compared (report part 5 C3).
    tests).
 
 **Acceptance.**
-- A test with the real `ClaudeProvider` type writes a non-empty `Model` to
-  the audit row.
+- A test with the real `ClaudeProvider` type, on its API path, writes a
+  non-empty `Model` to the audit row.
 - A test with a fake provider that answers with a different model id writes
   that id to the audit row beside the requested one.
 - `go test ./...` passes, including `test/integration/openapi_schemas_test.go`
