@@ -43,9 +43,12 @@ compared without reading the file the server was started with.`,
 		Example: `  krk quota config
   krk quota config --output json`,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			data, _, err := api.Get("/quota")
+			data, status, err := api.Get("/quota")
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("get quota config: %s", refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil
@@ -63,9 +66,12 @@ func quotaShowCmd() *cobra.Command {
 Reading usage does not consume any of it.`,
 		Example: `  krk quota show --twin t_7f2a`,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			data, _, err := api.Get("/quota/usage?twin=" + url.QueryEscape(twin))
+			data, status, err := api.Get("/quota/usage?twin=" + url.QueryEscape(twin))
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("get quota usage of twin %s: %s", twin, refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil

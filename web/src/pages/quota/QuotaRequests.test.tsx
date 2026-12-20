@@ -41,12 +41,39 @@ describe('QuotaRequests', () => {
     render(<QuotaRequests />);
     await waitFor(() => expect(screen.getByText('a long migration')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve llm-tokens for twin-1' }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
         'you can only approve a raise for a subject you already hold',
       ),
     );
+  });
+
+  // Every row has the same visible buttons, so the name is what says which one
+  // a button decides.
+  it('names the tier and the subject on each row button', async () => {
+    const second = { ...pending, id: 'r2', subject: 'twin-2', name: 'adapter' };
+    const override = { subject: 'twin-3', name: 'capability', cap: 2000 };
+    get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/quota/requests'
+          ? [pending, second]
+          : path === '/quota/overrides'
+            ? [override]
+            : [],
+      ),
+    );
+
+    render(<QuotaRequests />);
+    for (const name of [
+      'Approve llm-tokens for twin-1',
+      'reject llm-tokens for twin-1',
+      'Approve adapter for twin-2',
+      'reject adapter for twin-2',
+      'revoke capability for twin-3',
+    ]) {
+      expect(await screen.findByRole('button', { name })).toBeInTheDocument();
+    }
   });
 
   it('labels the requests table', async () => {

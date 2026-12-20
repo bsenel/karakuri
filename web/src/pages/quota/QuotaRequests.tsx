@@ -149,11 +149,16 @@ export function QuotaRequests() {
             render: (r) =>
               r.status === 'pending' && mayDecide ? (
                 <div className="row">
-                  <button disabled={busy === r.id} onClick={() => void decide(r.id, true)}>
+                  <button
+                    aria-label={`Approve ${r.name} for ${r.subject}`}
+                    disabled={busy === r.id}
+                    onClick={() => void decide(r.id, true)}
+                  >
                     Approve
                   </button>
                   <button
                     className="linklike small"
+                    aria-label={`reject ${r.name} for ${r.subject}`}
                     disabled={busy === r.id}
                     onClick={() => void decide(r.id, false)}
                   >
@@ -199,6 +204,7 @@ export function QuotaRequests() {
               mayDecide ? (
                 <button
                   className="linklike small"
+                  aria-label={`revoke ${o.name} for ${o.subject}`}
                   disabled={busy === o.subject + o.name}
                   onClick={() => void revoke(o)}
                 >

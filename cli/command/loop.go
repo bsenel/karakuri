@@ -81,9 +81,12 @@ with krk checkpoint get <id>, then decide with krk loop resume <loop-id>.`,
 		Example: `  krk loop status loop_123`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Get("/loops/" + args[0] + "/status")
+			data, status, err := api.Get("/loops/" + args[0] + "/status")
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("get status of loop %s: %s", args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil

@@ -138,11 +138,19 @@ export function QuotaSettings() {
               <div className="grow" />
               {mayEdit && c.editable && (
                 <>
-                  <button className="linklike small" onClick={() => setEditing(tier.name)}>
+                  <button
+                    className="linklike small"
+                    aria-label={`change ${tier.label} limit`}
+                    onClick={() => setEditing(tier.name)}
+                  >
                     change
                   </button>
                   {row && (
-                    <button className="linklike small" onClick={() => void reset(tier.name)}>
+                    <button
+                      className="linklike small"
+                      aria-label={`reset to configured: ${tier.label} limit`}
+                      onClick={() => void reset(tier.name)}
+                    >
                       reset to configured
                     </button>
                   )}
@@ -157,6 +165,7 @@ export function QuotaSettings() {
             {editing === tier.name && (
               <EditForm
                 name={tier.name}
+                label={tier.label}
                 current={inForce}
                 onDone={() => {
                   setEditing(null);
@@ -187,11 +196,19 @@ export function QuotaSettings() {
           <div className="grow" />
           {mayEdit && c.editable && (
             <>
-              <button className="linklike small" onClick={() => setEditing('request')}>
+              <button
+                className="linklike small"
+                aria-label="change Request rate limit"
+                onClick={() => setEditing('request')}
+              >
                 change
               </button>
               {stored.has('request') && (
-                <button className="linklike small" onClick={() => void reset('request')}>
+                <button
+                  className="linklike small"
+                  aria-label="reset to configured: Request rate limit"
+                  onClick={() => void reset('request')}
+                >
                   reset to configured
                 </button>
               )}
@@ -228,12 +245,14 @@ export function QuotaSettings() {
 
 function EditForm({
   name,
+  label,
   current,
   onDone,
   onCancel,
   onError,
 }: {
   name: string;
+  label: string;
   current: number;
   onDone: () => void;
   onCancel: () => void;
@@ -260,7 +279,12 @@ function EditForm({
   };
 
   return (
-    <div className="row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+    <div
+      className="row"
+      role="group"
+      aria-label={`Edit ${label} limit`}
+      style={{ marginTop: 8, flexWrap: 'wrap' }}
+    >
       <input
         type="number"
         value={cap}
@@ -321,7 +345,12 @@ function RateForm({
   };
 
   return (
-    <div className="row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+    <div
+      className="row"
+      role="group"
+      aria-label="Edit Request rate limit"
+      style={{ marginTop: 8, flexWrap: 'wrap' }}
+    >
       <label className="small muted">
         per minute
         <input
