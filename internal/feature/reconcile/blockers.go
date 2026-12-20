@@ -173,7 +173,9 @@ func (s *Service) noteBlockers(st *reconcile.State, outcome reconcile.Outcome, f
 	obj := string(outcome.ObjectiveID)
 
 	// A deferral is shown and changes nothing else.
-	if outcome.Deferred == "budget_exhausted" || outcome.Deferred == "provider_rate_limited" || outcome.Deferred == outcomeWaitingForQuota {
+	switch outcome.Deferred {
+	case "budget_exhausted", "provider_rate_limited", outcomeWaitingForQuota,
+		reconcile.DeferredQuotaReserved, reconcile.DeferredQuotaWindowFull:
 		raiseBlocker(st, reconcile.BlockerDeferredQuota, obj, at)
 		return nil
 	}

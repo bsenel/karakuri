@@ -233,7 +233,8 @@ func (s *Service) refusalsAndBlocks(ctx context.Context, obj objective.Objective
 			}
 		}
 		if latest != nil {
-			if latest.Deferred == string(digest.BlockQuota) {
+			switch latest.Deferred {
+			case string(digest.BlockQuota), reconcile.DeferredQuotaReserved, reconcile.DeferredQuotaWindowFull:
 				blocks = append(blocks, digest.Block{Kind: digest.BlockQuota, Reason: latest.Deferred, At: latest.StartedAt, Until: latest.DeferredUntil})
 			}
 			if latest.Drift.Blind {

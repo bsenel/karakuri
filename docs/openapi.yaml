@@ -295,7 +295,7 @@ paths:
       - name: kind
         in: query
         required: false
-        description: Filter by event kind.
+        description: Filter by event kind. A pass the provider quota held writes one quota_deferral row.
         schema:
           type: string
       - name: provider
@@ -7706,6 +7706,7 @@ components:
         criteria_met:
           type: number
         deferred:
+          description: Why a pass that was due did not spend, empty when it did. One of budget_exhausted, waiting_for_quota, provider_rate_limited, stopped, quota_reserved (a stream below reconcile.quota_reserve_priority held because a quota window is projected to run out) or quota_window_full (a quota window of at most 24h is above reconcile.quota_short_window_max_share).
           type: string
         deferred_until:
           format: date-time
