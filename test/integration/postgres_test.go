@@ -23,12 +23,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bsenel/karakuri/internal/core/twin"
+	"github.com/bsenel/karakuri/internal/feature/migrate"
 	platformdb "github.com/bsenel/karakuri/internal/platform/db"
 	"github.com/bsenel/karakuri/internal/platform/db/schema"
 	platmem "github.com/bsenel/karakuri/internal/platform/memory"
 	"github.com/bsenel/karakuri/internal/platform/storage"
-	"github.com/bsenel/karakuri/internal/core/twin"
-	"github.com/bsenel/karakuri/internal/feature/migrate"
 )
 
 func pgDSN(t *testing.T) string {

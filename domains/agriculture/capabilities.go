@@ -25,12 +25,12 @@ func agricultureCapabilities() []capability.Capability {
 			OutputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"moisture_pct": prop("number", "Volumetric water content percentage"),
-					"ph":           prop("number", "Soil pH value"),
-					"nitrogen_ppm": prop("number", "Nitrogen concentration in ppm"),
+					"moisture_pct":   prop("number", "Volumetric water content percentage"),
+					"ph":             prop("number", "Soil pH value"),
+					"nitrogen_ppm":   prop("number", "Nitrogen concentration in ppm"),
 					"phosphorus_ppm": prop("number", "Phosphorus concentration in ppm"),
-					"potassium_ppm": prop("number", "Potassium concentration in ppm"),
-					"timestamp":    prop("string", "ISO-8601 observation timestamp"),
+					"potassium_ppm":  prop("number", "Potassium concentration in ppm"),
+					"timestamp":      prop("string", "ISO-8601 observation timestamp"),
 				},
 			},
 		},
@@ -42,9 +42,9 @@ func agricultureCapabilities() []capability.Capability {
 			InputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"latitude":       prop("number", "Farm latitude in decimal degrees"),
-					"longitude":      prop("number", "Farm longitude in decimal degrees"),
-					"forecast_days":  prop("integer", "Number of forecast days to retrieve (1-14)"),
+					"latitude":      prop("number", "Farm latitude in decimal degrees"),
+					"longitude":     prop("number", "Farm longitude in decimal degrees"),
+					"forecast_days": prop("integer", "Number of forecast days to retrieve (1-14)"),
 				},
 				Required: []string{"latitude", "longitude"},
 			},
@@ -67,9 +67,9 @@ func agricultureCapabilities() []capability.Capability {
 			InputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"field_id":    prop("string", "Field identifier"),
-					"crop_type":   prop("string", "Type of crop being assessed"),
-					"image_sha":   prop("string", "Optional SHA of drone/satellite image artifact"),
+					"field_id":  prop("string", "Field identifier"),
+					"crop_type": prop("string", "Type of crop being assessed"),
+					"image_sha": prop("string", "Optional SHA of drone/satellite image artifact"),
 				},
 				Required: []string{"field_id", "crop_type"},
 			},
@@ -127,10 +127,10 @@ func agricultureCapabilities() []capability.Capability {
 			OutputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"schedule":        prop("array", "Array of scheduled irrigation events"),
-					"total_water_m3":  prop("number", "Total water volume in cubic metres"),
-					"efficiency_pct":  prop("number", "Estimated water-use efficiency"),
-					"next_event":      prop("string", "ISO-8601 timestamp of next irrigation"),
+					"schedule":       prop("array", "Array of scheduled irrigation events"),
+					"total_water_m3": prop("number", "Total water volume in cubic metres"),
+					"efficiency_pct": prop("number", "Estimated water-use efficiency"),
+					"next_event":     prop("string", "ISO-8601 timestamp of next irrigation"),
 				},
 			},
 		},
@@ -169,21 +169,21 @@ func agricultureCapabilities() []capability.Capability {
 			InputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"field_id":        prop("string", "Field identifier"),
-					"zone_id":         prop("string", "Target zone"),
-					"treatment_type":  prop("string", "Type: fertilizer | pesticide | herbicide | fungicide"),
-					"product_id":      prop("string", "Product SKU or identifier"),
-					"rate_kg_ha":      prop("number", "Application rate in kg per hectare"),
+					"field_id":       prop("string", "Field identifier"),
+					"zone_id":        prop("string", "Target zone"),
+					"treatment_type": prop("string", "Type: fertilizer | pesticide | herbicide | fungicide"),
+					"product_id":     prop("string", "Product SKU or identifier"),
+					"rate_kg_ha":     prop("number", "Application rate in kg per hectare"),
 				},
 				Required: []string{"field_id", "zone_id", "treatment_type", "product_id", "rate_kg_ha"},
 			},
 			OutputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"success":          prop("boolean", "Whether treatment was applied successfully"),
-					"area_treated_ha":  prop("number", "Area covered in hectares"),
-					"product_used_kg":  prop("number", "Actual product quantity used"),
-					"applied_at":       prop("string", "ISO-8601 application timestamp"),
+					"success":         prop("boolean", "Whether treatment was applied successfully"),
+					"area_treated_ha": prop("number", "Area covered in hectares"),
+					"product_used_kg": prop("number", "Actual product quantity used"),
+					"applied_at":      prop("string", "ISO-8601 application timestamp"),
 				},
 			},
 		},
@@ -196,7 +196,7 @@ func agricultureCapabilities() []capability.Capability {
 			InputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"field_id":        prop("string", "Field identifier"),
+					"field_id":         prop("string", "Field identifier"),
 					"target_tonnes_ha": prop("number", "Target yield threshold in tonnes per hectare"),
 					"actual_tonnes_ha": prop("number", "Actual or forecasted yield for comparison"),
 				},
@@ -205,9 +205,9 @@ func agricultureCapabilities() []capability.Capability {
 			OutputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"met":           prop("boolean", "Whether the target was met"),
-					"variance_pct":  prop("number", "Percentage variance from target (positive = over)"),
-					"grade":         prop("string", "Performance grade: excellent | on_target | below_target | critical"),
+					"met":          prop("boolean", "Whether the target was met"),
+					"variance_pct": prop("number", "Percentage variance from target (positive = over)"),
+					"grade":        prop("string", "Performance grade: excellent | on_target | below_target | critical"),
 				},
 			},
 		},

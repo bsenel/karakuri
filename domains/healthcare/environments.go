@@ -12,10 +12,10 @@ import (
 // no-op default implementations:
 //
 //   - healthcare.env.ehr        — Electronic Health Records (problem list, meds,
-//                                  allergies, vitals, encounter notes)
+//     allergies, vitals, encounter notes)
 //   - healthcare.env.lab        — Laboratory information system (orders, results)
 //   - healthcare.env.guidelines — Clinical-guideline reference store (NICE, ATS,
-//                                  NCCN, etc.) consumed at the verify step
+//     NCCN, etc.) consumed at the verify step
 //
 // Real EHR/lab adapters belong in the tools registry (versioncontrol-style
 // slots could be added in a follow-up). For now the pack ships pluggable
