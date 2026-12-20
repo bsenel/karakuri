@@ -31,7 +31,7 @@ func researchCmd() *cobra.Command {
 			if sources != "" {
 				srcs = strings.Split(sources, ",")
 			}
-			data, _, err := api.Post("/research", map[string]any{
+			data, status, err := api.Post("/research", map[string]any{
 				"twin_id":      twinID,
 				"objective_id": objectiveID,
 				"agent_id":     agentID,
@@ -40,6 +40,9 @@ func researchCmd() *cobra.Command {
 				"depth":        depth,
 			})
 			if err != nil {
+				return err
+			}
+			if err := refused("research "+args[0], data, status, "`krk twin list` and `krk objective list` show the IDs for --twin and --objective"); err != nil {
 				return err
 			}
 			client.PrintOutput(data, output)

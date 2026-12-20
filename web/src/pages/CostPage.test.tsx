@@ -41,6 +41,20 @@ describe('ChartState', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('names the request that failed when the card says what it shows', () => {
+    render(
+      <ChartState
+        fetched={fetched({ error: 'database unavailable' })}
+        empty
+        emptyText="Nothing to attribute."
+        what="spend per day"
+      >
+        <p>chart</p>
+      </ChartState>,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load spend per day: database unavailable');
+  });
+
   it('says nothing was recorded once the answer is known to be empty', () => {
     render(
       <ChartState fetched={fetched({ data: [] })} empty emptyText="Nothing to attribute.">
