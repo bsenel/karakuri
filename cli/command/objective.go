@@ -118,6 +118,16 @@ func refusal(data []byte, status int) string {
 	return fmt.Sprintf("HTTP %d: %s", status, strings.TrimSpace(string(data)))
 }
 
+// refused is the error for a request the server answered with a 4xx or 5xx:
+// what was attempted, why the server said no, and the command that shows the
+// right input. It returns nil for a status below 400.
+func refused(what string, data []byte, status int, hint string) error {
+	if status < http.StatusBadRequest {
+		return nil
+	}
+	return fmt.Errorf("%s: %s\n%s", what, refusal(data, status), hint)
+}
+
 func objectiveGetCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "get <id>",
