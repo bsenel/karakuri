@@ -192,6 +192,51 @@ All read 2026-12-20. "Relay" means a fetch agent's report.
 ## What they ask for and complain about
 
 <!-- p2:start -->
+Method note for part 2. Pages were read through a fetch agent that returns a model-written report, not raw bytes. A sentence in quotation marks is one the agent returned as verbatim and is graded [Q] on that basis. Rows the agent marked as coming from a summary are graded [E]. Nothing was built, run or tested. Extends part 2 of [discovery-2026-11-29](discovery-2026-11-29.md) and does not repeat its threads.
+
+### Item 1: tool failure recorded as success, third organisation
+
+Searches (read 2026-12-20, listings, primary): openai-agents-python (40 results), langgraph (5), crewAI (154), microsoft/agent-framework (76), pydantic-ai (230), all `tool error success`, sorted by reactions. Observed: langgraph and crewAI gave nothing on topic in the top results (langgraph #8102 and #8026 are approval threads; crewAI's top hits are old format bugs). Two pydantic-ai hits are near: #2586 "More flexible tool exception handling" (7 reactions, 11 comments, closed) and #1189 "Support for returning response directly from tool" (13 reactions); neither was opened, so they are listed as candidates only. [E]
+
+**openai/openai-agents-python #6735**, https://api.github.com/repos/openai/openai-agents-python/issues/6735 and /comments?per_page=100, read 2026-12-20, full text, primary.
+- Title: "Feature: per-call tool execution records on run results (did the tool run, and how did it end?)". Opened 2026-12-14 by `pushkardg` (author association NONE). Open, Backlog. Label enhancement. 0 reactions. 13 comments from five people. [Q] title
+- Maintainer answer: none from an owner or member. The first comment is by `markstuart-oai` (CONTRIBUTOR, posted through the "ChatGPT Codex Connector" app): "I'd start with a read-only record of what the runner observed." [Q]
+- Bots and AI: four comments (markstuart-oai once, rikkoradcliff three times) carry the "ChatGPT Codex Connector" app in their metadata. That is a channel, not a statement by the person. Nobody discloses AI help in words. [E]
+- Linked: #6415 (closed), #1305, #6526, #6619, #6751. No duplicate claimed. [E]
+- The point: "This came up when #6415 was closed: a cancelled tool may still finish, so the outcome should be checked before retrying." [Q] A commenter adds: "please keep **unknown** as a first-class outcome, distinct from both `failed` and `cancelled`." [Q] Another: "That's the line I'd draw: retry the lookup, not the write." [Q]
+- Observed: the thread is not "failure shown as success". It is the next step: a run cannot say whether a tool call ran and how it ended, so a retry may repeat a side effect. One contributor reports the author's own patch "marked the parent call as `succeeded` while the child was still waiting." [Q] So a wrong "succeeded" is the bug the thread tries to avoid.
+- Inferred: a third organisation (OpenAI's SDK users) asks for an honest per-call outcome with an explicit "unknown". Weak on reactions (0), but long (13 comments, five people over six days) and still live. For Karakuri: an action result should carry succeeded, failed, cancelled or unknown, and a retry of a cancelled write must check first.
+
+**microsoft/agent-framework #10756**, https://api.github.com/repos/microsoft/agent-framework/issues/10756 and /comments, read 2026-12-20, full text, primary.
+- Title: "Python: [Bug]: AG-UI message adapters drop tool-result error status across both serialization directions". Opened 2026-12-14 by `chuzhitairan` (NONE). Open, Backlog. Labels python, triage. 0 reactions. 1 comment, by the author. No maintainer answer. [Q] title
+- AI: the body has an "AI Assistance Disclosure" section; the comment repeats it: "Generative AI tooling assisted with analyzing recent `main` changes, drafting this issue report, and preparing a minimal fix and unit tests". [Q]
+- The point: round-tripping a failed tool result through AG-UI should keep the error flag; today it is dropped in both directions. The author writes "Round-tripping a failed tool result through AG-UI preserves `content.exception is not None`" under Expected Behavior. [Q]
+- Inferred: this is the closest match to "tool failure recorded as success" in a third vendor's tracker (Microsoft), but it is one AI-assisted individual, unanswered. It counts as the third organisation for the pattern at low strength.
+
+Result for item 1: three organisations beyond n8n now show the pattern in some form (Google ADK #8210, from the last cycle; OpenAI #6735; Microsoft #10756). All have 0 reactions. Recurrence is real, strength is low.
+
+### Item 5: sweep of microsoft/agent-framework (issues created since 2026-10-01, by reactions)
+
+https://api.github.com/search/issues?q=repo:microsoft/agent-framework+is:issue+created:%3E%3D2026-10-01&sort=reactions&order=desc&per_page=15, read 2026-12-20, listing, primary. 594 issues. The agent read rows 1, 2 and 15 verbatim; the other rows come from its summary [E].
+
+| # | Title (paraphrased) | State | Comments | Reactions |
+|---|---|---|---|---|
+| 10681 | .NET: `configureIsolation` on the in-memory session store is ignored outside hosting endpoints (regression) | open | 1 | 7 |
+| 10684 | .NET: session key partitioning and isolation options for a custom session store | open | 0 | 5 |
+| 10411 | report that a PyPI release is malicious | closed [E] | 5 [E] | 2 [E] |
+| 9130 | .NET: resumable human approvals for agents used as tools | open [E] | 1 [E] | 2 [E] |
+| 9889 | .NET: port the FIDES security model | open [E] | 2 [E] | 1 [E] |
+| 9656 | .NET: automatic rejection of unanswered approvals says "must not be retried" | closed | 2 | 1 |
+
+The most reacted has 7. Observed: of the top six, three are about sessions or approvals, which is on topic. Inferred: as in ADK, reactions rank nothing by strength; the sweep gives recurrence only. Two on-topic themes: session isolation between users (#10681, #10684, both by one author, `marcominerva`) and approvals that resume or expire (#9130, #9656).
+
+**Top on-topic thread read in full: #9656**, https://api.github.com/repos/microsoft/agent-framework/issues/9656 and /comments, read 2026-12-20, full text, primary.
+- Title: `.NET: automatic rejection of unanswered approvals tells the model the call "must not be retried"`. Opened 2026-10-23 by `tdoman` (NONE). Closed as completed 2026-11-04 by `westey-m` (COLLABORATOR, also assignee). 1 reaction. 2 comments, both the maintainer. No AI disclosure. Links: ADR 0045, #9152, dotnet/extensions #7783 and #7784. [E]
+- The point: "No approver made a decision, and the model is told not to do what the ADR says it may do." [Q] The ADR line the author quotes: "An answer arriving after a successful automatic rejection cannot authorize the old call." [Q]
+- Maintainer answer: "The change in MEAI has been reverted, and will be in the next release." [Q] Samples will carry a reason that tells the agent what to do.
+- Inferred: a fourth vendor (Microsoft) with a thread on an approval that expires or goes unanswered, fixed by the maintainer in twelve days. The user's point is that a timeout is not a refusal: an unanswered approval must not be recorded as a decision. This supports Phase 50's mechanism, from a different angle (expiry), and shows a maintainer who answers.
+
+Commit point: items 1 and 5 done.
 <!-- p2:end -->
 
 ## Competitive teardown
