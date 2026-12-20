@@ -126,4 +126,48 @@ describe('AuditPage', () => {
     const region = await screen.findByRole('region', { name: 'Audit events' });
     expect(region).toContainElement(await screen.findByRole('button', { name: /ev-1/ }));
   });
+
+  it('offers every kind that krk audit documents, after all', async () => {
+    get.mockResolvedValue([]);
+
+    renderPage();
+    await screen.findByText(/No audit events yet/);
+    const options = Array.from(screen.getByRole('combobox').querySelectorAll('option'));
+    expect(options.map((o) => o.textContent)).toEqual([
+      'all', 'execute', 'escalation', 'approval', 'modification', 'rejection', 'authz_denied',
+      'promotion', 'demotion', 'stop', 'baseline', 'target', 'measurement',
+      'run_end', 'plan', 'refusal', 'supersession',
+    ]);
+  });
+
+  it('says when since is incomplete, and leaves it out of the request', async () => {
+    get.mockResolvedValue([]);
+
+    render(<MemoryRouter initialEntries={['/audit?since=2026-06-01']}><AuditPage /></MemoryRouter>);
+    // Nothing was filtered, so this is the unfiltered empty state.
+    expect(await screen.findByText(/No audit events yet/)).toBeInTheDocument();
+    const input = screen.getByPlaceholderText('2026-06-01T00:00:00Z');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAttribute('aria-describedby', 'audit-since-hint');
+    expect(document.getElementById('audit-since-hint')).toHaveTextContent(
+      'Since is not a complete timestamp, so it is not applied. Example: 2026-06-01T00:00:00Z',
+    );
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith('/audit?limit=100');
+  });
+
+  it('sends a complete since, offset included, without a warning', async () => {
+    get.mockResolvedValue([]);
+
+    renderPage();
+    await screen.findByText(/No audit events yet/);
+    const input = screen.getByPlaceholderText('2026-06-01T00:00:00Z');
+    fireEvent.change(input, { target: { value: '2026-06-01T00:00:00+02:00' } });
+
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith('/audit?since=2026-06-01T00%3A00%3A00%2B02%3A00&limit=100'),
+    );
+    expect(input).toHaveAttribute('aria-invalid', 'false');
+    expect(document.getElementById('audit-since-hint')).not.toBeInTheDocument();
+  });
 });

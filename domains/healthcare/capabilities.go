@@ -34,13 +34,13 @@ func healthcareCapabilities() []capability.Capability {
 			OutputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"heart_rate_bpm":      prop("number", "Heart rate in beats per minute"),
-					"systolic_bp_mmhg":    prop("number", "Systolic blood pressure"),
-					"diastolic_bp_mmhg":   prop("number", "Diastolic blood pressure"),
-					"spo2_pct":            prop("number", "Peripheral capillary oxygen saturation %"),
-					"temperature_c":       prop("number", "Body temperature in Celsius"),
-					"respiratory_rate":    prop("number", "Respiratory rate (breaths/min)"),
-					"observed_at":         prop("string", "ISO-8601 observation timestamp"),
+					"heart_rate_bpm":    prop("number", "Heart rate in beats per minute"),
+					"systolic_bp_mmhg":  prop("number", "Systolic blood pressure"),
+					"diastolic_bp_mmhg": prop("number", "Diastolic blood pressure"),
+					"spo2_pct":          prop("number", "Peripheral capillary oxygen saturation %"),
+					"temperature_c":     prop("number", "Body temperature in Celsius"),
+					"respiratory_rate":  prop("number", "Respiratory rate (breaths/min)"),
+					"observed_at":       prop("string", "ISO-8601 observation timestamp"),
 				},
 			},
 		},
@@ -61,9 +61,9 @@ func healthcareCapabilities() []capability.Capability {
 			OutputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"results":         prop("array", "Array of {test_code, value, unit, reference_range, flag}"),
-					"abnormal_count":  prop("integer", "Number of results outside reference range"),
-					"critical_count":  prop("integer", "Number of critical-value results"),
+					"results":        prop("array", "Array of {test_code, value, unit, reference_range, flag}"),
+					"abnormal_count": prop("integer", "Number of results outside reference range"),
+					"critical_count": prop("integer", "Number of critical-value results"),
 				},
 			},
 		},
@@ -82,10 +82,10 @@ func healthcareCapabilities() []capability.Capability {
 			OutputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"problem_list":   prop("array", "Active diagnoses with ICD-10 codes"),
-					"medications":    prop("array", "Active medications with dose + route"),
-					"allergies":      prop("array", "Documented allergies and reactions"),
-					"recent_visits":  prop("array", "Last N encounters with date + reason"),
+					"problem_list":  prop("array", "Active diagnoses with ICD-10 codes"),
+					"medications":   prop("array", "Active medications with dose + route"),
+					"allergies":     prop("array", "Documented allergies and reactions"),
+					"recent_visits": prop("array", "Last N encounters with date + reason"),
 				},
 			},
 		},
@@ -97,8 +97,8 @@ func healthcareCapabilities() []capability.Capability {
 			InputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"patient_id":    prop("string", "Patient identifier"),
-					"encounter_id":  prop("string", "Current encounter identifier"),
+					"patient_id":   prop("string", "Patient identifier"),
+					"encounter_id": prop("string", "Current encounter identifier"),
 				},
 				Required: []string{"patient_id"},
 			},
@@ -130,8 +130,8 @@ func healthcareCapabilities() []capability.Capability {
 			OutputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"candidates":  prop("array", "Ranked array of {diagnosis, icd10, probability, supporting, contradicting}"),
-					"red_flags":   prop("array", "Findings requiring immediate escalation"),
+					"candidates": prop("array", "Ranked array of {diagnosis, icd10, probability, supporting, contradicting}"),
+					"red_flags":  prop("array", "Findings requiring immediate escalation"),
 				},
 			},
 		},
@@ -167,17 +167,17 @@ func healthcareCapabilities() []capability.Capability {
 			InputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"patient_id":      prop("string", "Patient identifier"),
-					"risk_score":      prop("number", "Computed risk score"),
-					"red_flag_count":  prop("integer", "Count of red-flag findings"),
+					"patient_id":     prop("string", "Patient identifier"),
+					"risk_score":     prop("number", "Computed risk score"),
+					"red_flag_count": prop("integer", "Count of red-flag findings"),
 				},
 				Required: []string{"patient_id"},
 			},
 			OutputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"priority":   prop("string", "Priority level (esi-1 | esi-2 | esi-3 | esi-4 | esi-5)"),
-					"rationale":  prop("string", "Why this priority was chosen"),
+					"priority":  prop("string", "Priority level (esi-1 | esi-2 | esi-3 | esi-4 | esi-5)"),
+					"rationale": prop("string", "Why this priority was chosen"),
 				},
 			},
 		},
@@ -192,19 +192,19 @@ func healthcareCapabilities() []capability.Capability {
 			InputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"patient_id":  prop("string", "Patient identifier"),
-					"test_code":   prop("string", "Order code (LOINC / CPT)"),
-					"priority":    prop("string", "Urgency: routine | stat | timed"),
-					"indication":  prop("string", "Free-text clinical indication"),
+					"patient_id": prop("string", "Patient identifier"),
+					"test_code":  prop("string", "Order code (LOINC / CPT)"),
+					"priority":   prop("string", "Urgency: routine | stat | timed"),
+					"indication": prop("string", "Free-text clinical indication"),
 				},
 				Required: []string{"patient_id", "test_code", "indication"},
 			},
 			OutputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"order_id":      prop("string", "EHR order identifier"),
-					"status":        prop("string", "ordered | scheduled | declined"),
-					"submitted_at":  prop("string", "ISO-8601 submission timestamp"),
+					"order_id":     prop("string", "EHR order identifier"),
+					"status":       prop("string", "ordered | scheduled | declined"),
+					"submitted_at": prop("string", "ISO-8601 submission timestamp"),
 				},
 			},
 		},
@@ -217,9 +217,9 @@ func healthcareCapabilities() []capability.Capability {
 			InputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"patient_id":     prop("string", "Patient identifier"),
-					"diagnosis":      prop("string", "Working diagnosis driving the recommendation"),
-					"intervention":   prop("string", "Free-text proposed intervention"),
+					"patient_id":                prop("string", "Patient identifier"),
+					"diagnosis":                 prop("string", "Working diagnosis driving the recommendation"),
+					"intervention":              prop("string", "Free-text proposed intervention"),
 					"contraindications_checked": prop("boolean", "Whether contraindications were reviewed"),
 				},
 				Required: []string{"patient_id", "diagnosis", "intervention"},
@@ -252,9 +252,9 @@ func healthcareCapabilities() []capability.Capability {
 			OutputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"note_sha":     prop("string", "SHA of the persisted note artifact"),
-					"signed_by":    prop("string", "Author or attending name"),
-					"created_at":   prop("string", "ISO-8601 creation timestamp"),
+					"note_sha":   prop("string", "SHA of the persisted note artifact"),
+					"signed_by":  prop("string", "Author or attending name"),
+					"created_at": prop("string", "ISO-8601 creation timestamp"),
 				},
 			},
 		},
@@ -294,18 +294,18 @@ func healthcareCapabilities() []capability.Capability {
 			InputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"patient_id":    prop("string", "Patient identifier"),
-					"encounter_id":  prop("string", "Encounter identifier"),
-					"plan_sha":      prop("string", "SHA of the recommendation artifact"),
+					"patient_id":   prop("string", "Patient identifier"),
+					"encounter_id": prop("string", "Encounter identifier"),
+					"plan_sha":     prop("string", "SHA of the recommendation artifact"),
 				},
 				Required: []string{"patient_id", "plan_sha"},
 			},
 			OutputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"review_sha":   prop("string", "SHA of the persisted clinical_review artifact"),
-					"approved":     prop("boolean", "Whether the senior reviewer approves the plan"),
-					"comments":     prop("string", "Reviewer comments"),
+					"review_sha": prop("string", "SHA of the persisted clinical_review artifact"),
+					"approved":   prop("boolean", "Whether the senior reviewer approves the plan"),
+					"comments":   prop("string", "Reviewer comments"),
 				},
 			},
 		},
@@ -327,9 +327,9 @@ func healthcareCapabilities() []capability.Capability {
 			OutputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"summary":       prop("string", "De-identified clinical reasoning summary"),
-					"key_findings":  prop("array", "Structured findings list for retrieval"),
-					"sources":       prop("array", "Artifact SHAs cited by the summary"),
+					"summary":      prop("string", "De-identified clinical reasoning summary"),
+					"key_findings": prop("array", "Structured findings list for retrieval"),
+					"sources":      prop("array", "Artifact SHAs cited by the summary"),
 				},
 			},
 		},

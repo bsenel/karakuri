@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -42,6 +43,13 @@ run_end, plan, refusal, supersession, quota_deferral.`,
   krk audit --kind escalation --since 2026-10-01T00:00:00Z
   krk audit --objective <objective-id> --output json`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			// The server ignores a --since it cannot parse and answers with
+			// unfiltered rows, so refuse it before asking.
+			if since != "" {
+				if _, err := time.Parse(time.RFC3339, since); err != nil {
+					return fmt.Errorf("--since %q is not an RFC3339 timestamp; give a date, a time and a zone, e.g. `krk audit --since 2026-10-01T00:00:00Z`", since)
+				}
+			}
 			q := url.Values{}
 			if objectiveID != "" {
 				q.Set("objective_id", objectiveID)
@@ -80,9 +88,12 @@ run_end, plan, refusal, supersession, quota_deferral.`,
 			if encoded := q.Encode(); encoded != "" {
 				path += "?" + encoded
 			}
-			data, _, err := api.Get(path)
+			data, status, err := api.Get(path)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list audit entries: %s", refusal(data, status))
 			}
 			printList(c, data, "audit entries", "")
 			return nil
@@ -94,7 +105,7 @@ run_end, plan, refusal, supersession, quota_deferral.`,
 	cmd.Flags().StringVar(&provider, "provider", "", "Filter by the provider that drafted the plan")
 	cmd.Flags().StringVar(&model, "model", "", "Filter by the model that drafted the plan")
 	cmd.Flags().StringVar(&template, "template", "", "Filter by the template the objective was created from")
-	cmd.Flags().StringVar(&since, "since", "", "Show events on or after this RFC3339 timestamp, e.g. 2026-10-01T00:00:00Z; the server ignores any other format")
+	cmd.Flags().StringVar(&since, "since", "", "Show events on or after this RFC3339 timestamp, e.g. 2026-10-01T00:00:00Z; any other format is refused")
 	cmd.Flags().IntVar(&limit, "limit", 50, "Max entries to return, newest first; 0 asks for the server's default of 100")
 	cmd.Flags().BoolVar(&boundsViolation, "bounds-violation", false, "Show only entries that broke their authority bounds (--bounds-violation) or only those that kept them (--bounds-violation=false); omit it to show both")
 	cmd.Flags().BoolVar(&violationOnly, "violations-only", false, "Shorthand for --bounds-violation=true")

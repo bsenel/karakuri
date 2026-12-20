@@ -31,7 +31,7 @@ type noopAgricultureEnv struct {
 }
 
 func (e *noopAgricultureEnv) ID() environment.EnvironmentID { return e.id }
-func (e *noopAgricultureEnv) Domain() string                 { return "agriculture" }
+func (e *noopAgricultureEnv) Domain() string                { return "agriculture" }
 
 func (e *noopAgricultureEnv) Observe(_ context.Context, _ environment.ObservationQuery) (environment.Observation, error) {
 	return environment.Observation{

@@ -824,7 +824,14 @@ func (s *Service) settleActiveLoop(ctx context.Context, st *reconcile.State, obj
 		return true, false, false, s.store.SaveReconcileState(ctx, *st)
 	}
 
-	if metRequired(ls) {
+	// The escalated pass recorded no criteria, so what the approved loop went
+	// on to meet is read here, or its blocker outlives the fix.
+	converged = metRequired(ls)
+	tmpl, _ := featureloop.FindTemplate(s.domReg, obj.TemplateID)
+	_, window := blockerLimits(tmpl)
+	noteRecurrence(st, clearMetCriteria(st, ls.Criteria, converged, now), window, now)
+
+	if converged {
 		st.LastConvergedAt = &now
 		st.ScoreStreak = 0
 		s.applyCleanRun(ctx, st, obj, decl, ls.LoopID, ls.ReadThirdParty)

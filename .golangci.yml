@@ -44,3 +44,12 @@ linters:
         linters:
           - depguard
           - unused
+
+# An unformatted file on main fails every `gofmt -l .` check of a branch,
+# whatever the branch changed.
+formatters:
+  enable:
+    - gofmt
+  settings:
+    gofmt:
+      simplify: false

@@ -138,9 +138,12 @@ func containerListCmd(kind, short string) *cobra.Command {
 				}
 				q.Set("parent_id", parent)
 			}
-			data, _, err := api.Get("/containers?" + q.Encode())
+			data, status, err := api.Get("/containers?" + q.Encode())
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list %ss: %s\nCheck the server's log, then run 'krk %s list' again", containerNoun(kind), refusal(data, status), kind)
 			}
 			plural := kind + "s"
 			if kind == "org" {
@@ -175,6 +178,9 @@ func containerRenameCmd(kind, short string) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("rename %s %s: %s\nRun 'krk %s list' to see the names already taken, or 'krk %s rename --help' for the flags", containerNoun(kind), args[0], refusal(data, status), kind, kind)
+			}
 			client.PrintOutput(data, output)
 			saySucceeded(c, status, "%s %s renamed to %s", containerNoun(kind), args[0], name)
 			return nil
@@ -203,8 +209,12 @@ func containerDeleteCmd(kind, short string) *cobra.Command {
 			// A container with children is refused by the server rather than
 			// cascaded — deleting a tree would revoke access to everything
 			// under it in one call.
-			if _, _, err := api.Delete("/containers/" + id); err != nil {
+			data, status, err := api.Delete("/containers/" + id)
+			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("delete %s %s: %s\n%s", containerNoun(kind), args[0], refusal(data, status), deleteNextStep(kind, args[0], status))
 			}
 			client.PrintOutput([]byte(fmt.Sprintf("{%q:%q}", "deleted", id)), output)
 			// The id alone does not say what went; in the pretty format a line
@@ -220,6 +230,19 @@ func containerDeleteCmd(kind, short string) *cobra.Command {
 		cmd.Flags().StringVar(&org, "org", "", "Name of the organisation the team is in, from krk org list")
 	}
 	return cmd
+}
+
+// deleteNextStep says what to do about a refused delete. The server answers
+// 409 only for a container that still has children: an organisation holds teams
+// and subsidiaries, a team holds teams.
+func deleteNextStep(kind, name string, status int) string {
+	switch {
+	case status == http.StatusConflict && kind == "org":
+		return fmt.Sprintf("Delete or move what it holds first: `krk team list --org %s` shows its teams, and `krk org list` shows subsidiaries by their parent_id", name)
+	case status == http.StatusConflict && kind == "team":
+		return "Delete or move the teams inside it first; `krk team list` shows them by their parent_id"
+	}
+	return fmt.Sprintf("Run 'krk %s list' to see what still exists", kind)
 }
 
 // containerNoun is the word a line for a person uses for kind: "org" is
@@ -264,6 +287,9 @@ func teamMoveCmd() *cobra.Command {
 			data, status, err := api.Post("/containers/"+id+"/parent", map[string]any{"parent_id": parent})
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("move team %s to organisation %s: %s\nRun 'krk team list --org %s' to see the teams already there", args[0], toOrg, refusal(data, status), toOrg)
 			}
 			client.PrintOutput(data, output)
 			saySucceeded(c, status, "team %s is now in organisation %s", args[0], toOrg)
@@ -347,12 +373,18 @@ func setTwinContainers(c *cobra.Command, project, twin string, add bool) error {
 	if err != nil {
 		return err
 	}
+	if status >= http.StatusBadRequest {
+		action := "add twin " + twin + " to"
+		if !add {
+			action = "remove twin " + twin + " from"
+		}
+		return fmt.Errorf("%s project %s: %s\nRun 'krk project list' to check the project and 'krk twin list' to check the twin ID", action, project, refusal(data, status))
+	}
 	client.PrintOutput(data, output)
 	// The body lists the twin's scopes by ID; in the pretty format a line on
-	// stderr says, by the names typed, what changed. A refusal the client does
-	// not turn into an error must not read as success, so the status is
-	// checked first. Stdout is the same in every format.
-	if output == "pretty" && status < http.StatusBadRequest {
+	// stderr says, by the names typed, what changed. Stdout is the same in
+	// every format.
+	if output == "pretty" {
 		state := "now"
 		if !add {
 			state = "no longer"
@@ -371,9 +403,12 @@ func setTwinContainers(c *cobra.Command, project, twin string, add bool) error {
 // the caller can address are kept, and the server recomputes the rest.
 func twinContainerIDs(twin string) ([]string, error) {
 	q := url.Values{"resource_type": {"twin"}, "resource_id": {twin}}
-	data, _, err := api.Get("/containers/resources?" + q.Encode())
+	data, status, err := api.Get("/containers/resources?" + q.Encode())
 	if err != nil {
 		return nil, err
+	}
+	if status >= http.StatusBadRequest {
+		return nil, fmt.Errorf("read the projects and teams of twin %s: %s\nRun 'krk twin list' to check the twin ID", twin, refusal(data, status))
 	}
 	var body struct {
 		Scopes []string `json:"scopes"`
@@ -418,9 +453,12 @@ func resolveContainer(kind, name, parentID string) (string, error) {
 	if parentID != "" {
 		q.Set("parent_id", parentID)
 	}
-	data, _, err := api.Get("/containers?" + q.Encode())
+	data, status, err := api.Get("/containers?" + q.Encode())
 	if err != nil {
 		return "", err
+	}
+	if status >= http.StatusBadRequest {
+		return "", fmt.Errorf("look up %s %q: %s\nCheck the server's log, then run 'krk %s list' to see the names that exist", kind, name, refusal(data, status), kind)
 	}
 	var found []struct {
 		ID       string `json:"id"`

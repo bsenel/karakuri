@@ -57,9 +57,12 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 44    | Delivery That Shapes and Recovers Its Own Work | **Completed** |
 | 45    | The Repository's Own Checks Run Before a Delegated Push | **Completed** |
 | 46    | An Approval After Third-Party Text Buys One Action, Never a Rung | **Completed** |
-| 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41, 47 and 53 are Completed) | **Planned** |
+| 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41, 47 and 50 to 53 are Completed) | **Completed** |
 | 48    | Independent Groups Run in Parallel         | **Planned**   |
 | 49    | A Bound That Says No Delegation Is Kept     | **Completed** |
+| 50    | An Approved Action Is Re-checked When It Runs | **Planned** |
+| 51    | A Model Call Has One Deadline, Retries Included | **Planned** |
+| 52    | The Audit Row Records the Model That Answered | **Planned** |
 | 53    | Streams Plan Their Quota and Hand Off Through Checkpoints | **Planned** |
 
 
@@ -6959,10 +6962,12 @@ cycle should start immediately, independent of the cycle", are Phase 40 step
 13 as written, and stay there. This phase adds no mechanism for them.
 
 **The release gate.** `v0.1.0-alpha.1` is tagged once Phases 37, 38, 39, 40,
-41, 47 and 53 are all Completed on main. Delivery's order is unchanged; this phase
+41, 47, 50, 51, 52 and 53 are all Completed on main. Delivery's order is unchanged; this phase
 comes right after Phase 39 and before Phase 42. The owner pushes the tag.
 Releasing is the owner's decision, like merging. Phase 53 joined the gate on
 2026-12-13, when the owner said: "This Phase 53 must go in before the release."
+Phases 50 to 52 joined it on 2026-12-19, when the owner approved them: "We
+deliver them before the alpha release."
 
 **Why.** Read 2026-11-07. There is no development-mode bypass: every
 `/api/v1` route except the public group in `internal/api/server.go` (lines
@@ -7443,6 +7448,186 @@ not investigated.
 
 ---
 
+## Phase 50 — An Approved Action Is Re-checked When It Runs (Planned)
+
+**Kind: DEMAND.** From docs/research/discovery-2026-11-22.md, '## Fit and
+bets', ranking candidate 1 ('passes the bar'), resting on part 6 feasibility
+row F1, with the demand re-read and corrected in
+docs/research/discovery-2026-11-29.md, part 2 item 1. Two individuals and one
+thread closed as not planned ask for an approval bound to the action and run it
+was given for, or for authority re-checked after a wait:
+openai-agents-python #5413, "Approval decision transfers across runs when call
+ID is reused", open
+(https://github.com/openai/openai-agents-python/issues/5413, read 2026-11-27,
+[Q]); langgraph #8102, a pre-execution policy hook, closed not planned on
+2026-10-16 (https://github.com/langchain-ai/langgraph/issues/8102, read
+2026-11-27, [Q]/[E]); and Temporal forum t/19610 on authorization drift in
+long-running workflows (https://community.temporal.io/t/19610, read
+2026-11-27, title only). The demand is low to medium and does not rest on two
+organisations: t/19610 is one individual's design question, and #5413 is one
+bug report with no reactions and no maintainer reply.
+
+**Goal:** between an approval and the act, a loop re-checks the approved
+actions against the bounds as they are then, on both approve paths; a check
+that would now refuse them stops the act and the audit log says why, and an
+escalation the human already answered does not ask again.
+
+**Why.** Read at main ee81792 (docs/research/discovery-2026-11-29.md,
+'Verification of Phases 50 to 52'). Both approve paths act on the plan as
+decided: the restored one on `approved.observed, approved.plan`
+(`internal/feature/loop/runner.go:250-261`), deliberately, by Phase 40 step
+5; the in-process one falls through from the decision
+(`runner.go:333-378`) to `stepAct` (`:415`) with neither `stepObserve` nor
+`stepDecide` again. The bounds are read once per run start
+(`runner.go:121`, `:158`; `decide.go:92`). Nothing after the decision
+enforces them: the gateway charges quota, audits and passes `Bounds` to a
+pack's server (`internal/feature/gateway/gateway.go:113-121`, `:268-308`),
+and the software pack's server never reads them
+(`domains/software/mcp_server.go:73-95`); its act-time checks
+(`domains/software/environments.go:1032-1038`) catch a push to an undeclared
+branch or path after the fact. Re-running `DecideActions`
+(`internal/core/agent/limits.go:127`) on unchanged inputs would return the
+same escalation the human just answered, so the re-check must act on a
+refusal only. Not read: whether a running twin's bounds can change between
+approval and act; if they cannot, the re-check matters only for a restored
+loop, whose restart re-reads them.
+
+**Steps.**
+1. **Re-check before act, refusals only.** On both approve paths, run the
+   bounds as `SelectAgent` returns them now against the approved actions
+   (`DecideActions` in `internal/core/agent/limits.go`); act only if the
+   verdict does not refuse, and treat an escalation as already answered
+   (`internal/feature/loop/runner.go`, tests). Do not observe or reason
+   again: that would put a plan nobody saw in front of the approval (Phase 40
+   step 5).
+2. **Refuse with a reason.** A refusal writes an audit row naming the action
+   and the bound, and the run ends with a distinct outcome instead of acting
+   (`internal/feature/loop/runner.go`, tests).
+
+**Acceptance.**
+- `go test ./internal/feature/loop/...` holds a case where the bounds narrow
+  between approval and action and the action is not taken, one where nothing
+  changes and it is, and one where an approved escalation is not escalated
+  again.
+- `go test ./...` passes.
+
+**What this is not.** It does not change what an approval after third-party
+text buys (Phase 46, Completed), nor refuse an answer to a superseded
+checkpoint, which is built (Phase 40, `internal/feature/checkpoint/service.go:195-197`).
+It does not bind approvals to a call id across runs in the API; the sources
+name that neighbour and this phase leaves it to step 1's findings.
+
+---
+
+## Phase 51 — A Model Call Has One Deadline, Retries Included (Planned)
+
+**Kind: DEMAND.** From docs/research/discovery-2026-11-22.md, '## Fit and
+bets', ranking candidate 2 ('passes the bar'), resting on part 6 feasibility
+row F4, with the demand re-read and corrected in
+docs/research/discovery-2026-11-29.md, part 2 item 2. The phase rests mainly on
+Karakuri's own code, where one model call has no deadline, and not on user
+demand. One thread asks for a deadline on a provider call and its retries:
+BerriAI's litellm #49751, with no reactions, closed as completed on 2026-11-08.
+claude-code #110211 and #112366
+(https://github.com/anthropics/claude-code/issues/110211 and /112366, read
+2026-11-27, [Q]) are about hook, MCP and Bash timers, so they support only the
+general point that a configured timeout is honoured.
+
+**Goal:** each reason step's model calls, its rate-limit wait and retry and
+its parse retry included, run under one deadline, and a step that hits it
+ends with a timeout the loop's outcome names.
+
+**Why.** Read at main ee81792 (docs/research/discovery-2026-11-29.md,
+'Verification of Phases 50 to 52'): the retries live in the loop, not in
+`internal/platform/llm`: `internal/feature/loop/reason.go:100-116` calls the
+model, waits once on a rate limit (capped at 30 s, `:224-236`) and calls
+again, and `:135-150` calls a third time when the plan does not parse. None
+of these calls has a deadline: the loop runs on
+`s.track(context.Background(), id)` (`internal/feature/loop/service.go:453`),
+`internal/platform/agent/factory.go:80-85` passes that context unchanged,
+the CLI adapters end only with it (`claude_cli.go:73`, `gemini_cli.go:35`),
+and neither HTTP client Karakuri hands langchaingo (`customer.go:57-67`) nor
+langchaingo v0.1.15's own default (`httputil/transport.go:20-22`) sets a
+`Timeout`. Not read: the googleai client behind `gemini.go`.
+
+**Steps.**
+1. **One deadline per reason step.** In `internal/feature/loop/reason.go`,
+   derive one context with a deadline from a config value (default in
+   `config/default.yaml`) and run all of the step's `sc.agent.Run` calls and
+   the rate-limit wait under it.
+2. **Name the failure.** A deadline hit ends the iteration with a reason
+   that names the timeout, the way `reason.go:111-115` names a rate limit,
+   instead of a placeholder plan (`internal/feature/loop`, tests).
+
+**Acceptance.**
+- `go test ./internal/feature/loop/...` holds a case where a provider that
+  never answers is stopped at the deadline, and one where a rate-limited
+  call and its retry together exceed it.
+- `go test ./...` passes.
+
+**What this is not.** It does not add timeouts to tools, hooks or delegated
+CLIs, whose timeouts already sit in config, and it does not change retry
+counts or backoff.
+
+---
+
+## Phase 52 — The Audit Row Records the Model That Answered (Planned)
+
+**Kind: FRONTIER BET.** From docs/research/discovery-2026-11-22.md, '## Fit
+and bets', ranking candidate 3 ('passes the bar'), resting on part 6
+feasibility row F6. **The bet:** providers will answer a pinned model id with
+a different model, so an audit row that stores the id Karakuri asked for will
+misstate what decided. **Evidence:** the Google AI Studio changelog announces
+rerouting of `gemini-2.5-pro` from 2026-12-01 (entry dated 2026-11-02,
+https://aistudio.google.com/docs/changelog, read 2026-11-27, [E] extract, not
+quoted); one primary source. **What would prove it wrong:** no provider
+reroutes a pinned model id within the next two discovery cycles, or the audit
+row already stores the response's model id.
+
+**Goal:** the audit row's `Model`, empty today on every shipped adapter, is
+the model id the provider's response names, and a mismatch with the requested
+id is visible.
+
+**Why.** Read at main ee81792 (docs/research/discovery-2026-11-29.md,
+'Verification of Phases 50 to 52'): the audit row's `Model`
+(`internal/platform/storage/adapter.go:129-130`) is written from
+`Output.Model` (`internal/feature/loop/reason.go:168`, `runner.go:86`), which
+`internal/platform/agent/factory.go:111` and `:176-181` fill only from an
+optional `Model() string` method that no adapter in `internal/platform/llm`
+defines. On every shipped adapter the row's `Model` is therefore empty:
+neither the requested id (hard-coded at `claude.go:50`, `gemini.go:32`) nor
+the answered one, and no `CompletionResponse` carries the answered one
+(`provider.go:32-40`; `claude.go:99-106` uses `GenerateFromSinglePrompt`,
+which returns text only). Inferred: Phase 30's baselines compare runs by
+model, and an empty model cannot be compared (report part 5 C3).
+
+**Steps.**
+1. **Report the requested id.** Each adapter that wraps one configured model
+   answers `Model() string` with it (`internal/platform/llm/*.go`), so the
+   row stops being empty. The Claude API path sends `providers.claude_model`.
+   A CLI fallback, Claude's or Gemini's, is not told which model to use, so
+   there the requested id stays empty unless the CLI reports one: the row must
+   not name a model that may not have been used.
+2. **Store the answered id.** Add the response's model id to
+   `CompletionResponse` where the provider returns one (the API paths would
+   need a call that returns the response, not `GenerateFromSinglePrompt`;
+   whether langchaingo exposes the id was not read), and write it to the
+   audit row beside the requested id (`internal/platform/storage/adapter.go`,
+   tests).
+
+**Acceptance.**
+- A test with the real `ClaudeProvider` type, on its API path, writes a
+  non-empty `Model` to the audit row.
+- A test with a fake provider that answers with a different model id writes
+  that id to the audit row beside the requested one.
+- `go test ./...` passes, including `test/integration/openapi_schemas_test.go`
+  if an exported field changes.
+
+**What this is not.** It does not refuse a rerouted answer or pin models at
+the provider; whether a reroute should stop a run is a later question.
+
+---
+
 ## Phase 53 — Streams Plan Their Quota and Hand Off Through Checkpoints (Planned)
 
 **Goal:** the deployment manages its coding agent's quota on its own. It knows
@@ -7602,6 +7787,10 @@ These are enhancements found in this deployment's own telemetry and audit log, e
 | EB-014 | A pushed-refs bounds violation names the ref that moved but not the refs the action declared, so the audit log cannot say whether the action or its declaration was wrong | Read 2026-11-21, about 05:40Z. Observed: `krk audit export --from 2026-11-20T00:00:00Z --to 2026-11-21T00:00:00Z` (one export per read; it printed a single sha256 line followed by the records) holds 10 distinct `"Error":"bounds violation: ..."` values, all ending in `outside the action's declared refs` (the phrase appears 36 times in the export because the same text is copied into each record's `raw_output`): `karakuri/ux-2026-11-20` 4 (1 created, 3 moved), `karakuri/phase-40-step-06a-unmergeable-prs` 2 moved, and one each for `karakuri/tech-backlog-2026-11-20` (created), `karakuri/phase-40-step-10-proposal-streams-act`, `-step-09-quota-order`, `-step-09a-cut-off-pass-resumed` (created), `-step-08-quota-is-a-state` and `-step-07-endings-named` (moved). Four of the ten are the tip of the ux stream's own branch moving through four successive SHAs in the day, and one is this stream's own branch of that day being created; the stacked Phase 40 branches are the ones the delivery stream pushes. Observed in the code: `pushedRefsViolations` in `domains/software/pushed_refs.go` (lines 108 to 168) builds the message at line 164 from `refMove(ref, old, now)` plus the fixed suffix, and does not carry the `declared` set it received. Inferred, not verified: the pushes were made by the delegated agent inside the action (the check counts an undeclared ref only on local evidence from `madeByAction` or the pre-push log), and the action's `params.branch` named a different branch or none; whether each was a real stray push or a declaration that was too narrow was not determined, because the message and the audit record do not show the declared refs. Not measured: the `params.branch` of those actions (the plan records were not read), and whether any of the ten stopped a stream (`blocked`). | In `domains/software/pushed_refs.go`, append the sorted declared refs to the violation text (`, outside the action's declared refs (declared: none)` when empty) and carry them as a `declared_refs` field next to the violating refs in the failed action's state delta, so `krk audit` shows both sides. Verify by extending `pushed_refs_test.go` (the test around line 22 for an undeclared ref moved): the message and the delta name the declared refs, an empty declaration reads `declared: none`, and the existing cases for a declared ref that drops its tip and a deletion keep their text. On this deployment, after the next delegated action that trips the check: the audit record shows what was declared, which settles whether the declaration or the push was wrong. | S | Planned |
 | EB-015 | A twin-scoped telemetry snapshot loads whole `tool_events` rows, payload included, just to count them, and its execute read takes about 1.1 s every time | Observed (read 2026-11-30 05:42 UTC, `server.log`, days 2026-11-29 and 2026-11-30 to 06:33 local): 172 GORM `SLOW SQL` lines, 0 with `database is locked`; 104 at `gorm_storage.go` (39 at `:673`, 36 at `:688`), 62 at `gorm_reconcile.go`. The 39 at `:673` come in pairs about 1 s apart (the last one unpaired when read), from 12:22 on 2026-11-29 to 06:33 on 2026-11-30, often two pairs 1 to 2 minutes apart; in the 4 sampled (lines 93418 to 93428) each is `SELECT *` over `objective_id IN` 117 ids, 7 days back, `LIMIT 5000`, `ORDER BY created_at DESC`, one `kind = "escalation"` (38 to 39 rows, 369 to 410 ms) and one `kind = "execute"` (187 rows, 1080 to 1101 ms). That shape is `readAudit` in `internal/platform/telemetry/reader.go` (Limit 5000, 7-day default, scope of the twin's objectives), reached from `Reader.Snapshot`, which the MCP telemetry tool calls (`internal/api/handler/mcp.go:314`). Earlier build: line 92880 (`:688`, 10:35 on 2026-11-29) is an unscoped `kind = "execute"` read of 179 rows in 1342 ms, caller not identified. Inferred: each snapshot issues four such reads (approval and rejection stayed under the 200 ms threshold), and the cost grows with rows and the `payload_json` column, since only `CreatedAt`, `EscalationReason`, `Success` and `Capability` are used. Not measured: the query plan, payload sizes, the approval and rejection reads, which stream's pass asked for each snapshot, and whether any caller notices the delay; `krk audit`, objective, checkpoint and cost reads were dropped for time. | `internal/platform/storage` + `internal/platform/telemetry`: give `readAudit` a count path that selects only the columns it reads (or a `COUNT(*)`/`GROUP BY capability, success` query behind the storage adapter) instead of `ListToolEvents` with `Limit 5000`; consider a composite `(kind, created_at)` index in `db/schema`. Verify with a storage test that the counts match the current ones, and by re-counting `SLOW SQL` lines with this query shape over two days after a server start that follows the change. | S | Planned |
 | EB-016 | The review stream's judged criterion "reviewed" is not met when a pass finds nothing to review | Read 2026-12-12T08:43:34Z. From the handover, not my own reads: a `verify_failed` blocker on criterion `reviewed` of objective `52e5c102057df22c`, 150 attempts from 2026-12-06T18:29:38Z to 2026-12-12T05:30:15Z across loops `9d02d281ce779de7`, `6f34abcf18ee9e3f`, `8428b84b4ceb487e`, `4bdebccaa596d9ce`, `f14f7ae19c8e413a`, `421ccfa04a4f0f57`, `a8d3310bcc3bb3d0`, `0df976cc34d856c0`, `a22db0d82d350bcd`, `2750389755287cb4`, `5787c4304defe508`, `3a6f2b8b2d6df73f`, `cfcc2d857d84532e`, `d8a588bcd483b629`, `873ff19a5eca7c17`, `2ee6631127f7467e` and `1290a7e6ac191208`; per the handover, `f14f7ae19c8e413a`, `421ccfa04a4f0f57` and `cfcc2d857d84532e` each had only a plan row and a run-end row, because `prs_without_review` was empty. Observed in the code on origin/main (read at that time): `internal/feature/loop/verify.go` 403-409 returns false from `evaluateWithAgent` when `len(outcomes) == 0`, and the comment at 404-406 says asking anyway "invites a model to reason from the criterion's plausibility, which is how an objective scores well for having done nothing"; 422-431 passes `WorldState: nil` on purpose, because the start-of-iteration state is "the wrong half of a before-and-after judgement" (comment 424-427); 447-477 `renderOutcomes` shows the judge each action's `StateDelta` cut at `maxDeltaChars = 600` (448, 465-466). `internal/core/objective/objective.go` 238-240: `Criterion.Evidence` is a string that names what the judge looks at, not stored data. `domains/software/pull_request_review.go` 100-102: the review template's only criterion is `states-ran`, so `reviewed` is written on objective `52e5c102057df22c` itself, not in the template. `domains/software/stream_verifiers.go` 16-30 and `verdict()` just below hold the Phase 41 deterministic-verifier pattern (met, not met, or inconclusive with a reason; only met is a success), and `domains/software/streams.go` 55-61 keeps a judged criterion `required: false` so that "a model's reading scores the pass but can no longer fail one that did the work". Not read: `krk` answered `not logged in` to `objective get` and `objective reconcile-status`, so the criterion's wording, kind, required flag and evidence field, the pass count, the not-met count and the zero-action versus with-action split were NOT obtained. The evidence for the zero-action share is the handover's three named loops only, and that is thin. The `krk audit` and `audit export` reads were not tried after that. Inferred, not verified: a pass with an empty `prs_without_review` runs no action, so the judge path returns false by design and the criterion can never be met on such a pass. Update 2026-12-13 (from a handover of kind `verify_failed`, not my own reads): the blocker came back after 2026-12-12T05:30:15Z. On objective `52e5c102057df22c`, criterion `reviewed`, in loops `94d35cc65a7ab8de`, `610c6bff7d4df86d`, `7dbec725bc0280d2`, `8e67638e2d857f34`, `d97dad47d62b82da`, `572015567f600948`, `884bd206cfe24280`, `3a747ef785ed477c`, `97e2bcabda093a99`, `98e1c26a1fd34b84`, `d4b21d6a92f3f129`, `ad9e839e605ec6b3`, `267d89a064cfab55`, `26216057c833babc`, `b3208cbcc6cd5170`, `9e66c8365ae31fc9`, `66e783e685c85616`, `435888c407563b51`, `df6fccba33de1621`, `e4afc36db84c525e`, `477dffe99d0d25e1`, `2f8ae44a85d6b801` and `1383f30e579b7bfc` (2026-12-12T05:58:50Z to 2026-12-13T15:30:25Z). Several of these (for example `94d35cc65a7ab8de`, `610c6bff7d4df86d`, `435888c407563b51`, `df6fccba33de1621` and `e4afc36db84c525e`) have only a run-end row, which is consistent with a zero-action pass and is not verified. The same handover also groups `verify_failed` on criterion `ci` of the delivery objective `0176bc6969b7b5d5` (loops `c719e2e81753656a`, `9e118b788efc81b0`, `f00920912d0902a7`, `1c1c0cef5cffa689`, `8d5d82e7a41dc7a4`, `bc9ac95c932defbc`, `185ed051de8dbbdd` and `5f48a445e710701a`). Those had other causes: a golangci-lint `unused` finding, an unanswered Needs changes review, and a stacked PR conflicting after its base was squash-merged. They are not evidence for this entry. The proposed fix is unchanged. | In `domains/software/stream_verifiers.go`, in the existing pattern, add a deterministic verifier, for example `software.verify.prs_reviewed`. At verify time it reads the git observation's `prs_without_review`: met when the list is empty (every open pull request's head has a review, whether this pass posted it or none was needed); not met when it lists pull requests, naming them; inconclusive (`verifier_error`) when `prs_without_review_error` is set. It never asks a model. The judge path in `verify.go` stays as it is: the two comments quoted above are the reason, so zero-action passes are not judged, and neither the plan-time `WorldState` nor the `Evidence` string is passed to the judge. Then the review objective's `reviewed` criterion names this verifier; that is a change to objective `52e5c102057df22c`, which the owner makes. Open question, not decided: whether the review template should carry the criterion too (then M, not S). Any judged reading of review quality stays `required: false`, as Phase 41 did for the streams (`streams.go` 55-61). Verify with table tests in `domains/software`, written first and failing without the verifier: an empty list gives met; a list of one gives not met naming the pull request; a set error gives inconclusive, not met. Then one later reconcile pass of the review stream with an empty `prs_without_review` is recorded as met for `reviewed`. | S | Planned |
+| EB-017 | The `unmergeable_pr` blocker's brief gives one remedy, merge main, whatever the reason the pull request cannot merge | **Observed** (read 2026-12-13T05:55:10Z on origin/main bfb1229): `domains/software/streams.go` 72-77 `blockerRemedies()` holds ONE remedy for `unmergeable_pr`, "Repair the conflict as step 6a does: merge main into the branch, keeping both sides of each conflict...". `domains/software/unmergeable_prs.go` 49-65 and `checkReason` 80-93 produce THREE reasons: `conflicts with main`, `check failed: <names>` and `no check reported`. `internal/feature/reconcile/run.go` 328-336: the brief comes from `unblockBrief(st.Blockers, tmpl)`, then `brief.Proposal = fp.Proposals[brief.Subject]`; `internal/feature/reconcile/sense.go` 55-58 shows `fp.Proposals` is a `map[string]int` (ref to pull request number), so that channel carries a number, not text. `clearUnlistedUnmergeable` exists in `internal/feature/reconcile/blockers.go` 126-134. `gh pr list --head karakuri/phase-42-mcp-declared-args --state all` showed #312 MERGED at 2026-12-11T18:14:04Z. `krk --output json audit --limit 300` and `krk audit export --from 2026-12-12T00:00:00Z --to 2026-12-13T00:00:00Z` both answered `not logged in`, so no audit count was obtained. **From the handover, not re-read:** the blocker was raised about `karakuri/phase-42-mcp-declared-args` and `karakuri/phase-47-steps-05-07-release`, "cleared and came back 4 time(s)", attempts 1 to 9 in loops `a79639517b34ac24`, `9aea0c51f16fab6d` and `ab83b7c0fd32498b` between 2026-12-07T06:13Z and 07:23Z, attempt 12 in loop `e852c7c98dd79a37` at 2026-12-11T19:23:18Z, each with the remedy "merge main into the branch, keeping both sides", the reason for #310 being `check failed: Test`, handover evidence time 2026-12-12T01:01:45Z. **Inferred, not observed:** every attempt named was against phase-42, which may have been a real conflict; no attempt was seen merging main into a failed-check pull request. That merge-main is the wrong repair for a failed check comes from the code (one remedy for three reasons), not from an observed failed repair. The stale case (a repair of a branch whose pull request was already merged, attempt 12 after #312 merged) is fixed going forward by #318's `clearUnlistedUnmergeable`; it is NOT part of this proposal, and whether the blocker was raised again after 2026-12-11T23:32Z is not known. The evidence is thin. Code lines re-read 2026-12-19 on origin/main at e667928 after the review of #331; no new runtime evidence was read. | One remedy text that says what to do for each reason. The planner can match the case itself, because the pull request's reason (`unmergeable_prs_lines`) and the brief (`buildUnblockNotice` in `internal/feature/loop/reason.go`) are rendered into the same prompt. `conflicts with main` keeps the merge-main remedy. `check failed: <name>` gets no repair: report it to the owner as a blocker, with the failing job's name and the first error line of its log at the head, and do not merge main for it. `no check reported` gets one clean merge of main, and is reported the same way when the checks are still missing after it. This follows the hard constraint every stream's planner already gets (`unmergeablePRsConstraint`, `domains/software/unmergeable_prs.go` 106: "a failed check, or checks still missing after a clean merge is reported as a blocker, not a guess"); that constraint wins and its text does not change. The observation line at `unmergeable_prs.go` 63 says "repair it before any other work" for every reason, so it changes with the remedy: it keeps that wording for a conflict, says to report a failed check, and says to merge main once and then report when no check is there. Treating merged or closed pull requests is out of scope (#318). Boundary: `domains/software` only. `unblockBrief` (`internal/feature/reconcile/blockers.go` 36-40) builds the brief with Kind, Subject, Count, FirstSeen, LastSeen and Remedy, and looks the remedy up by kind alone at line 39 (`tmpl.BlockerRemedies[string(best.Kind)]`); that lookup and the `map[string]string` stay as they are. A `Reason` field carried through `internal/core` and reconcile was the first proposal (size M) and is dropped: it would only pick a case the planner can already match. It is worth returning to if a pass is seen applying the wrong case. Open question, for the owner: a failed check that is only reported stays raised, so each such pass counts as a failed attempt (`noteAttempt`, `blockers.go` 319-340) and the stream is paused once its attempts are spent (default 3, `internal/core/objective/template.go` 40). Verify with a table test first, one case per reason (three cases), in `domains/software`, failing without the change: for each reason the constraint, the observation line and the remedy text give the same instruction; then one later reconcile pass on a failed-check pull request whose plan reports the failure and does not merge main for it. | S | Planned |
+| EB-018 | A review is written in the plan, before its builds and tests run, so no result can change its verdict | Read 2026-12-20, about 02:10Z, from this deployment's `tool_events` for the review objective `52e5c102057df22c`, 2026-12-06T17:13Z to 2026-12-19T21:34Z. **Observed:** 39 plan rows; 26 passes posted a review, and all 26 also hold at least one unsuccessful `software.verify.run_tests` row. Why each of those runs failed was not read; in the pass of 2026-12-20T02:34Z the #326 build failed on `gofmt -l .` over the whole repository, where eleven files on main were unformatted, so the failure said nothing about the pull request. In loop `a0fb479fa2e576bb` the plan row is at 16:50:13Z, the review was posted at 16:50:17Z, and the build and test runs followed until 16:56:48Z. The review text is the `body` parameter of `software.act.post_review` (`domains/software/post_review.go` 39), so it is fixed when the plan is written, wherever the post stands in the plan. The planner's prompt for a later iteration does not carry the results of the earlier one: `internal/feature/loop/reason.go` renders observations, the resume and the unblock notices, and no action results. **What it cost:** the review of #333 at 0361471 lists what it read as the pull request's body, its file list and `act.go` on main, not the pull request's own diff. It missed that a refusal is noticed only after every earlier action has ended. The next review, at a15d017, found it and says the earlier one should have. **Inferred, not observed:** that a review written after the runs, from the diff at the head, would have caught it. | The review is written by a step that has read the diff at the reviewed head and the results of the runs, and only then posted. One shape: a read-only coding-agent capability in `domains/software` that works in the review worktree at the listed head, builds, runs the tests of the touched packages, reads the diff against main, and returns the review body and its verdict; the post then takes that body from the action before it and refuses one whose head is not the pull request's current head. Deliver it with the limits the reviewer already has (`reviewActionLimits`): nothing pushed, committed, marked ready or merged. A body with no diff read, or a run that failed and is not named in it, is refused rather than posted. The boundary to settle first: how one action reads the result of another inside a plan; if the loop has no such channel, the capability posts the review itself and there is one action per pull request. Verify with tests written first: a fake reviewer whose test run fails cannot post 'Ready to merge'; a body for a stale head is refused; a pull request with no unreviewed head gets no action. Then one later pass of the review stream whose posted review quotes the result of a run made in the same pass. EB-016 settles the stream's `reviewed` criterion and goes first. Both are conditions for the owner's later decision on letting Karakuri merge (2026-12-19). | M | Planned |
+| EB-019 | A drift pass put off by the minimum interval or the budget runs later as a scheduled pass, and is recorded as one | Read 2026-12-20, about 17:20Z, on main at ac301a4. **Observed:** the CI run of ac301a4 failed once on `TestTallyPackEndToEndFromItsDomainsEntry` (`test/integration/tally_pack_test.go`), which waited 45 seconds for a pass with the trigger `drift`. The same test passed twice locally at the same commit. With its `min_interval` raised from 1s to 6s in a scratch copy, so that the drift always falls inside the interval, it failed, and the pass history held `trigger=schedule drift=true` for the pass that answered the drift. **In code:** `internal/feature/reconcile/run.go` 236-241 puts a pass off by setting `NextDueAt` and also `NextReconcileAt`; on the next tick the trigger is chosen at 181-188, where a due `NextReconcileAt` comes before drift. The budget deferral at 253-254 does the same. **What it costs:** the history and the digest name the schedule as the cause of work that drift caused, and a drift that reverted in the meantime still gets a full pass. The test fails now and then for this reason. **Inferred, not observed:** that the CI failure was this case, as its log does not print the pass history. | A pass put off keeps its cause: when the trigger is drift, move `NextDueAt` only and leave `NextReconcileAt` on the cadence's own slot, so the next tick senses again and runs under `drift` if the change is still there. A scheduled or forced pass is put off as today. Boundary: `internal/feature/reconcile` only. Verify with tests written first: a drift inside the minimum interval runs later with the trigger `drift`; a drift that reverts before then starts no pass; a daily slot is not moved by a put-off drift; the same for the budget deferral. Then the tally test passes with a 6s interval. | S | Planned |
+| EB-020 | The tech-backlog stream cannot read the audit log its entries must rest on | Read 2026-12-20. **Observed:** in two passes of the stream every `krk audit`, `krk audit export` and `krk objective reconcile-status` call answered `not logged in`: the one that filed EB-017 (its Evidence cell says so) and the one of 2026-12-20T12:05Z, which was to file the handed-over blocker `plan_refused`, stopped at its own gate and opened nothing. What an agent runs has no `krk` session on purpose: the alpha's description in `docs/release.md` says it runs without the server's secrets or the operator's `krk` session. `HandedBlocker` (`domains/software/handed_blockers.go` 33-48) carries attempts and counts, and no reason text for a refused plan. The answer was in the `tool_events` rows all along: refusals `audit-1797162166408163978` and `audit-1797180702121352718` (2026-12-13) were review plans that put a `gh` query into `software.act.shell_exec`, outside that action's limit of build, test and lint commands. Later review plans put such a query into `software.verify.run_tests`, which accepts it. **What it costs:** a handed-over blocker stays on the list with its cause unknown, and each pass on it spends quota to learn nothing. | The server, which can read the log, hands the evidence over: for each handed-over blocker the planner's observation also carries the newest audit rows behind it (ID, time, kind, capability and the reason), cut to a fixed length and few in number, marked `TrustThirdParty` where the text holds any from outside. The stream's brief then tells the agent to quote those and drops the `krk` commands. The agent gets no session: that isolation stays as it is. Boundary: `domains/software` and the read it needs from `internal/feature/reconcile`. Verify with tests written first: a handed-over `plan_refused` with two refusal rows shows both reasons in the observation; a long reason is cut; a blocker with no rows says so; a prompt with no handed-over blocker stays byte-identical. Then one later pass of the stream that files `plan_refused` with its audit IDs. | M | Planned |
 
 ---
 

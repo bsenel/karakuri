@@ -4,6 +4,25 @@ import { api } from '@/api/client';
 import { describe } from '@/api/useApi';
 import type { AuditEvent } from '@/api/types';
 
+// The kinds `krk audit --kind` documents, in its order.
+const KINDS = [
+  'execute', 'escalation', 'approval', 'modification', 'rejection', 'authz_denied',
+  'promotion', 'demotion', 'stop', 'baseline', 'target', 'measurement',
+  'run_end', 'plan', 'refusal', 'supersession',
+];
+
+// The server ignores a since it cannot parse and answers with unfiltered rows,
+// so only a timestamp it will accept is sent.
+const RFC3339 = /^(\d{4})-(0[1-9]|1[0-2])-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
+
+function isRFC3339(value: string): boolean {
+  const match = RFC3339.exec(value);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  // A day the month does not have rolls over into the next one.
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDate() === day;
+}
+
 // AuditPage surfaces the authority-bounds audit log served by
 // GET /api/v1/audit (Phase 13). Filter set matches `krk audit`:
 //   --objective, --agent, --kind, --bounds-violation, --since, --limit
@@ -24,8 +43,10 @@ export function AuditPage() {
   const violationsOnly = params.get('bounds_violation') === 'true';
   const since = params.get('since') ?? '';
   const limit = params.get('limit') ?? '100';
+  const appliedSince = isRFC3339(since) ? since : '';
+  const sinceIgnored = since !== '' && appliedSince === '';
   // Limit is not a filter: on its own it never hides every event.
-  const filtered = Boolean(objective || agent || kind || violationsOnly || since);
+  const filtered = Boolean(objective || agent || kind || violationsOnly || appliedSince);
 
   const queryString = useMemo(() => {
     const qs = new URLSearchParams();
@@ -33,10 +54,10 @@ export function AuditPage() {
     if (agent) qs.set('agent_id', agent);
     if (kind) qs.set('kind', kind);
     if (violationsOnly) qs.set('bounds_violation', 'true');
-    if (since) qs.set('since', since);
+    if (appliedSince) qs.set('since', appliedSince);
     if (limit) qs.set('limit', limit);
     return qs.toString();
-  }, [objective, agent, kind, violationsOnly, since, limit]);
+  }, [objective, agent, kind, violationsOnly, appliedSince, limit]);
 
   const load = async () => {
     setLoading(true);
@@ -82,17 +103,18 @@ export function AuditPage() {
             <span className="small muted">Kind</span>
             <select value={kind} onChange={(e) => setParam('kind', e.target.value)}>
               <option value="">all</option>
-              <option value="execute">execute</option>
-              <option value="escalation">escalation</option>
-              <option value="approval">approval</option>
-              <option value="modification">modification</option>
-              <option value="rejection">rejection</option>
-              <option value="authz_denied">authz_denied</option>
+              {KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
             </select>
           </label>
           <label className="col" style={{ flex: '1 1 200px' }}>
             <span className="small muted">Since (RFC3339)</span>
-            <input value={since} onChange={(e) => setParam('since', e.target.value)} placeholder="2026-06-01T00:00:00Z" />
+            <input
+              value={since}
+              onChange={(e) => setParam('since', e.target.value)}
+              placeholder="2026-06-01T00:00:00Z"
+              aria-invalid={sinceIgnored}
+              aria-describedby={sinceIgnored ? 'audit-since-hint' : undefined}
+            />
           </label>
           <label className="row" style={{ alignItems: 'center', marginTop: 16 }}>
             <input
@@ -103,6 +125,12 @@ export function AuditPage() {
             <span style={{ marginLeft: 6 }}>violations only</span>
           </label>
         </div>
+        {/* Not a live region: it changes on each key while a timestamp is typed. */}
+        {sinceIgnored && (
+          <p id="audit-since-hint" className="small" style={{ marginTop: 8 }}>
+            Since is not a complete timestamp, so it is not applied. Example: <code>2026-06-01T00:00:00Z</code>
+          </p>
+        )}
       </div>
 
       {err && (

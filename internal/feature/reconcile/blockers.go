@@ -152,6 +152,39 @@ func clearUnlistedUnmergeable(st *reconcile.State, fp *reconcile.Fingerprint, at
 	return cleared
 }
 
+// clearMetCriteria clears each verify_failed blocker whose criterion a finished
+// loop met, or all of them when the loop converged.
+func clearMetCriteria(st *reconcile.State, criteria []objective.Criterion, converged bool, at time.Time) []reconcile.Clear {
+	met := map[string]bool{}
+	for _, c := range criteria {
+		if c.State == objective.CriterionMet {
+			met[c.ID] = true
+		}
+	}
+	var cleared []reconcile.Clear
+	kept := st.Blockers[:0]
+	for _, b := range st.Blockers {
+		if b.Kind == reconcile.BlockerVerifyFailed && (converged || met[b.Subject]) {
+			cleared = append(cleared, reconcile.Clear{Kind: b.Kind, Subject: b.Subject, At: at})
+			continue
+		}
+		kept = append(kept, b)
+	}
+	st.Blockers = kept
+	return cleared
+}
+
+// refreshSpentBlockers gives a blocker whose attempts are spent its attempts
+// again. Its handover already holds what was tried, so keeping it here would
+// hand it over a second time.
+func refreshSpentBlockers(st *reconcile.State, limit int) {
+	for i := range st.Blockers {
+		if b := &st.Blockers[i]; b.Attempts >= limit {
+			b.Attempts, b.Tried = 0, nil
+		}
+	}
+}
+
 // noProgressPasses is how many passes that had work, with no new commit on the
 // stream's ref, make the stream blocked with no_progress (Phase 40 step
 // 14a). No objective or template field declares it yet, so it is a constant.
@@ -218,21 +251,10 @@ func (s *Service) noteBlockers(st *reconcile.State, outcome reconcile.Outcome, f
 
 	// Progress on a subject removes its blocker: a criterion now met, or a
 	// signal that did not come back on a pass that ran to its end.
-	met := map[string]bool{}
-	for _, c := range final.Criteria {
-		if c.State == objective.CriterionMet {
-			met[c.ID] = true
-		}
-	}
-	var cleared []reconcile.Clear
+	cleared := clearMetCriteria(st, final.Criteria, outcome.Converged, at)
 	kept := st.Blockers[:0]
 	for _, b := range st.Blockers {
 		switch b.Kind {
-		case reconcile.BlockerVerifyFailed:
-			if met[b.Subject] || outcome.Converged {
-				cleared = append(cleared, reconcile.Clear{Kind: b.Kind, Subject: b.Subject, At: at})
-				continue
-			}
 		case reconcile.BlockerPlanError, reconcile.BlockerPlanRefused, reconcile.BlockerPushedRefsViolation, reconcile.BlockerDeferredQuota, reconcile.BlockerUnmergeable:
 			if !raised[blockerKey{b.Kind, b.Subject}] {
 				cleared = append(cleared, reconcile.Clear{Kind: b.Kind, Subject: b.Subject, At: at})
@@ -316,10 +338,11 @@ func (s *Service) auditRowsOf(ctx context.Context, outcome reconcile.Outcome) []
 // noteAttempt counts the pass as a failed attempt on the blocker it was given
 // when the signal, read again by noteBlockers, is still raised (a refused plan
 // included), and records what the pass found and tried (Phase 40 steps 14b and
-// 14c). A blocker that cleared is gone, and its attempts with it. It returns
-// the blocker attempted, nil when the pass was given none or it cleared.
+// 14c). A blocker that cleared is gone, and its attempts with it. A pass that
+// waits on a person or was deferred for quota tried nothing, so it is not an
+// attempt. It returns the blocker attempted, nil when there was none.
 func (s *Service) noteAttempt(ctx context.Context, st *reconcile.State, outcome reconcile.Outcome, final coreloop.State, given *coreloop.Unblock) *reconcile.Blocker {
-	if given == nil {
+	if given == nil || outcome.Escalated || outcome.Deferred != "" {
 		return nil
 	}
 	for i := range st.Blockers {

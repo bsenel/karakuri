@@ -160,6 +160,9 @@ standing objective claims.`,
 			if err != nil {
 				return err
 			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("standing objective %s: %s\n`krk objective reconcile-status %s` shows where its control loop stands", args[0], refusal(data, status), args[0])
+			}
 			client.PrintOutput(data, output)
 			saySucceeded(c, status, "objective %s is now standing; watch it with: krk objective reconcile-status %s", args[0], args[0])
 			return nil
@@ -226,9 +229,12 @@ to whatever is already running.`,
   krk objective reconcile-status obj_123 --limit 1`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Post("/objectives/"+args[0]+"/reconcile", map[string]any{})
+			data, status, err := api.Post("/objectives/"+args[0]+"/reconcile", map[string]any{})
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("reconcile objective %s: %s\n`krk objective reconcile-status %s` shows where its control loop stands", args[0], refusal(data, status), args[0])
 			}
 			client.PrintOutput(data, output)
 			return nil
@@ -258,9 +264,12 @@ provider has not reported them.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			path := fmt.Sprintf("/objectives/%s/reconcile?limit=%d", args[0], limit)
-			data, _, err := api.Get(path)
+			data, status, err := api.Get(path)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("get reconcile status of objective %s: %s", args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			// An empty history prints as "history": null, which reads like a
@@ -307,6 +316,9 @@ nobody can decide to restart.`,
 			if err != nil {
 				return err
 			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("pause objective %s: %s\n`krk objective reconcile-status %s` shows where its control loop stands", args[0], refusal(data, status), args[0])
+			}
 			client.PrintOutput(data, output)
 			saySucceeded(c, status, "objective %s is paused, across a restart too; resume it with: krk objective resume %s", args[0], args[0])
 			return nil
@@ -335,6 +347,9 @@ breaker again on the next stumble.`,
 			data, status, err := api.Post("/objectives/"+args[0]+"/resume", map[string]any{})
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("resume objective %s: %s\n`krk objective reconcile-status %s` shows where its control loop stands", args[0], refusal(data, status), args[0])
 			}
 			client.PrintOutput(data, output)
 			saySucceeded(c, status, "objective %s is back in rotation; watch it with: krk objective reconcile-status %s", args[0], args[0])
