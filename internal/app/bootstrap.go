@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -387,6 +388,13 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 
 	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, hub, otel, capReg, envReg, domReg, allTemplates, auditKeep, semanticBackend, promHandler, scrapeToken, authDeps, quotaDeps, gw,
 		featurereport.WithProposalReader(streamPullRequests{store: store, tools: toolReg}))
+
+	// The reconcile status reads the quota through the software pack, which is
+	// what runs the coding agent; toolReg never does (Phase 53 step 2). Set
+	// before the supervisor starts.
+	if slices.ContainsFunc(activePacks, func(p domain.Pack) bool { return p.ID() == swPack.ID() }) {
+		apiApp.Reconcile.WithQuotaReader(swPack.QuotaReader())
+	}
 
 	// Resume any non-completed loops left behind by a previous server process
 	// (Phase 11). Failures are logged but don't block startup — a working

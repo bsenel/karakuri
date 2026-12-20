@@ -25,6 +25,7 @@ import (
 	"github.com/bsenel/karakuri/internal/core/loop"
 	"github.com/bsenel/karakuri/internal/core/memory"
 	"github.com/bsenel/karakuri/internal/core/objective"
+	"github.com/bsenel/karakuri/internal/core/providerquota"
 	"github.com/bsenel/karakuri/internal/core/reconcile"
 	"github.com/bsenel/karakuri/internal/core/twin"
 	"github.com/bsenel/karakuri/internal/feature/artifact"
@@ -77,7 +78,9 @@ var specTypes = map[string]any{
 	"Principal":               karakuriauth.Principal{},
 	"QuotaOverride":           karakuriquota.Override{},
 	"QuotaRequest":            karakuriquota.Request{},
+	"QuotaStatus":             providerquota.Status{},
 	"QuotaTier":               internalquota.Tier{},
+	"QuotaWindow":             providerquota.Window{},
 	"ReconcileOutcome":        reconcile.Outcome{},
 	"ReconcileState":          reconcile.State{},
 	"ReportSchedule":          digest.Schedule{},

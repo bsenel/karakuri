@@ -7955,6 +7955,46 @@ components:
           format: date-time
           type: string
       type: object
+    QuotaStatus:
+      description: >-
+        What the deployment knows about its model provider's quota windows. A
+        state of unknown means nothing was reported or it could not be read,
+        with the reason; it is not 0% used.
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          description: Why the windows are unknown; absent when they are known.
+          type: string
+        state:
+          description: known or unknown.
+          type: string
+        windows:
+          description: The known windows; absent when the state is unknown.
+          type: array
+          items:
+            $ref: '#/components/schemas/QuotaWindow'
+    QuotaWindow:
+      description: One quota window as the provider last reported it.
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          description: The provider's name for the window.
+          type: string
+        observed_at:
+          description: When the provider reported this.
+          type: string
+          format: date-time
+        resets_at:
+          description: When the window starts over; absent means not reported.
+          type: string
+          format: date-time
+        used_share:
+          description: >-
+            The used part of the window, 0 to 1. A missing used_share means the
+            provider did not report it, not that nothing is used.
+          type: number
     ReconcileStateResponse:
       type: object
       additionalProperties: false
@@ -7966,6 +8006,8 @@ components:
           nullable: true
           items:
             $ref: '#/components/schemas/ReconcileOutcome'
+        quota:
+          $ref: '#/components/schemas/QuotaStatus'
     ReportSchedule:
       additionalProperties: false
       properties:

@@ -17,6 +17,7 @@ import (
 	corecheckpoint "github.com/bsenel/karakuri/internal/core/checkpoint"
 	"github.com/bsenel/karakuri/internal/core/environment"
 	coreobjective "github.com/bsenel/karakuri/internal/core/objective"
+	"github.com/bsenel/karakuri/internal/core/providerquota"
 	"github.com/bsenel/karakuri/internal/core/reconcile"
 	coretelemetry "github.com/bsenel/karakuri/internal/core/telemetry"
 	featurecp "github.com/bsenel/karakuri/internal/feature/checkpoint"
@@ -253,7 +254,7 @@ func (h *MCPHandler) tools() []mcpTool {
 		{
 			def: mcp.Tool{
 				Name:        "reconcile_status",
-				Description: "Read the control-loop state of a standing objective and its recent reconcile history: when it last ran, whether it is paused or broken, and what each pass did.",
+				Description: "Read the control-loop state of a standing objective and its recent reconcile history: when it last ran, whether it is paused or broken, and what each pass did, with the provider's quota windows (state unknown means not reported, never 0% used).",
 				InputSchema: objectSchema(map[string]any{
 					"objective_id": stringProperty("The standing objective to report on."),
 					"limit":        integerProperty("How many past reconciles to include. Defaults to 20, capped at 200."),
@@ -281,9 +282,10 @@ func (h *MCPHandler) tools() []mcpTool {
 				// The same pair the REST route returns, because they answer one
 				// question: is this being looked after, and what has it done.
 				return struct {
-					State   reconcile.State     `json:"state"`
-					History []reconcile.Outcome `json:"history"`
-				}{State: state, History: history}, nil
+					State   reconcile.State      `json:"state"`
+					History []reconcile.Outcome  `json:"history"`
+					Quota   providerquota.Status `json:"quota"`
+				}{State: state, History: history, Quota: h.Reconcile.Quota(ctx)}, nil
 			},
 		},
 		{

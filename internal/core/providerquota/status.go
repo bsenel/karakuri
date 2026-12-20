@@ -1,6 +1,9 @@
 package providerquota
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // The two values of Status.State.
 const (
@@ -18,7 +21,19 @@ type Status struct {
 	Windows []Window `json:"windows,omitempty"`
 }
 
-// ReadStatus makes a Status from what r says.
+// ReadStatus makes a Status from what r says. A nil r, an error and an answer
+// with no window are all unknown, with the reason, and never a share of 0.
 func ReadStatus(ctx context.Context, r Reader) Status {
-	return Status{} // not implemented: Phase 53 step 2
+	unknown := func(reason string) Status { return Status{State: StateUnknown, Reason: reason} }
+	if r == nil {
+		return unknown("this deployment has nothing that reads the provider's quota")
+	}
+	windows, err := r.Windows(ctx)
+	switch {
+	case errors.Is(err, ErrUnsupported), err == nil && len(windows) == 0:
+		return unknown("the provider has reported no quota window that still holds")
+	case err != nil:
+		return unknown("reading the quota: " + err.Error())
+	}
+	return Status{State: StateKnown, Windows: windows}
 }
