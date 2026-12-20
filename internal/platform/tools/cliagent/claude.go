@@ -7,8 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/bsenel/karakuri/internal/core/providerquota"
 )
 
 // ClaudeCode is a CLIAgentAdapter that delegates tasks to the Claude Code CLI.
@@ -21,13 +24,23 @@ import (
 // AND we accumulate a final DelegateOutput at completion.
 type ClaudeCode struct {
 	bin string // path to claude binary; "claude" by default
-	// now is the clock a quota refusal's reset time is measured from; tests
-	// fix it. Nil means time.Now.
+	// now is the clock quota resets are measured against; tests fix it. Nil
+	// means time.Now.
 	now func() time.Time
 	// configDir is the CLI's configuration directory, whose projects/ holds the
 	// session logs a quota's return time may be read from. Empty means the
 	// CLI's own default, ~/.claude.
 	configDir string
+	// windows is the latest observation of each quota window, by name.
+	quotaMu sync.Mutex
+	windows map[string]providerquota.Window
+}
+
+func (c *ClaudeCode) clock() time.Time {
+	if c.now != nil {
+		return c.now()
+	}
+	return time.Now()
 }
 
 func NewClaudeCode(bin string) *ClaudeCode {
@@ -85,11 +98,7 @@ func (c *ClaudeCode) Delegate(ctx context.Context, in DelegateInput) (DelegateOu
 		}
 	}
 	if runErr != nil {
-		now := time.Now
-		if c.now != nil {
-			now = c.now
-		}
-		return out, classifyClaudeExit(runErr, now(), c.sessionLog(in.WorktreePath, sessionID))
+		return out, classifyClaudeExit(runErr, c.clock(), c.sessionLog(in.WorktreePath, sessionID))
 	}
 	out.RawOutput = raw.String()
 	return out, nil
@@ -138,6 +147,7 @@ func (c *ClaudeCode) Stream(ctx context.Context, in DelegateInput) (<-chan Deleg
 
 		in.providerEnv = claudeEnv
 		exitCode, stderr, err := runStreaming(ctx, in, c.bin, args, func(line string) {
+			c.observeRateLimit(line)
 			parseClaudeStreamLine(line, ch)
 		})
 
