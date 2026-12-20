@@ -32,6 +32,7 @@ import (
 	"github.com/bsenel/karakuri/internal/core/event"
 	coreloop "github.com/bsenel/karakuri/internal/core/loop"
 	"github.com/bsenel/karakuri/internal/core/objective"
+	"github.com/bsenel/karakuri/internal/core/providerquota"
 	"github.com/bsenel/karakuri/internal/core/reconcile"
 	featurecp "github.com/bsenel/karakuri/internal/feature/checkpoint"
 	featureloop "github.com/bsenel/karakuri/internal/feature/loop"
@@ -139,6 +140,9 @@ type Service struct {
 	// enforced and says so rather than silently permitting everything.
 	quota karakuriquota.Deps
 
+	// quotaReader is what Quota reads; nil until WithQuotaReader.
+	quotaReader providerquota.Reader
+
 	// holder identifies this replica in the lease. Hostname and PID rather
 	// than a random value alone, so an operator looking at a stuck lease can
 	// tell which process is holding it.
@@ -210,6 +214,17 @@ func NewService(
 		cancels:  map[objective.ObjectiveID]context.CancelCauseFunc{},
 		now:      func() time.Time { return time.Now().UTC() },
 	}
+}
+
+// WithQuotaReader sets what reads the provider's quota windows.
+func (s *Service) WithQuotaReader(r providerquota.Reader) *Service {
+	s.quotaReader = r
+	return s
+}
+
+// Quota is what the deployment knows about the provider's quota windows.
+func (s *Service) Quota(ctx context.Context) providerquota.Status {
+	return providerquota.ReadStatus(ctx, s.quotaReader)
 }
 
 // WithCheckpointSweeper sets what the tick asks to expire unanswered

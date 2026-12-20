@@ -6854,6 +6854,8 @@ components:
           type: array
         prose:
           type: string
+        quota:
+          $ref: '#/components/schemas/ProviderQuota'
         since:
           format: date-time
           type: string
@@ -7441,6 +7443,33 @@ components:
         name:
           type: string
       type: object
+    ProviderQuota:
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+        state:
+          type: string
+        windows:
+          items:
+            additionalProperties: false
+            properties:
+              name:
+                type: string
+              observed_at:
+                format: date-time
+                type: string
+              resets_at:
+                format: date-time
+                nullable: true
+                type: string
+              used_share:
+                nullable: true
+                type: number
+            type: object
+          nullable: true
+          type: array
+      type: object
     QuotaConfig:
       type: object
       additionalProperties: false
@@ -7966,6 +7995,8 @@ components:
           nullable: true
           items:
             $ref: '#/components/schemas/ReconcileOutcome'
+        quota:
+          $ref: '#/components/schemas/ProviderQuota'
     ReportSchedule:
       additionalProperties: false
       properties:
