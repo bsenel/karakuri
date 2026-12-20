@@ -299,6 +299,18 @@ func softwareCapabilities() []capability.Capability {
 			},
 			OutputSchema: capability.Schema{Type: "object"},
 		},
+		{
+			ID: CapPRsReviewed, Name: "PRs Reviewed", Domain: "software",
+			Description: "Verify that no open, ready stream pull request lacks a review at its head commit, by asking the twin's bound version control instance. Met when none is listed, including when there is nothing to review; not met names each one; reviews that cannot be read are inconclusive: verifier_error. Optional params.repo.",
+			Verifiable:  true,
+			InputSchema: capability.Schema{
+				Type: "object",
+				Properties: map[string]capability.SchemaProperty{
+					"repo": {Type: "string", Description: "Repository to read. Defaults to the bound instance's repository"},
+				},
+			},
+			OutputSchema: capability.Schema{Type: "object"},
+		},
 		runTests,
 		coverage,
 		flakyTests,

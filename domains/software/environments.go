@@ -90,6 +90,7 @@ func softwareEnvironmentFactories(toolsFor func(environment.BuildContext) tenant
 				CapStreamPR,
 				CapCIGreen,
 				CapPathsDeclared,
+				CapPRsReviewed,
 			},
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
 				vc, err := vcFor(ctx)
