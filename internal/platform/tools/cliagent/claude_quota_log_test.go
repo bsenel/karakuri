@@ -197,3 +197,33 @@ func TestClaudeCode_QuotaResetInTheOutputWinsOverTheSessionLog(t *testing.T) {
 		t.Errorf("RetryAfter = %v, want %v from the output's own reset", rateLimitOf(t, err).RetryAfter, want)
 	}
 }
+
+// A reset whose text names no zone is read in the server's zone, which is only
+// an inference; the log's resetsAt is an exact time, so it wins.
+func TestClaudeCode_QuotaLogResetWinsOverAnOutputResetWithoutAZone(t *testing.T) {
+	bin := stubSessionCLI(t, "You've hit your 5-hour limit · resets 4:20pm", "")
+	want := 3*time.Hour + 37*time.Minute + 43*time.Second
+	log := quotaLine(atRecordedRefusal().Add(want)) + "\n"
+
+	err := delegateWithLog(t, bin, &log)
+
+	if got := rateLimitOf(t, err).RetryAfter; got != want {
+		t.Errorf("RetryAfter = %v, want %v from the log's resetsAt", got, want)
+	}
+}
+
+// A weekly refusal whose text gives no readable reset still holds until the
+// weekly reset when the session log names it, days ahead.
+func TestClaudeCode_WeeklyQuotaReturnTimeIsReadFromTheSessionLog(t *testing.T) {
+	bin := stubSessionCLI(t, "You've hit your weekly limit · resets soon", "")
+	log := strings.Replace(quotaLine(atRecordedRefusal().Add(72*time.Hour)), "five_hour", "seven_day", 1) + "\n"
+
+	err := delegateWithLog(t, bin, &log)
+
+	if !errors.Is(err, coreerrors.ErrProviderRateLimited) {
+		t.Fatalf("error %q is not ErrProviderRateLimited", err)
+	}
+	if got := rateLimitOf(t, err).RetryAfter; got != 72*time.Hour {
+		t.Errorf("RetryAfter = %v, want 72h from the log's resetsAt", got)
+	}
+}

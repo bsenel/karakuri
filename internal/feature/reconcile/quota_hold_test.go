@@ -281,3 +281,28 @@ func TestAPlainFailureDoesNotHoldTheOtherStreams(t *testing.T) {
 		}
 	}
 }
+
+// Phase 53 step 3's acceptance: a weekly refusal holds every stream until the
+// weekly reset, days away, and exactly one probe is made at that time. This is
+// a pin on hold logic that already exists; what is missing is the adapter
+// reading the weekly reset that gives it the RetryAfter.
+func TestAWeeklyQuotaHoldLastsUntilTheResetThenProbesOnce(t *testing.T) {
+	f := newFixture(t, Config{MaxConcurrent: 3, BreakerFailures: 10})
+	f.use(t, map[string]string{"git": "aaa"})
+	untilReset := 74*time.Hour + 33*time.Minute + 54*time.Second
+	t0 := quotaOutAtStart(t, f, untilReset)
+
+	// +15m is the probe backoff, which must not apply when a time was given.
+	for _, at := range []time.Duration{15 * time.Minute, 24 * time.Hour, untilReset - time.Minute} {
+		f.clock = t0.Add(at)
+		if ran := tickAndSettle(t, f); len(ran) != 0 {
+			t.Errorf("at +%v, before the weekly reset, the tick started %v, want nothing", at, ran)
+		}
+	}
+
+	f.clock = t0.Add(untilReset)
+	backPass(f)
+	if ran := tickAndSettle(t, f); !slices.Equal(ran, []objective.ObjectiveID{holdDelivery}) {
+		t.Errorf("at the weekly reset the tick started %v, want the one probe by %q", ran, holdDelivery)
+	}
+}
