@@ -1,6 +1,9 @@
 package providerquota
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // The two values of Status.State.
 const (
@@ -20,5 +23,21 @@ type Status struct {
 
 // ReadStatus makes a Status from what r says.
 func ReadStatus(ctx context.Context, r Reader) Status {
-	return Status{} // not implemented: Phase 53 step 2
+	// Every way of not knowing is said as unknown: an empty answer would read
+	// as nothing used (AGENTS.md rule 10).
+	unknown := func(reason string) Status { return Status{State: StateUnknown, Reason: reason} }
+	const unreported = "the provider has not reported its quota windows"
+	if r == nil {
+		return unknown("no quota reader is set")
+	}
+	windows, err := r.Windows(ctx)
+	switch {
+	case errors.Is(err, ErrUnsupported):
+		return unknown(unreported)
+	case err != nil:
+		return unknown("reading the quota windows: " + err.Error())
+	case len(windows) == 0:
+		return unknown(unreported)
+	}
+	return Status{State: StateKnown, Windows: windows}
 }

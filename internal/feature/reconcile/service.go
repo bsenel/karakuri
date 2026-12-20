@@ -218,12 +218,13 @@ func NewService(
 
 // WithQuotaReader sets what reads the provider's quota windows.
 func (s *Service) WithQuotaReader(r providerquota.Reader) *Service {
-	return s // not implemented: Phase 53 step 2
+	s.quotaReader = r
+	return s
 }
 
 // Quota is what the deployment knows about the provider's quota windows.
 func (s *Service) Quota(ctx context.Context) providerquota.Status {
-	return providerquota.Status{} // not implemented: Phase 53 step 2
+	return providerquota.ReadStatus(ctx, s.quotaReader)
 }
 
 // WithCheckpointSweeper sets what the tick asks to expire unanswered

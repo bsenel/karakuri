@@ -7,6 +7,7 @@ import (
 
 	"github.com/bsenel/karakuri/auth"
 	"github.com/bsenel/karakuri/internal/core/objective"
+	"github.com/bsenel/karakuri/internal/core/providerquota"
 	"github.com/bsenel/karakuri/internal/core/reconcile"
 	featurereconcile "github.com/bsenel/karakuri/internal/feature/reconcile"
 	"github.com/bsenel/karakuri/internal/platform/schedule"
@@ -160,9 +161,10 @@ func (h *ReconcileHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, struct {
-		State   reconcile.State     `json:"state"`
-		History []reconcile.Outcome `json:"history"`
-	}{State: st, History: history})
+		State   reconcile.State      `json:"state"`
+		History []reconcile.Outcome  `json:"history"`
+		Quota   providerquota.Status `json:"quota"`
+	}{State: st, History: history, Quota: h.Reconcile.Quota(r.Context())})
 }
 
 // Reconcile asks for a pass now, outside the cadence.

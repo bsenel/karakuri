@@ -25,6 +25,7 @@ import (
 	"github.com/bsenel/karakuri/internal/core/loop"
 	"github.com/bsenel/karakuri/internal/core/memory"
 	"github.com/bsenel/karakuri/internal/core/objective"
+	"github.com/bsenel/karakuri/internal/core/providerquota"
 	"github.com/bsenel/karakuri/internal/core/reconcile"
 	"github.com/bsenel/karakuri/internal/core/twin"
 	"github.com/bsenel/karakuri/internal/feature/artifact"
@@ -75,6 +76,7 @@ var specTypes = map[string]any{
 	"ObjectiveTemplate":       objective.Template{},
 	"PausedObjective":         featurereconcile.PausedObjective{},
 	"Principal":               karakuriauth.Principal{},
+	"ProviderQuota":           providerquota.Status{},
 	"QuotaOverride":           karakuriquota.Override{},
 	"QuotaRequest":            karakuriquota.Request{},
 	"QuotaTier":               internalquota.Tier{},

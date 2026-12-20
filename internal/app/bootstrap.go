@@ -388,6 +388,10 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	apiApp := api.NewApp(cfg, store, providers, toolReg, exporters, hub, otel, capReg, envReg, domReg, allTemplates, auditKeep, semanticBackend, promHandler, scrapeToken, authDeps, quotaDeps, gw,
 		featurereport.WithProposalReader(streamPullRequests{store: store, tools: toolReg}))
 
+	// The status reads the quota from the pack's own adapters: toolReg never
+	// runs the coding agent. Set before the supervisor starts.
+	apiApp.Reconcile.WithQuotaReader(swPack.QuotaReader())
+
 	// Resume any non-completed loops left behind by a previous server process
 	// (Phase 11). Failures are logged but don't block startup — a working
 	// REST API is more valuable than a clean replay on a corrupt state row.

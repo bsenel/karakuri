@@ -246,7 +246,10 @@ objective ID shown by 'krk objective list'.
 
 The history includes the cheap sense-only passes, which are the majority and
 the point: "checked forty-eight times today and spent nothing" is the evidence
-the two-tier split is working.`,
+the two-tier split is working.
+
+The output also holds the provider's quota windows, or 'unknown' when the
+provider has not reported them.`,
 		Example: `  # The control loop and its last 20 passes
   krk objective reconcile-status obj_123
 
