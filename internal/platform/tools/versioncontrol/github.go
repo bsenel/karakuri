@@ -372,7 +372,7 @@ func (g *GitHub) MarkReady(ctx context.Context, repo, prID string) error {
 // PostReview posts one review that only comments: the event is always
 // COMMENT, so it never approves and never requests changes. A non-2xx answer
 // is an error, because a review the forge refused was not posted.
-func (g *GitHub) PostReview(ctx context.Context, repo, prID, body string, comments []ReviewComment) error {
+func (g *GitHub) PostReview(ctx context.Context, repo, prID, commitID, body string, comments []ReviewComment) error {
 	if repo == "" {
 		repo = g.repo
 	}

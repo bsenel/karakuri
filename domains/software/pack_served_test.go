@@ -210,6 +210,7 @@ func servedParams(marker string) map[string]any {
 	return map[string]any{
 		"branch":    streamBranch,
 		"repo":      "acme/widgets",
+		"head_sha":  "c2",
 		"title":     "feat(ux): add id hints",
 		"body":      "## What was run\ngo test ./...\n\n## What was not run\nthe e2e suite",
 		"channel":   "#delivery",

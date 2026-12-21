@@ -61,7 +61,7 @@ func (e *gitEnv) postReview(ctx context.Context, a environment.Action) environme
 	}
 	trust := prTrust([]versioncontrol.PRSummary{pr})
 	delta := prRef(pr)
-	if err := e.vc.PostReview(ctx, repo, pr.ID, body, nil); err != nil {
+	if err := e.vc.PostReview(ctx, repo, pr.ID, "", body, nil); err != nil {
 		if errors.Is(err, versioncontrol.ErrUnsupported) {
 			return fail("unsupported: the forge cannot post a review: "+err.Error(), environment.TrustThirdParty, delta)
 		}
