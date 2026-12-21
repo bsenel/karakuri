@@ -91,6 +91,7 @@ func newRunsPR(t *testing.T, change map[string]string) runsPR {
 // recordGo puts a go on PATH that logs its arguments and runs the real one.
 func recordGo(t *testing.T) string {
 	t.Helper()
+	pinGoEnv(t) // or a run's HOME asks the shim for them, and that is logged
 	realGo, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)

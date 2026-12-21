@@ -77,6 +77,7 @@ func (p *reviewPack) push(t *testing.T, content string) {
 // its arguments, and runs the real one.
 func recordGoWhere(t *testing.T) string {
 	t.Helper()
+	pinGoEnv(t) // or a run's HOME asks the shim for them, and that is logged
 	realGo, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
