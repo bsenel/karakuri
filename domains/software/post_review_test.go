@@ -250,16 +250,17 @@ func TestPostReviewRequiresTheHeadWithAGivenBody(t *testing.T) {
 // With no body the head is optional, and it is still checked when present.
 func TestPostReviewChecksTheHeadOfAComposedReview(t *testing.T) {
 	trees := reviewFixture(t)
+	head := gitIn(t, trees["clean"], "rev-parse", "HEAD")
 	for _, tc := range []struct {
 		name, head string
 		ok         bool
 	}{
 		{name: "no head", ok: true},
-		{name: "current head", head: reviewedHead, ok: true},
+		{name: "current head", head: head, ok: true},
 		{name: "stale head", head: "0ld5ha"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			forge := &fakeForge{prs: []versioncontrol.PRSummary{draftPR("body")}}
+			forge := fixtureForge(t, trees["clean"])
 			params := map[string]any{"branch": streamBranch, "workdir": trees["clean"]}
 			if tc.head != "" {
 				params["head_sha"] = tc.head
@@ -275,8 +276,8 @@ func TestPostReviewChecksTheHeadOfAComposedReview(t *testing.T) {
 				}
 				return
 			}
-			if len(forge.reviews) != 1 || forge.reviews[0].commitID != reviewedHead {
-				t.Errorf("reviews = %+v, want one on %s", forge.reviews, reviewedHead)
+			if len(forge.reviews) != 1 || forge.reviews[0].commitID != head {
+				t.Errorf("reviews = %+v, want one on %s", forge.reviews, head)
 			}
 		})
 	}
