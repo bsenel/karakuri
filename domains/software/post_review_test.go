@@ -284,8 +284,8 @@ func TestPostReviewChecksTheHeadOfAComposedReview(t *testing.T) {
 }
 
 // post_review is served where mark_ready is, by the git environment that holds
-// the version control adapter, and the pack declares it with the branch and the
-// body as required inputs.
+// the version control adapter, and the pack declares it with the branch as its
+// only required input: without a body the action composes one from its runs.
 func TestPostReviewRoutesToGitAndIsDeclared(t *testing.T) {
 	reg := environment.NewRegistry()
 	for _, f := range New().EnvironmentFactories() {
@@ -307,14 +307,11 @@ func TestPostReviewRoutesToGitAndIsDeclared(t *testing.T) {
 	if declared == nil {
 		t.Fatalf("%s is not declared", capPostReview)
 	}
-	for _, name := range []string{"branch", "body"} {
-		found := false
-		for _, r := range declared.InputSchema.Required {
-			found = found || r == name
-		}
-		if !found {
-			t.Errorf("Required = %v, want %s", declared.InputSchema.Required, name)
-		}
+	if got := declared.InputSchema.Required; !reflect.DeepEqual(got, []string{"branch"}) {
+		t.Errorf("Required = %v, want only branch", got)
+	}
+	if _, ok := declared.InputSchema.Properties["body"]; !ok {
+		t.Errorf("body is not an optional input (properties %v)", declared.InputSchema.Properties)
 	}
 	if _, ok := declared.InputSchema.Properties["repo"]; !ok {
 		t.Errorf("repo is not an optional input (properties %v)", declared.InputSchema.Properties)
