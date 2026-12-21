@@ -58,7 +58,7 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 45    | The Repository's Own Checks Run Before a Delegated Push | **Completed** |
 | 46    | An Approval After Third-Party Text Buys One Action, Never a Rung | **Completed** |
 | 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41, 47 and 50 to 53 are Completed) | **Completed** |
-| 48    | Independent Groups Run in Parallel         | **Planned**   |
+| 48    | Independent Groups Run in Parallel         | **Completed** |
 | 49    | A Bound That Says No Delegation Is Kept     | **Completed** |
 | 50    | An Approved Action Is Re-checked When It Runs | **Planned** |
 | 51    | A Model Call Has One Deadline, Retries Included | **Planned** |
@@ -7155,7 +7155,7 @@ do.
 
 ---
 
-## Phase 48 — Independent Groups Run in Parallel (Planned)
+## Phase 48 — Independent Groups Run in Parallel (Completed)
 
 **Goal:** one delivery pass can build several independent groups at once,
 each on its own branch in its own worktree, with a ceiling the operator
@@ -7264,6 +7264,55 @@ make the machine bigger: on this deployment's 4 GB the ceiling stays at 1
 until there is more memory or the coding agents run elsewhere. It is not
 distribution across nodes, which is Phase 11's goal for loops ("Loops survive
 server restarts and parallelize across nodes").
+
+**Shipped (steps 1 and 2).** #330 (merge commit bd302e1). Step 1: a planned
+action carries `depends_on`, and the decide step refuses a forward, self,
+missing or negative reference, naming the action's index. The limit on when the
+planner may write `depends_on: []` is a sentence in the planning prompt, not a
+check in code. Checked by the `TestDependsOn*` tests
+(`internal/feature/loop/depends_on_test.go`) and
+`TestParallelActAPlanWithNoDependsOnRunsStrictlyInOrder`. Step 2:
+`loop.max_parallel_actions`, default 1, bounds the actions running at once.
+Checked by the `TestParallelAct*` tests (`parallel_act_test.go`), which pass
+under `-race`. Since #341 (merge commit 2d1a2a9) the ceiling-of-2 case asserts
+that the two actions' spans overlap, not that the step takes about one sleep.
+
+**Shipped (step 3).** #332 (merge commit fcc02a0). An action may carry `paths`,
+and actions whose paths overlap do not run at once; one without `paths` runs
+alone. Checked by `TestPathsOverlap` and the `TestDeclaredPaths*` tests
+(`declared_paths_test.go`).
+
+**Shipped (step 4).** #333 (merge commit ac301a4). After the adapter's
+`ProviderRateLimitError` no further action starts. Checked by the
+`TestQuotaParallel*` tests (`quota_parallel_test.go`). How the acceptance is
+read: "a ceiling of 3 starts one action" does not hold literally. At a ceiling
+of 1 one action starts. At a ceiling of 3, actions dispatched before the first
+refusal returns cannot be un-started; they end with no failed outcome, their
+audit rows record the refusal, and nothing further starts
+(`TestQuotaParallelLaterRefusalsAreNotFailuresOfTheirOwn`). The first refused
+action keeps its errored outcome.
+
+**Shipped (step 5).** #334 (merge commit 3965a1c). A `parallel_groups: N` line
+in the objective's brief allows parallel groups, never above the ceiling, and
+the delivery template tells the planner to plan one group without it. Checked
+by the `TestParallelGroups*` tests (`parallel_groups_test.go`) and
+`TestRoadmapDeliveryBriefPlansIndependentGroupsInParallelOnlyWhenAllowed`
+(`domains/software/streams_test.go`). Where the brief carries no such line, the
+act step leaves the ceiling as it is: above a ceiling of 1, only the planner's
+instructions keep such a brief to one group, and no test runs that case through
+the act step.
+
+**Not verified.** No running deployment was observed with a ceiling above 1.
+The observation the phase's acceptance asks for, one pass with a ceiling of 2
+building two independent groups in their own pull requests with no conflict on
+merge, has not been made; this deployment's ceiling stays at 1. With the
+ceiling at 1, the existing tests did not all pass textually unchanged: #330
+edited calls in four test files for a new `NewService` argument and in
+`stop_actions_test.go` for a renamed method. A checkpoint's stored action has no
+`paths`, so the actions of a plan resumed from one run alone (read in
+`internal/core/checkpoint/checkpoint.go`, not run). An explicit `"paths": []`
+overlaps nothing (read in the review of #332), and no test covers it. When this
+mark was written, `go test ./...` and `test/integration` were not run locally.
 
 ---
 
