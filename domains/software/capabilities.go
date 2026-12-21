@@ -196,13 +196,15 @@ func softwareCapabilities() []capability.Capability {
 		{
 			ID: CapPostReview, Name: "Post PR Review", Domain: "software",
 			Description: "Post one comment review (never an approval or a request for changes) on the open pull request on params.branch. " +
-				"Requires params.branch and params.body; the body must have a 'What was run' and a 'What was not run' section. Optional params.repo.",
+				"Requires params.branch and params.body; the body must have a 'What was run' and a 'What was not run' section. " +
+				"A body also requires params.head_sha, the commit it was written for; nothing is posted when that is not the current head. Optional params.repo.",
 			InputSchema: capability.Schema{
 				Type: "object",
 				Properties: map[string]capability.SchemaProperty{
-					"branch": {Type: "string", Description: "The head branch of the pull request to review"},
-					"body":   {Type: "string", Description: "The review: findings, then What was run and What was not run sections"},
-					"repo":   {Type: "string", Description: "owner/name of the repository when it is not the bound one"},
+					"branch":   {Type: "string", Description: "The head branch of the pull request to review"},
+					"body":     {Type: "string", Description: "The review: findings, then What was run and What was not run sections"},
+					"head_sha": {Type: "string", Description: "The head commit of the pull request the review was written for; required with body"},
+					"repo":     {Type: "string", Description: "owner/name of the repository when it is not the bound one"},
 				},
 				Required: []string{"branch", "body"},
 			},

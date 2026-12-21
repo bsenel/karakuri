@@ -146,7 +146,7 @@ type VersionControlAdapter interface {
 	// PostReview posts one review of a pull request that only comments: it
 	// never approves and never requests changes. An adapter whose forge
 	// cannot returns an error wrapping ErrUnsupported. commitID is the commit
-	// that was reviewed.
+	// that was reviewed; when empty, the forge takes the current head.
 	PostReview(ctx context.Context, repo, prID, commitID, body string, comments []ReviewComment) error
 	// ReviewedCommits lists the commit id of every review on a pull request,
 	// so a caller can tell whether its head was reviewed. An adapter whose

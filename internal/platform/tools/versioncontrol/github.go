@@ -370,8 +370,10 @@ func (g *GitHub) MarkReady(ctx context.Context, repo, prID string) error {
 }
 
 // PostReview posts one review that only comments: the event is always
-// COMMENT, so it never approves and never requests changes. A non-2xx answer
-// is an error, because a review the forge refused was not posted.
+// COMMENT, so it never approves and never requests changes. A commitID that is
+// not empty is sent as commit_id, so the review stays on the commit it was made
+// for; an empty one is left out and GitHub takes the current head. A non-2xx
+// answer is an error, because a review the forge refused was not posted.
 func (g *GitHub) PostReview(ctx context.Context, repo, prID, commitID, body string, comments []ReviewComment) error {
 	if repo == "" {
 		repo = g.repo
@@ -387,8 +389,9 @@ func (g *GitHub) PostReview(ctx context.Context, repo, prID, commitID, body stri
 	review := struct {
 		Event    string        `json:"event"`
 		Body     string        `json:"body"`
+		CommitID string        `json:"commit_id,omitempty"`
 		Comments []lineComment `json:"comments,omitempty"`
-	}{Event: "COMMENT", Body: body}
+	}{Event: "COMMENT", Body: body, CommitID: commitID}
 	for _, c := range comments {
 		review.Comments = append(review.Comments, lineComment(c))
 	}
