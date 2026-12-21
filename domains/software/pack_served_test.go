@@ -423,6 +423,15 @@ func TestThirdPartyTextThroughTheServerComesBackTrustThirdParty(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newServedFixture(t, []versioncontrol.PRSummary{strangersPR()})
+			// A review runs the branch before it posts (EB-018), so it needs
+			// one on origin at the head the forge reports.
+			if tc.tool == CapPostReview {
+				gitIn(t, f.repo, "push", "origin", "HEAD:refs/heads/"+streamBranch)
+				head := gitIn(t, f.repo, "rev-parse", "HEAD")
+				f.forge.prs[0].HeadSHA = head
+				tc.params["head_sha"] = head
+				delete(tc.params, "body")
+			}
 			var (
 				res environment.ActionResult
 				err error

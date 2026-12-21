@@ -95,6 +95,8 @@ type packTree struct {
 	// added itself, which neither manager knows: see addHeld.
 	branch string
 	added  string
+	// review marks a detached tree a review reads branch in: see reviewTree.
+	review bool
 }
 
 // packGitTimeout bounds one git call of the keeper's removal, so a hung git
@@ -206,14 +208,8 @@ func (w *Workspaces) For(ctx context.Context, call domain.CallContract) (string,
 // naming a branch the pass has a tree for runs there, and otherwise in the
 // tree the pass used last; it never makes a planned tree.
 func (w *Workspaces) worktree(ctx context.Context, call domain.CallContract, planned string, mayPlan bool) (git.Worktree, error) {
-	if w.repoErr != nil {
-		return git.Worktree{}, fmt.Errorf("software: the pack's repository: %w", w.repoErr)
-	}
-	if call.ObjectiveID == "" {
-		return git.Worktree{}, errors.New("software: a call with no objective has no worktree of the pack")
-	}
-	if call.LoopID == "" {
-		return git.Worktree{}, errors.New("software: a call with no loop run has no worktree of the pack")
+	if err := w.check(call); err != nil {
+		return git.Worktree{}, err
 	}
 	pass := worktreeKey(call)
 	w.mu.Lock()
@@ -228,6 +224,17 @@ func (w *Workspaces) worktree(ctx context.Context, call domain.CallContract, pla
 	if tree, ok := w.known[key]; ok && tree.leftover != "" {
 		// An earlier process's tree of this very key: its files are not this
 		// process's to resume, so the pass starts again from the base.
+		w.removeTree(ctx, key, tree)
+	}
+	if tree := w.known[key]; tree.review && tree.leftover == "" {
+		if !mayPlan {
+			// A verifier reads the reviewed tree and leaves it a review's.
+			tree.used = w.now()
+			w.known[key] = tree
+			return w.planned.Get(ctx, key)
+		}
+		// A write cannot commit on a detached tree: it gets the branch's own.
+		delete(w.known, key)
 		w.removeTree(ctx, key, tree)
 	}
 	record := packTree{objective: call.ObjectiveID, pass: pass, planned: branch != "", branch: branch, last: true, used: w.now()}
@@ -256,6 +263,65 @@ func (w *Workspaces) worktree(ctx context.Context, call domain.CallContract, pla
 	}
 	w.known[key] = record
 	return wt, nil
+}
+
+// check refuses a call the keeper cannot key a worktree on.
+func (w *Workspaces) check(call domain.CallContract) error {
+	if w.repoErr != nil {
+		return fmt.Errorf("software: the pack's repository: %w", w.repoErr)
+	}
+	if call.ObjectiveID == "" {
+		return errors.New("software: a call with no objective has no worktree of the pack")
+	}
+	if call.LoopID == "" {
+		return errors.New("software: a call with no loop run has no worktree of the pack")
+	}
+	return nil
+}
+
+// reviewTree is the path of the worktree a review of branch runs in: detached
+// at origin's tip, made again on each review, so it is never behind a push and
+// moves no local branch a delivery holds. A tree the pass already writes the
+// branch in is used as it is; post_review refuses one not clean at the head.
+// It is never the tree the pass used last, so no call naming no branch lands
+// in it.
+func (w *Workspaces) reviewTree(ctx context.Context, call domain.CallContract, branch string) (string, error) {
+	if err := w.check(call); err != nil {
+		return "", err
+	}
+	pass := worktreeKey(call)
+	key := plannedKey(pass, branch)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.expiring[key] {
+		return "", fmt.Errorf("software: worktree of objective %s pass %d is being expired; call again", call.ObjectiveID, call.Pass)
+	}
+	if expired := w.takeExpiredLocked(key); len(expired) > 0 {
+		go w.removeExpired(context.WithoutCancel(ctx), expired)
+	}
+	if tree, ok := w.known[key]; ok {
+		if !tree.review && tree.leftover == "" {
+			tree.used = w.now()
+			w.known[key] = tree
+			if tree.added != "" {
+				return tree.added, nil
+			}
+			wt, err := w.planned.Get(ctx, key)
+			return wt.Path, err
+		}
+		delete(w.known, key)
+		w.removeTree(ctx, key, tree)
+	}
+	cctx, cancel := context.WithTimeout(ctx, plannedCreateTimeout)
+	defer cancel()
+	wt, err := w.planned.CreateDetached(cctx, git.WorktreeOptions{
+		ObjectiveID: objective.ObjectiveID(call.ObjectiveID), TaskID: key, BranchName: branch,
+	})
+	if err != nil {
+		return "", fmt.Errorf("software: worktree of objective %s pass %d to review branch %s: %w", call.ObjectiveID, call.Pass, branch, err)
+	}
+	w.known[key] = packTree{objective: call.ObjectiveID, pass: pass, planned: true, branch: branch, review: true, used: w.now()}
+	return wt.Path, nil
 }
 
 // pickLocked is the key of the tree a call of the pass runs in and, for a
@@ -308,7 +374,7 @@ func (w *Workspaces) addHeld(ctx context.Context, call domain.CallContract, key,
 	}
 	held := false
 	for k, tree := range w.known {
-		held = held || (k != key && tree.branch == branch && tree.leftover == "")
+		held = held || (k != key && !tree.review && tree.branch == branch && tree.leftover == "")
 	}
 	if !held {
 		return "", false
@@ -519,9 +585,14 @@ var fileWritingTools = map[capability.CapabilityID]bool{
 // A verifier is handed it as params.workdir, when the call named none: the
 // pass's tree on the branch its params.branch names when the pass has one,
 // otherwise the tree the pass used last. A tool that writes files is handed
-// its tree as inWritingWorktree says.
+// its tree as inWritingWorktree says, and post_review as inReviewWorktree
+// says.
 func (s *MCPServer) inWorkspace(ctx context.Context, call domain.CallContract, tool capability.CapabilityID, envID environment.EnvironmentID, params map[string]any,
 	act func(map[string]any) (environment.ActionResult, error)) (environment.ActionResult, error) {
+	// Before the keeper is looked for: a review with none is refused.
+	if tool == CapPostReview {
+		return s.inReviewWorktree(ctx, call, params, act)
+	}
 	if s.workspaces == nil {
 		return act(params)
 	}
@@ -576,6 +647,29 @@ func (s *MCPServer) inWritingWorktree(ctx context.Context, call domain.CallContr
 	}
 	res, err := act(inTree)
 	return withoutWorkspace(res, wt.Path), err
+}
+
+// inReviewWorktree runs post_review in the keeper's tree of the branch its
+// params.branch names. The tree replaces any params.workdir the call passed, so
+// a plan cannot choose the code the review's runs are about, and a call that
+// can be given no such tree is refused before anything runs or is posted.
+func (s *MCPServer) inReviewWorktree(ctx context.Context, call domain.CallContract, params map[string]any,
+	act func(map[string]any) (environment.ActionResult, error)) (environment.ActionResult, error) {
+	branch, _ := params["branch"].(string)
+	if s.workspaces == nil {
+		return environment.ActionResult{}, fmt.Errorf("software: %s: this server keeps no worktrees to run the branch in", CapPostReview)
+	}
+	if branch == "" {
+		return environment.ActionResult{}, fmt.Errorf("software: %s needs the pull request's branch: pass params.branch", CapPostReview)
+	}
+	dir, err := s.workspaces.reviewTree(ctx, call, branch)
+	if err != nil {
+		return environment.ActionResult{}, err
+	}
+	inTree := maps.Clone(params)
+	inTree["workdir"] = dir
+	res, err := act(inTree)
+	return withoutWorkspace(res, dir), err
 }
 
 // withoutWorkspace drops the keys that name where the pack worked and writes
