@@ -89,7 +89,7 @@ func twinCreateCmd() *cobra.Command {
 			"krk objective create --twin to give the twin something to achieve.",
 		Example: `  krk twin create --name "Platform team"
   krk twin create --name "Ada" --kind person`,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(c *cobra.Command, _ []string) error {
 			if strings.TrimSpace(name) == "" {
 				return fmt.Errorf(`--name is empty; give the twin a name, e.g. --name "Platform team"`)
 			}
@@ -108,6 +108,14 @@ func twinCreateCmd() *cobra.Command {
 				return err
 			}
 			client.PrintOutput(data, output)
+			if r := created(data); r.ID != "" {
+				// objective create defaults to software, so name any other domain.
+				inDomain := ""
+				if r.Domain != "" && r.Domain != "software" {
+					inDomain = " --domain " + r.Domain
+				}
+				saySucceeded(c, status, "twin %s created; give it an objective with: krk objective create --twin %s%s --title \"<what to achieve>\"", r.ID, r.ID, inDomain)
+			}
 			return nil
 		},
 	}

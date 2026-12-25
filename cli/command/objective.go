@@ -56,7 +56,7 @@ func objectiveCreateCmd() *cobra.Command {
   krk objective create --title "Speed up search" --twin t_7f2a \
       --criteria-file docs/examples/criteria.yaml \
       --criterion 'id=p95;description=Search p95 latency is at most 250 ms;kind=measured;verifier=ci.latency;metric=p95_latency;op=<=;target=250;unit=ms'`,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(c *cobra.Command, _ []string) error {
 			// MarkFlagRequired only checks that --title was given; an empty or
 			// blank one would still create an objective with no name.
 			if strings.TrimSpace(title) == "" {
@@ -85,6 +85,13 @@ func objectiveCreateCmd() *cobra.Command {
 				return fmt.Errorf("create objective: %s\nRun 'krk objective create --help' for the flags and a criteria example", refusal(data, status))
 			}
 			client.PrintOutput(data, output)
+			if r := created(data); r.ID != "" {
+				withTwin := ""
+				if r.TwinID != "" {
+					withTwin = " --twin " + r.TwinID
+				}
+				saySucceeded(c, status, "objective %s created; start a loop on it with: krk loop start %s%s", r.ID, r.ID, withTwin)
+			}
 			return nil
 		},
 	}
