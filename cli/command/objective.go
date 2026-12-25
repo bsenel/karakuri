@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -160,11 +161,11 @@ func objectiveListCmd() *cobra.Command {
 			path := "/objectives"
 			sep := "?"
 			if twinID != "" {
-				path += sep + "twin_id=" + twinID
+				path += sep + "twin_id=" + url.QueryEscape(twinID)
 				sep = "&"
 			}
 			if status != "" {
-				path += sep + "status=" + status
+				path += sep + "status=" + url.QueryEscape(status)
 			}
 			data, status, err := api.Get(path)
 			if err != nil {

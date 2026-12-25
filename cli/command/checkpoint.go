@@ -3,6 +3,7 @@ package command
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/bsenel/karakuri/cli/client"
 	"github.com/spf13/cobra"
@@ -33,7 +34,7 @@ func checkpointListCmd() *cobra.Command {
 		RunE: func(c *cobra.Command, _ []string) error {
 			path := "/checkpoints"
 			if twinID != "" {
-				path += "?twin_id=" + twinID
+				path += "?twin_id=" + url.QueryEscape(twinID)
 			}
 			data, status, err := api.Get(path)
 			if err != nil {

@@ -3,6 +3,7 @@ package command
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/spf13/cobra"
 )
@@ -37,11 +38,11 @@ func artifactListCmd() *cobra.Command {
 			path := "/artifacts"
 			sep := "?"
 			if objectiveID != "" {
-				path += sep + "objective_id=" + objectiveID
+				path += sep + "objective_id=" + url.QueryEscape(objectiveID)
 				sep = "&"
 			}
 			if agentID != "" {
-				path += sep + "agent_id=" + agentID
+				path += sep + "agent_id=" + url.QueryEscape(agentID)
 			}
 			data, status, err := api.Get(path)
 			if err != nil {

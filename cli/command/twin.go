@@ -3,6 +3,7 @@ package command
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/bsenel/karakuri/cli/client"
@@ -147,11 +148,11 @@ func twinListCmd() *cobra.Command {
 			path := "/twins"
 			sep := "?"
 			if kind != "" {
-				path += sep + "kind=" + kind
+				path += sep + "kind=" + url.QueryEscape(kind)
 				sep = "&"
 			}
 			if domain != "" {
-				path += sep + "domain=" + domain
+				path += sep + "domain=" + url.QueryEscape(domain)
 			}
 			data, status, err := api.Get(path)
 			if err != nil {
