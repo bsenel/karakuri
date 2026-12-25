@@ -36,12 +36,14 @@ func twinBindingsCmd() *cobra.Command {
 		Short: "Get or set a twin's adapter bindings (slot=instance pairs)",
 		Long: `Get or set a twin's adapter bindings (slot=instance pairs).
 
-Without --set, prints the twin with its current bindings. With --set, applies
-the given slot=instance pairs. <twin-id> is an ID shown by 'krk twin list'.`,
+Without --set, prints the twin with its current bindings. With --set, the
+given slot=instance pairs replace every binding the twin has: a slot left out
+loses its binding, so list all the slots to keep. <twin-id> is an ID shown by
+'krk twin list'.`,
 		Example: `  krk twin bindings t_7f2a
   krk twin bindings t_7f2a --set versioncontrol=acme_github --set email=acme_outlook`,
 		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
 			if len(set) == 0 {
 				data, status, err := api.Get("/twins/" + args[0])
 				if err != nil {
@@ -70,10 +72,11 @@ the given slot=instance pairs. <twin-id> is an ID shown by 'krk twin list'.`,
 				return err
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "bindings of twin %s replaced with the pairs given", args[0])
 			return nil
 		},
 	}
-	cmd.Flags().StringSliceVar(&set, "set", nil, "Bindings to apply, e.g. --set versioncontrol=acme_github --set email=acme_outlook")
+	cmd.Flags().StringSliceVar(&set, "set", nil, "Bindings that replace all the twin has (list every slot to keep), e.g. --set versioncontrol=acme_github --set email=acme_outlook")
 	return cmd
 }
 
