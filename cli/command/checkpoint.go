@@ -43,7 +43,7 @@ func checkpointListCmd() *cobra.Command {
 			if status >= http.StatusBadRequest {
 				return fmt.Errorf("list checkpoints: %s", refusal(data, status))
 			}
-			printList(c, data, "pending checkpoints", "A running loop opens one when it needs approval; see: krk loop status <loop-id>")
+			printFilteredList(c, data, "pending checkpoints", "A running loop opens one when it needs approval; see: krk loop status <loop-id>")
 			return nil
 		},
 	}

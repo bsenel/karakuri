@@ -134,7 +134,7 @@ func reportListCmd() *cobra.Command {
 			if status >= http.StatusBadRequest {
 				return fmt.Errorf("list reports: %s", refusal(data, status))
 			}
-			printList(c, data, "digest schedules", createWith("krk report create"))
+			printFilteredList(c, data, "digest schedules", createWith("krk report create"))
 			return nil
 		},
 	}

@@ -51,7 +51,7 @@ func artifactListCmd() *cobra.Command {
 			if status >= http.StatusBadRequest {
 				return fmt.Errorf("list artifacts: %s", refusal(data, status))
 			}
-			printList(c, data, "artifacts", fromLoop)
+			printFilteredList(c, data, "artifacts", fromLoop)
 			return nil
 		},
 	}

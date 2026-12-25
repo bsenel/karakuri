@@ -174,7 +174,7 @@ func objectiveListCmd() *cobra.Command {
 			if status >= http.StatusBadRequest {
 				return fmt.Errorf("list objectives: %s\n`krk objective list --help` shows the filters it takes", refusal(data, status))
 			}
-			printList(c, data, "objectives", createWith("krk objective create"))
+			printFilteredList(c, data, "objectives", createWith("krk objective create"))
 			return nil
 		},
 	}

@@ -161,7 +161,7 @@ func twinListCmd() *cobra.Command {
 			if status >= http.StatusBadRequest {
 				return fmt.Errorf("list twins: %s", refusal(data, status))
 			}
-			printList(c, data, "twins", createWith("krk twin create"))
+			printFilteredList(c, data, "twins", createWith("krk twin create"))
 			return nil
 		},
 	}

@@ -130,7 +130,7 @@ func quotaRequestsListCmd() *cobra.Command {
 			if code >= http.StatusBadRequest {
 				return fmt.Errorf("list quota requests: %s", refusal(data, code))
 			}
-			printList(c, data, "quota requests", createWith("krk quota request"))
+			printFilteredList(c, data, "quota requests", createWith("krk quota request"))
 			return nil
 		},
 	}
