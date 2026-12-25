@@ -25,9 +25,12 @@ const (
 	reviewTest      = "go test -count=1"
 	reviewOutputMax = 1500
 
-	reviewTimeout     = 300 * time.Second
-	reviewTestTimeout = 540 * time.Second
+	reviewTimeout = 300 * time.Second
 )
+
+// reviewTestTimeout bounds one run of the tests; a variable so that a test can
+// shorten it.
+var reviewTestTimeout = 540 * time.Second
 
 var (
 	reviewDirChars = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
