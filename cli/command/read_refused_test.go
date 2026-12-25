@@ -30,6 +30,9 @@ func TestFailedReadsAreErrors(t *testing.T) {
 		{[]string{"domain", "list"}, "list domain packs"},
 		{[]string{"domain", "test", "software"}, "test domain pack software"},
 		{[]string{"domain", "capabilities"}, "list capabilities"},
+		{[]string{"cost", "report"}, "get cost report"},
+		{[]string{"quota", "requests", "list"}, "list quota requests"},
+		{[]string{"quota", "tiers"}, "list quota tiers"},
 	} {
 		var err error
 		stdout := captureRefusalStdout(t, func() {

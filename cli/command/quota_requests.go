@@ -123,9 +123,12 @@ func quotaRequestsListCmd() *cobra.Command {
 			if len(q) > 0 {
 				path += "?" + q.Encode()
 			}
-			data, _, err := api.Get(path)
+			data, code, err := api.Get(path)
 			if err != nil {
 				return err
+			}
+			if code >= http.StatusBadRequest {
+				return fmt.Errorf("list quota requests: %s", refusal(data, code))
 			}
 			printList(c, data, "quota requests", createWith("krk quota request"))
 			return nil
