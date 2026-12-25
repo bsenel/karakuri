@@ -125,6 +125,15 @@ explanation looks exactly like one that is content. `--quiet` and
 `--min-interval` hold back the expensive tier only; sensing runs through the
 night, which is how the morning reconcile knows what happened.
 
+**The provider's quota.** Where the coding agent reports its quota windows, a
+pass can be held until one resets. `quota_short_window_max_share` (shipped 0.9,
+0 turns it off) holds every stream while a window of at most 24h is above that
+share (`quota_window_full`). `quota_reserve_priority` (shipped 0, off) holds
+the streams with a lower priority once a window, burning as it has so far, is
+projected to use at least 1 less `quota_projection_margin` (0.05) of itself
+(`quota_reserved`). A held pass is not a failure, and writes a
+`quota_deferral` audit row. An unknown quota holds nobody.
+
 Configure the ceilings in `reconcile:` (see [config/default.yaml](config/default.yaml));
 `reconcile.enabled: false` is the kill switch. Design rationale in
 [ADR 015](docs/adr/015-standing-objectives-and-reconciliation.md).

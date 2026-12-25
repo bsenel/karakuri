@@ -37,7 +37,7 @@ entries across all kinds.
 
 Kinds: execute, escalation, approval, modification, rejection,
 authz_denied, promotion, demotion, stop, baseline, target, measurement,
-run_end, plan, refusal, supersession.`,
+run_end, plan, refusal, supersession, quota_deferral.`,
 		Example: `  krk audit
   krk audit --violations-only --limit 20
   krk audit --kind escalation --since 2026-10-01T00:00:00Z
@@ -101,7 +101,7 @@ run_end, plan, refusal, supersession.`,
 	}
 	cmd.Flags().StringVar(&objectiveID, "objective", "", "Show only this objective's entries, by objective ID from 'krk objective list'")
 	cmd.Flags().StringVar(&agentID, "agent", "", "Show only entries recorded by this agent, by the agent_id field of 'krk audit --output json'")
-	cmd.Flags().StringVar(&kind, "kind", "", "Filter by one event kind: execute|escalation|approval|modification|rejection|authz_denied|promotion|demotion|stop|baseline|target|measurement|run_end|plan|refusal|supersession")
+	cmd.Flags().StringVar(&kind, "kind", "", "Filter by one event kind: execute|escalation|approval|modification|rejection|authz_denied|promotion|demotion|stop|baseline|target|measurement|run_end|plan|refusal|supersession|quota_deferral")
 	cmd.Flags().StringVar(&provider, "provider", "", "Filter by the provider that drafted the plan")
 	cmd.Flags().StringVar(&model, "model", "", "Filter by the model that drafted the plan")
 	cmd.Flags().StringVar(&template, "template", "", "Filter by the template the objective was created from")

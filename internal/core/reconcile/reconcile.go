@@ -171,6 +171,8 @@ type Outcome struct {
 	// "provider_rate_limited" is a pass whose loop the model provider
 	// refused (Phase 36); its loop row carries the provider's text, and it
 	// has no DeferredUntil, so the cadence schedules the next pass.
+	// DeferredQuotaReserved and DeferredQuotaWindowFull are passes held by the
+	// provider's quota until a window resets (Phase 53 step 4).
 	//
 	// Deliberately not an Error. A deferral is the system working: nothing
 	// misbehaved, the conditions for spending were simply not met. Recording
@@ -185,6 +187,16 @@ type Outcome struct {
 	StartedAt time.Time `json:"started_at"`
 	EndedAt   time.Time `json:"ended_at"`
 }
+
+// The deferrals of a pass the provider's quota holds (Phase 53 step 4).
+const (
+	// DeferredQuotaReserved is a stream below the reserve priority held because
+	// a window is projected to run out.
+	DeferredQuotaReserved = "quota_reserved"
+	// DeferredQuotaWindowFull is any stream held because a short window is
+	// nearly full.
+	DeferredQuotaWindowFull = "quota_window_full"
+)
 
 // Failed reports whether this pass counts against the circuit breaker.
 //

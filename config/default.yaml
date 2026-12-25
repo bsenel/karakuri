@@ -310,6 +310,19 @@ reconcile:
   # not moved in three full loops is not converging, and a fourth buys nothing.
   stall_reconciles: 3
 
+  # Streams with a priority below this are held when a provider quota window is
+  # projected to run out before it resets. 0 turns the rule off. Pick the
+  # threshold from the priorities of your own streams.
+  quota_reserve_priority: 0
+
+  # How far short of 100% a projection already counts as running out, as a share
+  # of the window. At least 0 and below 1.
+  quota_projection_margin: 0.05
+
+  # No stream starts a pass while a window of a day or less is used above this
+  # share. 0 turns the rule off.
+  quota_short_window_max_share: 0.9
+
   # The floor between reconciles for an objective whose cadence did not name
   # one. Sensing is unaffected — it is free, and a busy repository should still
   # be watched closely even when it may only be acted on every ten minutes.

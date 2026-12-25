@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
@@ -179,6 +180,18 @@ type ReconcileConfig struct {
 	// the supervisor's tick rejects it as system:timeout. Empty means off: a
 	// checkpoint carries no expiry and waits until somebody answers.
 	CheckpointTTL string `yaml:"checkpoint_ttl"`
+
+	// QuotaReservePriority is the priority below which a stream is held when
+	// a quota window is projected to run out before it resets. 0 is off.
+	QuotaReservePriority int `yaml:"quota_reserve_priority"`
+
+	// QuotaProjectionMargin is how far short of 100% a projection already
+	// counts as running out, as a share of the window.
+	QuotaProjectionMargin float64 `yaml:"quota_projection_margin"`
+
+	// QuotaShortWindowMaxShare is the used share of a window of a day or less
+	// above which no stream starts a pass. 0 is off.
+	QuotaShortWindowMaxShare float64 `yaml:"quota_short_window_max_share"`
 }
 
 // IsEnabled reports whether the supervisor should run. Nil means yes: the
@@ -728,7 +741,22 @@ func Load(path string) (*Config, error) {
 	ensureGitHubToken()
 	resolveEnvRefs(&cfg)
 	overrideFromEnv(&cfg)
+	if err := validate(&cfg); err != nil {
+		return nil, err
+	}
 	return &cfg, nil
+}
+
+// validate refuses values no default could stand in for. Each condition is
+// written as "not inside the range" so that NaN is refused too.
+func validate(cfg *Config) error {
+	if m := cfg.Reconcile.QuotaProjectionMargin; !(m >= 0 && m < 1) {
+		return fmt.Errorf("reconcile.quota_projection_margin: %v is outside [0,1)", m)
+	}
+	if s := cfg.Reconcile.QuotaShortWindowMaxShare; !(s >= 0 && s <= 1) {
+		return fmt.Errorf("reconcile.quota_short_window_max_share: %v is outside [0,1]", s)
+	}
+	return nil
 }
 
 // ensureGitHubToken populates GITHUB_TOKEN from `gh auth token` when the
