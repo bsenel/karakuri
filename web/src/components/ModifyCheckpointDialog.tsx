@@ -41,7 +41,10 @@ export function ModifyCheckpointDialog({ checkpoint, onClose, onSubmit }: Modify
     return () => window.removeEventListener('keydown', onKey);
   }, [dismiss]);
 
-  const toggle = (i: number) => {
+  // Submit is not inside a form, so the browser never enforces min and max.
+  const floorOutOfRange = floor !== '' && !(Number(floor) >= 0 && Number(floor) <= 1);
+
+  const toggle =(i: number) => {
     setDropped((arr) => arr.map((v, idx) => (idx === i ? !v : v)));
   };
 
@@ -126,7 +129,13 @@ export function ModifyCheckpointDialog({ checkpoint, onClose, onSubmit }: Modify
           value={floor}
           onChange={(e) => setFloor(e.target.value)}
           placeholder={`current: ${checkpoint.confidence ?? '—'}`}
+          aria-invalid={floorOutOfRange}
         />
+        {floorOutOfRange && (
+          <p className="error" role="alert">
+            Enter a confidence between 0 and 1, for example 0.8, or leave it empty.
+          </p>
+        )}
 
         <h3 style={{ marginTop: 16 }}>Note</h3>
         <textarea
@@ -141,7 +150,7 @@ export function ModifyCheckpointDialog({ checkpoint, onClose, onSubmit }: Modify
 
         <div className="row" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
           <button onClick={onClose} disabled={busy}>Cancel</button>
-          <button className="primary" onClick={() => void submit()} disabled={busy}>
+          <button className="primary" onClick={() => void submit()} disabled={busy || floorOutOfRange}>
             {busy ? 'Submitting…' : 'Submit modification'}
           </button>
         </div>
