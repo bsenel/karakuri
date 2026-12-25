@@ -24,6 +24,12 @@ func TestFailedReadsAreErrors(t *testing.T) {
 		{[]string{"twin", "bindings", "t1"}, "get bindings of twin t1"},
 		{[]string{"twin", "get", "t1"}, "get twin t1"},
 		{[]string{"twin", "list"}, "list twins"},
+		{[]string{"artifact", "list"}, "list artifacts"},
+		{[]string{"artifact", "get", "a1"}, "get artifact a1"},
+		{[]string{"artifact", "diff", "a1", "b2"}, "diff artifacts a1 and b2"},
+		{[]string{"domain", "list"}, "list domain packs"},
+		{[]string{"domain", "test", "software"}, "test domain pack software"},
+		{[]string{"domain", "capabilities"}, "list capabilities"},
 	} {
 		var err error
 		stdout := captureRefusalStdout(t, func() {

@@ -1,6 +1,9 @@
 package command
 
 import (
+	"fmt"
+	"net/http"
+
 	"github.com/bsenel/karakuri/cli/client"
 	"github.com/spf13/cobra"
 )
@@ -41,9 +44,12 @@ func artifactListCmd() *cobra.Command {
 			if agentID != "" {
 				path += sep + "agent_id=" + agentID
 			}
-			data, _, err := api.Get(path)
+			data, status, err := api.Get(path)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list artifacts: %s", refusal(data, status))
 			}
 			printList(c, data, "artifacts", fromLoop)
 			return nil
@@ -66,9 +72,12 @@ field of 'krk artifact list'.`,
   krk artifact get <sha>`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Get("/artifacts/" + args[0])
+			data, status, err := api.Get("/artifacts/" + args[0])
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("get artifact %s: %s", args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil
@@ -84,9 +93,12 @@ func artifactDiffCmd() *cobra.Command {
   krk artifact diff <sha-a> <sha-b>`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Get("/artifacts/" + args[0] + "/diff/" + args[1])
+			data, status, err := api.Get("/artifacts/" + args[0] + "/diff/" + args[1])
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("diff artifacts %s and %s: %s", args[0], args[1], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil

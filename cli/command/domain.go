@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"net/http"
 
 	"github.com/bsenel/karakuri/cli/client"
 	"github.com/spf13/cobra"
@@ -35,9 +36,12 @@ func domainListCmd() *cobra.Command {
 		Example: `  krk domain list
   krk domain list --output json`,
 		RunE: func(c *cobra.Command, _ []string) error {
-			data, _, err := api.Get("/domains")
+			data, status, err := api.Get("/domains")
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list domain packs: %s", refusal(data, status))
 			}
 			printList(c, data, "domain packs", "")
 			return nil
@@ -61,9 +65,12 @@ declared true was not tested, although its passed is true.`,
   krk domain test software`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Get("/domains/" + args[0] + "/conformance")
+			data, status, err := api.Get("/domains/" + args[0] + "/conformance")
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("test domain pack %s: %s", args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil
@@ -87,9 +94,12 @@ func domainCapabilitiesCmd() *cobra.Command {
 			if domain != "" {
 				path += "?domain=" + domain
 			}
-			data, _, err := api.Get(path)
+			data, status, err := api.Get(path)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list capabilities: %s", refusal(data, status))
 			}
 			if domain != "" {
 				printList(c, data, fmt.Sprintf("capabilities in domain %q", domain), unknownDomainHint)
