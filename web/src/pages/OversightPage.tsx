@@ -11,7 +11,6 @@ interface TwinOption {
 const windows = [
   // The server covers 24 hours when no window is sent.
   { label: 'default (24 hours)', value: '' },
-  { label: '24 hours', value: '24h' },
   { label: '7 days', value: '168h' },
   { label: '30 days', value: '720h' },
 ];
@@ -100,7 +99,10 @@ export function OversightPage() {
       ) : digest.loading ? (
         <p className="muted" role="status">Loading…</p>
       ) : digest.data && objectives.length === 0 ? (
-        <p className="muted">This twin has no standing objectives.</p>
+        <p className="muted">
+          This twin has no standing objectives. Make one of its objectives standing with{' '}
+          <code>krk objective standing &lt;id&gt;</code>.
+        </p>
       ) : (
         objectives.map((o) => <Stream key={o.id} objective={o} />)
       )}
