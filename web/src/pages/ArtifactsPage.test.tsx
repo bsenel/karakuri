@@ -133,7 +133,7 @@ describe('ArtifactsPage', () => {
   });
 
   it('says two artifacts do not differ instead of showing nothing', async () => {
-    get.mockImplementation((path: string) => Promise.resolve(path === '/artifacts' ? [] : ''));
+    get.mockImplementation((path: string) => Promise.resolve(path === '/artifacts' ? [] : { diff: '' }));
 
     render(<ArtifactsPage />);
     await waitFor(() => expect(screen.getByText(/No artifacts yet/)).toBeInTheDocument());
@@ -143,5 +143,18 @@ describe('ArtifactsPage', () => {
     await waitFor(() =>
       expect(screen.getByText('No differences between these two artifacts.')).toBeInTheDocument(),
     );
+  });
+
+  it('shows a diff of several lines as text, not as JSON', async () => {
+    const text = '--- a\n+++ b\n-old line\n+new line\n';
+    get.mockImplementation((path: string) => Promise.resolve(path === '/artifacts' ? [] : { diff: text }));
+
+    const { container } = render(<ArtifactsPage />);
+    await waitFor(() => expect(screen.getByText(/No artifacts yet/)).toBeInTheDocument());
+    fillShas();
+    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
+
+    await waitFor(() => expect(container.querySelector('pre')).not.toBeNull());
+    expect(container.querySelector('pre')?.textContent).toBe(text);
   });
 });
