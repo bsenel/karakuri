@@ -44,6 +44,10 @@ func (c *ClaudeCode) observeRateLimit(line string) {
 	if evt.Info.ResetsAt != nil {
 		reset := time.Unix(*evt.Info.ResetsAt, 0)
 		window.ResetsAt = &reset
+		if length, ok := windowLength(window.Name); ok {
+			start := reset.Add(-length)
+			window.StartsAt = &start
+		}
 	}
 	if window.Name == "" || (window.UsedShare == nil && window.ResetsAt == nil) {
 		return
@@ -74,6 +78,10 @@ func (c *ClaudeCode) Windows(context.Context) ([]providerquota.Window, error) {
 			share := *window.UsedShare
 			window.UsedShare = &share
 		}
+		if window.StartsAt != nil {
+			start := *window.StartsAt
+			window.StartsAt = &start
+		}
 		if window.ResetsAt != nil {
 			reset := *window.ResetsAt
 			window.ResetsAt = &reset
@@ -87,6 +95,18 @@ func (c *ClaudeCode) Windows(context.Context) ([]providerquota.Window, error) {
 	return held, nil
 }
 
+// windowLength is the documented length of the window of that name. False means
+// none is documented.
+func windowLength(name string) (time.Duration, bool) {
+	switch {
+	case name == "five_hour":
+		return 5 * time.Hour, true
+	case strings.HasPrefix(name, "seven_day"):
+		return 7 * 24 * time.Hour, true
+	}
+	return 0, false
+}
+
 // windowEnd is when an observation stops holding: at the window's reset, or,
 // when none was said, one window length after it was observed. A name whose
 // length is not documented gets the shortest one, so it is not believed longer
@@ -95,8 +115,9 @@ func windowEnd(window providerquota.Window) time.Time {
 	if window.ResetsAt != nil {
 		return *window.ResetsAt
 	}
-	if strings.HasPrefix(window.Name, "seven_day") {
-		return window.ObservedAt.Add(7 * 24 * time.Hour)
+	length, ok := windowLength(window.Name)
+	if !ok {
+		length = 5 * time.Hour
 	}
-	return window.ObservedAt.Add(5 * time.Hour)
+	return window.ObservedAt.Add(length)
 }

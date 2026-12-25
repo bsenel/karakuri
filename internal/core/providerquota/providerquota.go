@@ -15,6 +15,8 @@ type Window struct {
 	// UsedShare is the used part of the window, 0 to 1. Nil means the provider
 	// did not say, which is not the same as nothing used.
 	UsedShare *float64 `json:"used_share,omitempty"`
+	// StartsAt is when the window started. Nil means it is not known.
+	StartsAt *time.Time `json:"starts_at,omitempty"`
 	// ResetsAt is when the window starts over. Nil means it was not said.
 	ResetsAt *time.Time `json:"resets_at,omitempty"`
 	// ObservedAt is when the provider reported this.

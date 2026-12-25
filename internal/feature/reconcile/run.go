@@ -274,6 +274,36 @@ func (s *Service) pass(ctx context.Context, id objective.ObjectiveID, forced rec
 		return s.finish(ctx, &st, obj, cadence, deferred, nil)
 	}
 
+	// The provider's quota, held the same way as a spent budget (Phase 53
+	// step 4).
+	if held, over := s.quotaDeferral(ctx, obj, started); over {
+		resetsAt := *held.window.ResetsAt
+		s.publish(ctx, event.TypeReconcileDeferred, obj, map[string]any{
+			"reason":    held.reason,
+			"resets_at": resetsAt,
+			"window":    held.window.Name,
+		})
+		st.NextDueAt = nilOrTime(resetsAt)
+		st.NextReconcileAt = nilOrTime(resetsAt)
+		st.Phase = reconcile.PhaseIdle
+		deferred := reconcile.Outcome{
+			ID:            newOutcomeID(),
+			ObjectiveID:   obj.ID,
+			TwinID:        obj.TwinID,
+			Trigger:       trigger,
+			Drift:         drift,
+			Autonomy:      level,
+			CriteriaMet:   st.CriteriaMet,
+			Deferred:      held.reason,
+			DeferredUntil: resetsAt,
+			StartedAt:     started,
+			EndedAt:       s.now(),
+		}
+		s.saveAudit(ctx, obj, storage.ToolEventQuotaDeferral, held.reason, held.audit(obj.Priority))
+		s.noteBlockers(&st, deferred, coreloop.State{}, nil)
+		return s.finish(ctx, &st, obj, cadence, deferred, nil)
+	}
+
 	return s.reconcileNow(ctx, &st, obj, decl, level, cadence, trigger, drift, fp, started)
 }
 
@@ -967,6 +997,11 @@ func (s *Service) finish(
 		retryAt = outcome.DeferredUntil
 	}
 	s.reschedule(st, cadence, retryAt)
+	// A pass the quota held is next reconciled at the window's reset, not at
+	// the cadence's slot that reschedule just computed.
+	if outcome.Deferred == reconcile.DeferredQuotaReserved || outcome.Deferred == reconcile.DeferredQuotaWindowFull {
+		st.NextReconcileAt = nilOrTime(outcome.DeferredUntil)
+	}
 	s.recheckHeldLoop(st, now)
 	return s.store.SaveReconcileState(ctx, *st)
 }
