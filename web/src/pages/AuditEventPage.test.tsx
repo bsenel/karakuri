@@ -52,10 +52,24 @@ describe('AuditEventPage', () => {
   });
 
   it('says the event was not found, with a way back and a retry', async () => {
-    get.mockRejectedValue(new APIError(500, '{"message":"database is locked"}'));
+    get.mockRejectedValue(new APIError(404, '{"message":"audit event not found"}'));
 
     renderPage();
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Not found'));
+    expect(screen.getByRole('link', { name: 'Back to the audit log' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
+  it('does not report a server failure as a missing event, and can retry', async () => {
+    get.mockRejectedValue(new APIError(500, '{"message":"database is locked"}'));
+
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Could not load this audit event: database is locked',
+      ),
+    );
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Not found');
     expect(screen.getByRole('link', { name: 'Back to the audit log' })).toBeInTheDocument();
 
     get.mockResolvedValue(auditEvent);
