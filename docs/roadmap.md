@@ -58,7 +58,7 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 45    | The Repository's Own Checks Run Before a Delegated Push | **Completed** |
 | 46    | An Approval After Third-Party Text Buys One Action, Never a Rung | **Completed** |
 | 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41, 47 and 50 to 53 are Completed) | **Completed** |
-| 48    | Independent Groups Run in Parallel         | **Planned**   |
+| 48    | Independent Groups Run in Parallel         | **Completed** |
 | 49    | A Bound That Says No Delegation Is Kept     | **Completed** |
 | 50    | An Approved Action Is Re-checked When It Runs | **Planned** |
 | 51    | A Model Call Has One Deadline, Retries Included | **Planned** |
@@ -7155,7 +7155,7 @@ do.
 
 ---
 
-## Phase 48 — Independent Groups Run in Parallel (Planned)
+## Phase 48 — Independent Groups Run in Parallel (Completed)
 
 **Goal:** one delivery pass can build several independent groups at once,
 each on its own branch in its own worktree, with a ceiling the operator
@@ -7264,6 +7264,37 @@ make the machine bigger: on this deployment's 4 GB the ceiling stays at 1
 until there is more memory or the coding agents run elsewhere. It is not
 distribution across nodes, which is Phase 11's goal for loops ("Loops survive
 server restarts and parallelize across nodes").
+
+**Shipped (steps 1-5, pull requests #330, #332, #333 and #334).** Steps 1 and
+2, pull request #330 (bd302e1): an action may carry `depends_on`, the decide
+step refuses a forward, self, missing or negative reference, and the act step
+runs what is ready up to `loop.max_parallel_actions` (default 1), with
+outcomes and audit rows in plan order and a stop reaching every running
+action. A checkpoint's stored action keeps `depends_on`, renumbered when the
+reviewer removes an action. Step 3, pull request #332 (fcc02a0): an action may
+declare `paths`; it waits for every earlier action whose declared paths overlap
+its own, an action that declares none runs alone, and an empty path refuses the
+plan. Step 4, pull request #333 (ac301a4): after the provider's typed
+`ProviderRateLimitError` no further action starts, running actions keep their
+own results, only the first refusal is recorded as a failed action, and the
+pass ends waiting for quota with the longest retry-after any refusal named.
+Step 5, pull request #334 (3965a1c): a `parallel_groups: N` line in the brief
+limits a pass to `min(N, loop.max_parallel_actions)` actions at once, the
+planning prompt names that number only when it is above 1, and the delivery
+template explains the line.
+
+*Not verified.* No running deployment was observed with a ceiling above 1;
+the evidence is unit tests with fake environments and a fake planner. The
+phase's last acceptance condition, that one delivery pass with a ceiling of 2
+builds two independent groups, each ending in its own pull request and neither
+conflicting with the other on merge, has not been observed: this deployment
+runs with `loop.max_parallel_actions` at 1. Three limits the pull requests
+recorded remain. A checkpoint's stored action has no `paths` field, so a plan
+resumed from a checkpoint loses its declared paths and its actions run alone.
+The overlap rule compares literal prefixes and may serialize two patterns
+whose prefixes nest. Memory pressure is not detected: only a quota refusal
+stops new starts, and actions already started when the first refusal returns
+cannot be un-started.
 
 ---
 
