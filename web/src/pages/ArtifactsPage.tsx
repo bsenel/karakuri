@@ -24,7 +24,7 @@ export function ArtifactsPage() {
 
   const load = async (objectiveID?: string) => {
     try {
-      const q = objectiveID ? `?objective=${encodeURIComponent(objectiveID)}` : '';
+      const q = objectiveID ? `?objective_id=${encodeURIComponent(objectiveID)}` : '';
       const list = await api.get<Artifact[]>(`/artifacts${q}`);
       setItems(list ?? []);
       setShownFor(objectiveID ?? '');
