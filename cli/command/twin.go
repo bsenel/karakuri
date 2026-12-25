@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/bsenel/karakuri/cli/client"
@@ -41,9 +42,12 @@ the given slot=instance pairs. <twin-id> is an ID shown by 'krk twin list'.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			if len(set) == 0 {
-				data, _, err := api.Get("/twins/" + args[0])
+				data, status, err := api.Get("/twins/" + args[0])
 				if err != nil {
 					return err
+				}
+				if status >= http.StatusBadRequest {
+					return fmt.Errorf("get bindings of twin %s: %s", args[0], refusal(data, status))
 				}
 				client.PrintOutput(data, output)
 				return nil
@@ -118,9 +122,12 @@ func twinGetCmd() *cobra.Command {
 		Example: `  krk twin get t_7f2a`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Get("/twins/" + args[0])
+			data, status, err := api.Get("/twins/" + args[0])
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("get twin %s: %s", args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil
@@ -146,9 +153,12 @@ func twinListCmd() *cobra.Command {
 			if domain != "" {
 				path += sep + "domain=" + domain
 			}
-			data, _, err := api.Get(path)
+			data, status, err := api.Get(path)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list twins: %s", refusal(data, status))
 			}
 			printList(c, data, "twins", createWith("krk twin create"))
 			return nil
