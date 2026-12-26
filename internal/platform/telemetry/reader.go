@@ -162,7 +162,8 @@ func (r *Reader) Snapshot(ctx context.Context, q coretelemetry.Query) (coretelem
 // counting it too made each rejection count twice, and made a modify that ran
 // past the modify limit count as a rejection nobody made. A checkpoint closed
 // by a stop carries "closed_by_stop" for the same reason: nobody judged its
-// plan (Phase 37 step 5).
+// plan (Phase 37 step 5). A quota question that expired carries
+// "quota_question_expired" (Phase 53 step 6).
 func (r *Reader) readAudit(ctx context.Context, snap *coretelemetry.Snapshot, scope []string, since, until time.Time) {
 	count := func(kind string, decisionsOnly bool) int {
 		events, err := r.store.ListToolEvents(ctx, storage.ToolEventFilter{
