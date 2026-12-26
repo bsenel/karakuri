@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -559,6 +560,166 @@ func TestAPauseLandingOnAHeldStreamIsNotUndone(t *testing.T) {
 				t.Errorf("paused %v, reason %q; want the pause that landed kept", st.Paused, st.PausedReason)
 			}
 		})
+	}
+}
+
+// longHold runs ux into a 72 hour hold with a fourth stream beside the three,
+// and ticks once inside it, so delivery, backlog and discovery are postponed to
+// the reset.
+func longHold(t *testing.T) (*fixture, time.Time) {
+	t.Helper()
+	f := newFixture(t, Config{MaxConcurrent: 1, BreakerFailures: 10})
+	f.use(t, map[string]string{"git": "aaa"})
+	holdStreams(t, f)
+	t0 := f.clock
+	soon := t0.Add(30 * time.Minute)
+	seedDue(t, f, "backlog", 15, soon, soon)
+	quotaPass(f, 72*time.Hour)
+	tickAndSettle(t, f)
+	f.clock = t0.Add(time.Hour)
+	if ran := tickAndSettle(t, f); len(ran) != 0 {
+		t.Fatalf("during the hold the tick started %v, want nothing", ran)
+	}
+	return f, t0
+}
+
+// triggerBack ends the hold early with a manual pass of id that succeeds.
+func triggerBack(t *testing.T, f *fixture, at time.Time, id objective.ObjectiveID) {
+	t.Helper()
+	f.clock = at
+	backPass(f)
+	if err := f.svc.Trigger(context.Background(), id); err != nil {
+		t.Errorf("trigger: %v", err)
+	}
+	if !waitFor(5*time.Second, f.idle) {
+		t.Error("the triggered pass did not end")
+	}
+}
+
+// wantScheduledDue checks a stream's next due and next reconcile times.
+func wantScheduledDue(t *testing.T, f *fixture, id objective.ObjectiveID, due, reconcileAt time.Time) {
+	t.Helper()
+	st := f.state(t, id)
+	if st.NextDueAt == nil || !st.NextDueAt.Equal(due) {
+		t.Errorf("%s: NextDueAt = %v, want %v", id, st.NextDueAt, due)
+	}
+	if st.NextReconcileAt == nil || !st.NextReconcileAt.Equal(reconcileAt) {
+		t.Errorf("%s: NextReconcileAt = %v, want %v", id, st.NextReconcileAt, reconcileAt)
+	}
+}
+
+func TestPostponedStreamsStartWhenTheQuotaReturnsEarly(t *testing.T) {
+	f, t0 := longHold(t)
+	events := watch(t, f)
+	back := t0.Add(2 * time.Hour)
+	triggerBack(t, f, back, holdDiscovery)
+	got := events(event.TypeQuotaReturned)
+
+	// The pass that ended the hold keeps the schedule it computed itself.
+	st := f.state(t, holdDiscovery)
+	if st.NextDueAt == nil || !st.NextDueAt.After(back) {
+		t.Errorf("triggered stream: NextDueAt = %v, want its own, after %v", st.NextDueAt, back)
+	}
+	if st.NextReconcileAt == nil || !st.NextReconcileAt.After(back) {
+		t.Errorf("triggered stream: NextReconcileAt = %v, want its own, after %v", st.NextReconcileAt, back)
+	}
+
+	var ran []objective.ObjectiveID
+	for range 4 {
+		ran = append(ran, tickAndSettle(t, f)...)
+		got = append(got, events(event.TypeQuotaReturned)...)
+	}
+	want := []objective.ObjectiveID{holdDelivery, "backlog"}
+	if !slices.Equal(ran, want) {
+		t.Errorf("after the early return the ticks started %v, want %v", ran, want)
+	}
+	wantReturned(t, f, got, waitingForQuota, t0.Add(72*time.Hour),
+		holdDelivery, holdUX, "backlog", holdDiscovery)
+}
+
+func TestAnEarlyReturnLeavesALaterReconcileTime(t *testing.T) {
+	f, t0 := longHold(t)
+	later := t0.Add(100 * time.Hour)
+	seedDue(t, f, "sensing", 5, t0.Add(90*time.Minute), later)
+	f.clock = t0.Add(100 * time.Minute)
+	tickAndSettle(t, f)
+	wantScheduledDue(t, f, "sensing", t0.Add(72*time.Hour), later)
+
+	back := t0.Add(2 * time.Hour)
+	triggerBack(t, f, back, holdUX)
+
+	wantScheduledDue(t, f, "sensing", back, later)
+}
+
+func TestAnEarlyReturnLeavesAPausedStreamAlone(t *testing.T) {
+	f, t0 := longHold(t)
+	if err := f.svc.Pause(context.Background(), holdDelivery, "owner", "not now"); err != nil {
+		t.Fatalf("pause: %v", err)
+	}
+
+	triggerBack(t, f, t0.Add(2*time.Hour), holdUX)
+
+	wantScheduled(t, f, holdDelivery, t0.Add(72*time.Hour))
+	if st := f.state(t, holdDelivery); !st.Paused {
+		t.Errorf("the pause was lost")
+	}
+}
+
+// returningStore ends the hold between the due query and the write that
+// postpones a stream.
+type returningStore struct {
+	storage.StorageAdapter
+	once     sync.Once
+	giveBack func()
+}
+
+func (s *returningStore) PostponeReconcileState(ctx context.Context, id objective.ObjectiveID, holder string, now, until time.Time, reconcileToo bool) (bool, error) {
+	if until.After(now) {
+		s.once.Do(s.giveBack)
+	}
+	return s.StorageAdapter.PostponeReconcileState(ctx, id, holder, now, until, reconcileToo)
+}
+
+func TestAHoldEndingWhileAStreamIsPostponedDoesNotStrandIt(t *testing.T) {
+	f := newFixture(t, Config{MaxConcurrent: 3, BreakerFailures: 10})
+	f.use(t, map[string]string{"git": "aaa"})
+	t0 := quotaOutAtStart(t, f, 72*time.Hour)
+	f.svc.store = &returningStore{StorageAdapter: f.store, giveBack: func() {
+		triggerBack(t, f, f.clock, holdUX)
+	}}
+
+	f.clock = t0.Add(time.Hour)
+	tickAndSettle(t, f)
+
+	for _, id := range []objective.ObjectiveID{holdDelivery, holdDiscovery} {
+		wantScheduled(t, f, id, f.clock)
+	}
+}
+
+func TestAPausedOrOrphanedStreamIsNoLongerHeld(t *testing.T) {
+	ctx := context.Background()
+	f, _ := longHold(t)
+	if err := f.svc.Pause(ctx, holdDelivery, "owner", "not now"); err != nil {
+		t.Fatalf("pause: %v", err)
+	}
+	obj, err := f.store.GetObjective(ctx, holdDiscovery)
+	if err != nil {
+		t.Fatalf("get objective: %v", err)
+	}
+	obj.Mode = ""
+	if err := f.store.SaveObjective(ctx, obj); err != nil {
+		t.Fatalf("save objective: %v", err)
+	}
+	if err := f.svc.Adopt(ctx); err != nil {
+		t.Fatalf("adopt: %v", err)
+	}
+
+	f.svc.mu.Lock()
+	defer f.svc.mu.Unlock()
+	for _, id := range []objective.ObjectiveID{holdDelivery, holdDiscovery} {
+		if _, held := f.svc.quotaHeld[id]; held {
+			t.Errorf("%s is still recorded as held", id)
+		}
 	}
 }
 
