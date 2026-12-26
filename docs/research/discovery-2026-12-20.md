@@ -5,7 +5,7 @@
 | Part | Scope | Status |
 |------|-------|--------|
 | 1 | Users and jobs, state of earlier reports | complete (2026-12-20); all four items still partly thin |
-| 2 | What users ask for and complain about | not started |
+| 2 | What users ask for and complain about | partial: items 1 and 5 done; items 2, 3 and 4 missing |
 | 3 | Competitive teardown (breadth) | not started |
 | 4 | Competitive teardown (depth) | not started |
 | 5 | Technical frontier | not started |
@@ -46,6 +46,7 @@ Observed (read 2026-12-20): `gh pr list --state all --label karakuri:discovery` 
 - Observed: Phase 47 (first alpha release) is Completed. Phase 53 (quota planning and hand-off) was added by #335 and is Planned; it is not from a discovery report.
 - Owner approval of Phases 50 to 52 on 2026-12-19 is not visible in the repository files read; it is carried from the task brief, not observed here.
 - Inferred: nine phases proposed by discovery reports (33, 35 to 38, 42, 43, 45, 46, 49) are all Completed; the three newest (50 to 52) are queued. No proposal was refused.
+- Checked again 2026-12-26 (`grep -n '^## Phase' docs/roadmap.md` after merging origin/main): Phases 33 to 49 named above are still Completed and Phases 50 to 53 still Planned. Phase 48, not from a discovery report, is now Completed; Phase 40 is still Planned.
 - Observed, from the 2026-11-29 report: the incident, enterprise, regulated and self-hoster gaps were still open after eight, six, seven and seven cycles. Not restated below unless this pass adds to them.
 
 ### Users and jobs
