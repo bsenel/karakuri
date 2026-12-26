@@ -9,7 +9,7 @@
 | 3 | Competitive teardown (breadth) | complete (2026-12-26); release windows only partly covered, see "Still thin (part 3)" |
 | 4 | Competitive teardown (depth) | complete (2026-12-26); windows partly covered and many matrix cells unknown, see "Still thin (part 4)" |
 | 5 | Technical frontier | complete (2026-12-26); every page named in items 1 to 3 was read in whole or part, see "Still thin (part 5)" |
-| 6 | Governance, buying criteria, feasibility | partial: governance written 2026-12-26, feasibility has candidate 1 only (other candidates and closing lists missing); governance still thin (no agent questionnaire with buyer use, Article 26 only in part from a secondary site), see "Still thin (part 6, governance)" |
+| 6 | Governance, buying criteria, feasibility | complete (2026-12-26); four candidates assessed by reading code, the rest not; no audit or cost record was read; governance still thin (no agent questionnaire with buyer use, Article 26 only in part from a secondary site), see the two "Still thin (part 6, ...)" lists |
 | 7 | Fit, bets, what changed | not started |
 | 8 | Proposed phases and sources | not started |
 
@@ -830,6 +830,95 @@ Critique and revision send the whole objective again with the draft. They get no
 - **EB-020** (`docs/roadmap.md:7824`) has the server hand audit rows to a stream, because an agent has no `krk` session on purpose. So this measurement runs in the server or in an operator command, never in a delegated agent. If a stream later needs the sums, send them through EB-020's channel.
 
 **Could not be verified.** Which provider and model the deployment uses; the CLI's real usage fields; the iteration caps and autonomy levels of the standing objectives; how often any of this happens.
+
+### Three other candidates
+
+Why these three: rank 1 of the needs table has a part with no phase found ("unknown" outcome); the matrix names one clear gap (re-check an approval); the governance half names one thing a reviewer could clearly ask for that was not found (tamper evidence). Cached-token counting, the part 5 bet, is inside candidate 1.
+
+#### Candidate 2: say "unknown" when an action's outcome is unknown
+
+**Exists.** Observed: an action result is a `Success` flag and an `Error` text (`internal/core/environment/environment.go:111-132`). The loop adds `Errored`, "could not be carried out at all" (`internal/feature/loop/act.go:93-103`). A verifier can report inconclusive, and criteria have that state with a reason (`verify.go`, `settleByVerifier`). A stop names the actions that were running (`act.go:207-213`).
+
+**Missing.** Observed: no third value on `ActionResult`. An error from `Act` sets `Errored` (`act.go:264-272`), and a dependency counts as failed on `Errored` or not `Success` (`act.go:505`). **Inferred:** a write whose call timed out or was cancelled after the far side acted is recorded as not successful, so a later pass may do it again. The adapters were not read for this.
+
+**First slice.** One typed field on `ActionResult`, "outcome unknown", set when a write's call ends by deadline or cancellation. The audit row carries it, and the judge's evidence line says UNKNOWN, not FAILED. Test with a fake environment that acts and then returns a deadline error. No automatic retry rule in this slice.
+
+**Could not be verified.** Which write adapters can tell the two cases apart. Whether it has happened on this deployment.
+
+#### Candidate 3: re-check an approval when the action runs (Phase 50, Planned)
+
+**Exists.** The phase has goal, steps and acceptance (`docs/roadmap.md:7482-7546`). Observed at `eaff01f`: a restored loop takes the approved plan and does not observe or reason again (`internal/feature/loop/runner.go:250-260`). The agent definition is chosen once per run start (`runner.go:121`) and its authority is what `stepDecide` reads (`decide.go:92`). The bounds check is one function (`internal/core/agent/limits.go:127`).
+
+**Missing.** A second check between approval and act.
+
+**First slice.** As the phase says: on both approve paths, run the bounds as they are now and stop on a refusal only, with an audit row. No new design is needed.
+
+**Could not be verified.** Whether a running twin's bounds can change between approval and act. The phase says this was not read, and it was not read now. If they cannot, only restored loops benefit.
+
+#### Candidate 4: show that the audit log was not changed
+
+**Exists.** Observed: audit rows carry agent, approver, provider, model and rung (`internal/platform/storage/adapter.go:108-134`), and there is an export (`internal/feature/audit/export.go:122`).
+
+**Missing.** Observed: the row has no hash or signature field (`adapter.go:108-134`). `SaveToolEvent` writes with GORM `Save` (`internal/platform/storage/gorm_storage.go:613-632`). **Inferred:** a second write with the same ID replaces the row. Rows are also deleted by age (`gorm_storage.go:732-735`), so a chain must survive pruning.
+
+**First slice.** Make the write insert-only, so a repeated ID is an error. Check first that no caller relies on overwriting. Then give each export a digest the operator can keep outside the server. A per-row hash chain comes later, if a buyer asks: several writers and pruning make it more than a small change.
+
+**Demand is weak.** The governance half saw no buyer asking. The source is an open question in a NIST draft.
+
+**Could not be verified.** The callers of `SaveToolEvent`; how GORM `Save` behaves here (not run); database-level protections of a deployment.
+
+### Not assessed for feasibility in this cycle
+
+- A rule per risky action beyond Phase 50 (needs rank 2: Phases 35, 46)
+- Do only what was asked, including a delegated CLI's own shell (rank 3)
+- A missed or dead trigger is noticed (rank 5)
+- Stop any run cleanly and at once (rank 6)
+- An unanswered approval is not a refusal (rank 7)
+- Keep users' sessions apart (rank 8)
+- Test the reviewer with planted defects (part 5 bet 2)
+- Evict finished steps from context without a model call (part 5 bet 3)
+- One deadline for a model call, retries included (Phase 51)
+- OpenTelemetry GenAI names (Phase 52)
+- Revoke one agent's authority while the process runs
+- Show who operated an approver's account; record the approver's competence
+- Measure the quality of a person's review
+- Which events AI Act 12(2) needs logged, and for how long
+- A cryptographic agent identity
+- A full trail of each prompt's sources
+
+### Still thin (part 6, feasibility)
+
+- No audit log or cost record was read. No pass, call or token was counted.
+- No CLI reply was captured, so the cached-token lead stays a lead.
+- `stepDecide` was read only in part, so what an empty plan does there is not known.
+- Iteration caps and autonomy levels of the standing objectives were not read.
+- Most environments' `Observe` functions were not opened.
+- Coding-agent usage: one file was searched, not read.
+- Phase 53 was read through step 6 only in part; #348 was not opened.
+- Nothing was run.
+
+### Sources (part 6, feasibility)
+
+All read on 2026-12-26 at commit `eaff01f`, by line ranges or by search, not necessarily whole files.
+
+| File | Lines |
+|---|---|
+| `internal/feature/reconcile/sense.go` | whole |
+| `internal/feature/reconcile/run.go` | 1-80 preview, 80-385 |
+| `internal/feature/loop/reason.go` | 108-292, 322-401, 477-765 |
+| `internal/feature/loop/verify.go` | 23-475 |
+| `internal/feature/loop/runner.go` | 115-160, 218-260, 278-492 |
+| `internal/feature/loop/act.go` | 43-103, 193-215, 248-272, 312-385, 428-515 |
+| `internal/feature/loop/budget.go`, `observe.go`, `resolve.go`, `decide.go`, `parallel_groups.go` | the parts cited |
+| `internal/platform/agent/factory.go` | 40-200 |
+| `internal/platform/llm/claude_cli.go` | 36-120 |
+| `internal/platform/observability/otel.go`, `internal/quota/cost.go` | the parts cited |
+| `internal/platform/storage/adapter.go`, `gorm_storage.go` | 108-134; 613-632, 728-735 |
+| `internal/core/environment/environment.go` | 111-140 |
+| `domains/software/` environment snapshot functions | the lines cited |
+| `config/default.yaml` | 15-30 |
+| `docs/roadmap.md` | 7482-7575, 7662-7790, 7820-7825 |
+| `docs/research/discovery-2026-11-29.md` | headings and part 6 to 8 openings |
 <!-- p6b:end -->
 
 ## Fit and bets
