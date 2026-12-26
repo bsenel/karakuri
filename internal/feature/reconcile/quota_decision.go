@@ -142,7 +142,7 @@ func (s *Service) wakeIfReleased(ctx context.Context, id objective.ObjectiveID, 
 	}
 	// The update is conditional, so a pause or another holder's lease that
 	// landed meanwhile is kept.
-	stored, err := s.store.PostponeReconcileState(ctx, id, s.holder, now, now, true)
+	stored, err := s.store.PostponeReconcileState(ctx, id, s.holder, now, now, &now)
 	if err != nil {
 		return fmt.Errorf("store: %w", err)
 	}
