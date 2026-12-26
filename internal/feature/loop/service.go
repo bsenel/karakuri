@@ -498,7 +498,7 @@ func (s *serviceImpl) Resume(ctx context.Context, loopID string, decision corech
 		return loop.Result{}, fmt.Errorf("loop %q was stopped; a decision authorises nothing", loopID)
 	}
 
-	if err := s.validateChoice(ctx, state, decision.Choice); err != nil {
+	if err := s.validateDecision(ctx, state, decision); err != nil {
 		return loop.Result{}, err
 	}
 	if err := s.deliver(state, decision); err != nil {
@@ -562,7 +562,8 @@ func (s *serviceImpl) ResumeCheckpoint(_ context.Context, checkpointID string, d
 // storing the paused row: the replay planned again, and the older plan's
 // checkpoint would otherwise stay approvable with nobody waiting on it.
 // Checkpoints carry no loop ID, so the scope is the objective. One a loop in
-// this process is waiting at is left open, so that loop is not wedged.
+// this process is waiting at is left open, so that loop is not wedged. So is a
+// quota_tradeoff one, which asks about the deployment and not about a plan.
 // Failures are logged, not returned: the new checkpoint stands either way.
 func (s *serviceImpl) supersedeOpenCheckpoints(ctx context.Context, raised corecheckpoint.Checkpoint) {
 	pending, err := s.store.ListPendingCheckpoints(ctx, raised.TwinID)
@@ -571,7 +572,8 @@ func (s *serviceImpl) supersedeOpenCheckpoints(ctx context.Context, raised corec
 		return
 	}
 	for _, cp := range pending {
-		if cp.ID == raised.ID || cp.ObjectiveID != raised.ObjectiveID || s.waitedOn(cp.ID) {
+		if cp.ID == raised.ID || cp.ObjectiveID != raised.ObjectiveID ||
+			cp.Reason == corecheckpoint.ReasonQuotaTradeoff || s.waitedOn(cp.ID) {
 			continue
 		}
 		if err := s.cpSvc.Supersede(ctx, cp.ID, raised.ID); err != nil {
@@ -598,21 +600,26 @@ func (s *serviceImpl) waitedOn(checkpointID string) bool {
 // deliver hands a decision to a waiting runner. The channel is buffered to one
 // and the send is non-blocking, so a decision arriving for a loop that is not
 // at a checkpoint is refused rather than queued for the next escalation.
-// validateChoice refuses a choice the loop's checkpoint did not offer, before
-// it is delivered: the runner reads anything other than reject or modify as
-// an approval, so delivery is the point of no return. Recording the decision
-// afterwards checks the same options again.
-func (s *serviceImpl) validateChoice(ctx context.Context, state *loopState, choice string) error {
+// validateDecision refuses a choice the loop's checkpoint did not offer, and
+// quota fields its checkpoint does not take, before the decision is delivered:
+// the runner reads anything other than reject or modify as an approval, so
+// delivery is the point of no return. Recording the decision afterwards checks
+// the same again.
+func (s *serviceImpl) validateDecision(ctx context.Context, state *loopState, d corecheckpoint.Decision) error {
 	state.mu.RLock()
 	cpID := state.result.CheckpointID
 	state.mu.RUnlock()
 	var options []string
+	var reason string
 	if cpID != nil && *cpID != "" {
 		if cp, err := s.store.GetCheckpoint(ctx, *cpID); err == nil {
-			options = cp.Options
+			options, reason = cp.Options, cp.Reason
 		}
 	}
-	return corecheckpoint.ValidateChoice(choice, options)
+	if err := corecheckpoint.ValidateChoice(d.Choice, options); err != nil {
+		return err
+	}
+	return corecheckpoint.ValidateQuotaDecision(reason, d)
 }
 
 func (s *serviceImpl) deliver(state *loopState, decision corecheckpoint.Decision) error {

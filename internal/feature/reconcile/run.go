@@ -276,7 +276,9 @@ func (s *Service) pass(ctx context.Context, id objective.ObjectiveID, forced rec
 
 	// The provider's quota, held the same way as a spent budget (Phase 53
 	// step 4).
-	if held, over := s.quotaDeferral(ctx, obj, started); over {
+	held, over := s.quotaDeferral(ctx, obj, started)
+	s.askAboutQuota(ctx, obj, held, started)
+	if over {
 		resetsAt := *held.window.ResetsAt
 		s.publish(ctx, event.TypeReconcileDeferred, obj, map[string]any{
 			"reason":    held.reason,
@@ -375,6 +377,7 @@ func (s *Service) reconcileNow(
 		AutonomyRung: level,
 		Resume:       s.resumeBrief(ctx, obj),
 		Unblock:      brief,
+		Held:         s.heldBrief(ctx, obj),
 	})
 	if p, stopped := stoppedBy(ctx); stopped {
 		outcome.LoopID = res.LoopID
@@ -493,8 +496,9 @@ func (s *Service) reconcileNow(
 // 9a): the commits already on the stream's ref and the criteria the cut-off
 // loop had not settled as met. Nil unless the stream's latest pass ended
 // waiting_for_quota or interrupted_by_restart; any other ending starts clean.
+// Passes the provider's quota held since ran no loop and are looked past.
 func (s *Service) resumeBrief(ctx context.Context, obj objective.Objective) *coreloop.Resume {
-	last, err := s.store.ListReconcileOutcomes(ctx, obj.ID, 5)
+	_, last, err := s.passesBefore(ctx, obj.ID)
 	if err != nil || len(last) == 0 {
 		return nil
 	}
