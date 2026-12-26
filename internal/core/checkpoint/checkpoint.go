@@ -140,6 +140,41 @@ func ValidateChoice(choice string, options []string) error {
 		coreerrors.ErrInvalidInput, choice, strings.Join(options, ", "))
 }
 
+// ValidateQuotaDecision holds the quota fields to a modify on a quota_tradeoff
+// checkpoint, and that modify to the quota fields: it must set a reserve
+// priority of at least 1 or an order of distinct objectives, and nothing else
+// (Phase 53 step 6). reason is the checkpoint's. Whether the objectives exist
+// is the caller's to check.
+func ValidateQuotaDecision(reason string, d Decision) error {
+	var m Modifications
+	if d.Modifications != nil {
+		m = *d.Modifications
+	}
+	refuse := func(why string) error {
+		return fmt.Errorf("%w: %s", coreerrors.ErrInvalidInput, why)
+	}
+	if reason != ReasonQuotaTradeoff || d.Choice != ChoiceModify {
+		if m.QuotaReservePriority != nil || m.QuotaOrder != nil {
+			return refuse("quota_reserve_priority and quota_order are for a modify on a quota_tradeoff checkpoint")
+		}
+		return nil
+	}
+	switch {
+	case m.QuotaReservePriority == nil && len(m.QuotaOrder) == 0:
+		return refuse("a quota modify needs quota_reserve_priority or quota_order")
+	case m.QuotaReservePriority != nil && *m.QuotaReservePriority < 1:
+		return refuse("quota_reserve_priority must be at least 1")
+	case m.RemovedActions != nil || m.AddedConstraints != nil || m.RevisedConfidence != nil:
+		return refuse("a quota modify takes quota_reserve_priority and quota_order only")
+	}
+	for i, id := range m.QuotaOrder {
+		if strings.TrimSpace(id) == "" || slices.Contains(m.QuotaOrder[:i], id) {
+			return refuse("quota_order must list each objective once, by its ID")
+		}
+	}
+	return nil
+}
+
 type Decision struct {
 	Choice        string         `json:"choice"`
 	Note          string         `json:"note,omitempty"`

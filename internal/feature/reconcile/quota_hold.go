@@ -39,12 +39,13 @@ func (h quotaHeld) audit(priority int) map[string]any {
 
 // quotaDeferral says whether the provider's quota holds this stream's pass
 // (Phase 53 step 4). A short window above the declared share holds every
-// stream. Otherwise a stream below the reserve priority is held by a window
+// stream. Otherwise a stream the reserve rule in force holds is held by a window
 // projected to run out. Of several windows the one that resets last is the one
 // waited for. A quota that cannot be read holds nobody.
 func (s *Service) quotaDeferral(ctx context.Context, obj objective.Objective, now time.Time) (quotaHeld, bool) {
 	maxShare := s.cfg.QuotaShortWindowMaxShare
-	reserved := s.cfg.QuotaReservePriority > 0 && obj.Priority < s.cfg.QuotaReservePriority
+	rule := s.quotaRuleInForce(ctx, now)
+	reserved := rule.holds(obj)
 	if s.quotaReader == nil || (maxShare <= 0 && !reserved) {
 		return quotaHeld{}, false
 	}
@@ -69,7 +70,7 @@ func (s *Service) quotaDeferral(ctx context.Context, obj objective.Objective, no
 		}
 		if share, ok := providerquota.ProjectedShare(w); reserved && ok && share >= 1-s.cfg.QuotaProjectionMargin {
 			if projected.reason == "" || w.ResetsAt.After(*projected.window.ResetsAt) {
-				projected = quotaHeld{reconcile.DeferredQuotaReserved, w, s.cfg.QuotaReservePriority}
+				projected = quotaHeld{reconcile.DeferredQuotaReserved, w, rule.reserve}
 			}
 		}
 	}

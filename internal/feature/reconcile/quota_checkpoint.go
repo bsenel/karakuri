@@ -60,12 +60,13 @@ func (s *Service) askAboutQuota(ctx context.Context, obj objective.Objective, he
 	warn := func(msg string, err error) {
 		slog.Warn(msg, "objective", string(obj.ID), "error", err)
 	}
-	asked, err := s.quotaAsked(ctx, now)
+	earlier, err := s.currentQuotaCheckpoint(ctx, now)
 	if err != nil {
 		warn("could not look for an earlier quota checkpoint; raising none", err)
 		return
 	}
-	if asked {
+	if earlier != "" {
+		s.rememberQuotaCheckpoint(earlier)
 		return
 	}
 	streams, err := s.standingObjectives(ctx)
@@ -83,13 +84,16 @@ func (s *Service) askAboutQuota(ctx context.Context, obj objective.Objective, he
 			return
 		}
 	}
-	if _, err = s.cpSvc.Create(ctx, obj.ID, obj.TwinID, corecheckpoint.ReasonQuotaTradeoff,
+	cp, err := s.cpSvc.Create(ctx, obj.ID, obj.TwinID, corecheckpoint.ReasonQuotaTradeoff,
 		s.quotaSummary(obj, ask, streams),
 		[]string{corecheckpoint.ChoiceApprove, corecheckpoint.ChoiceModify, corecheckpoint.ChoiceReject},
 		featurecp.CreateOptions{ExpiresAt: ask.window.ResetsAt},
-	); err != nil {
+	)
+	if err != nil {
 		warn("could not raise the quota checkpoint", err)
+		return
 	}
+	s.rememberQuotaCheckpoint(cp.ID)
 }
 
 // runsOut says whether a projected share counts as running out.
@@ -97,21 +101,24 @@ func (s *Service) runsOut(share float64) bool {
 	return share >= 1-s.cfg.QuotaProjectionMargin
 }
 
-// quotaAsked says whether a quota checkpoint, answered or not, is stored for a
-// reset still ahead. It reads the store so a restart does not ask again.
-func (s *Service) quotaAsked(ctx context.Context, now time.Time) (bool, error) {
+// currentQuotaCheckpoint is the ID of the quota checkpoint, answered or not,
+// that is stored for a reset still ahead, or empty. It reads the store so a
+// restart does not ask again and keeps the answer.
+func (s *Service) currentQuotaCheckpoint(ctx context.Context, now time.Time) (string, error) {
 	pending, err := s.store.ListPendingCheckpoints(ctx, "")
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	resolved, err := s.store.ListResolvedCheckpoints(ctx, storage.ResolvedCheckpointFilter{})
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	return slices.ContainsFunc(append(pending, resolved...), func(cp corecheckpoint.Checkpoint) bool {
-		return cp.Reason == corecheckpoint.ReasonQuotaTradeoff &&
-			cp.ExpiresAt != nil && cp.ExpiresAt.After(now)
-	}), nil
+	for _, cp := range append(pending, resolved...) {
+		if cp.Reason == corecheckpoint.ReasonQuotaTradeoff && cp.ExpiresAt != nil && cp.ExpiresAt.After(now) {
+			return cp.ID, nil
+		}
+	}
+	return "", nil
 }
 
 // standingObjectives is every objective under the control loop.
@@ -218,7 +225,10 @@ func (s *Service) quotaSummary(obj objective.Objective, ask quotaAsk, streams []
 		projected = fmt.Sprintf(", projected %.0f%% at its reset", math.Round(share*100))
 	}
 	return fmt.Sprintf("Quota window %s is %.0f%% used%s. %s "+
-		"Streams below priority %d: %s. By default they are held until %s; no answer is needed for that.",
+		"Streams below priority %d: %s. By default they are held until %s; no answer is needed for that. "+
+		"Approve keeps the hold. "+
+		"Modify sets another reserve priority or an order of streams until the reset. "+
+		"Reject releases the held streams until the reset.",
 		w.Name, math.Round(*w.UsedShare*100), projected, ask.why,
 		s.cfg.QuotaReservePriority, below, w.ResetsAt.UTC().Format(time.RFC3339))
 }

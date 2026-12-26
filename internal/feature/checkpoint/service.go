@@ -11,6 +11,7 @@ import (
 
 	"github.com/bsenel/karakuri/internal/core/capability"
 	corecheckpoint "github.com/bsenel/karakuri/internal/core/checkpoint"
+	coreerrors "github.com/bsenel/karakuri/internal/core/errors"
 	"github.com/bsenel/karakuri/internal/core/event"
 	"github.com/bsenel/karakuri/internal/core/loop"
 	"github.com/bsenel/karakuri/internal/core/objective"
@@ -198,6 +199,12 @@ func (s *Service) record(ctx context.Context, id string, d corecheckpoint.Decisi
 		if err := corecheckpoint.ValidateChoice(d.Choice, prior.Options); err != nil {
 			return err
 		}
+		if err := s.validateQuota(ctx, prior.Reason, d); err != nil {
+			return err
+		}
+	} else if corecheckpoint.ValidateQuotaDecision("", d) != nil {
+		// Quota fields are never stored unchecked.
+		return err
 	}
 	if err := s.store.ResolveCheckpoint(ctx, id, d); err != nil {
 		return err
@@ -239,6 +246,28 @@ func (s *Service) record(ctx context.Context, id string, d corecheckpoint.Decisi
 		PayloadJSON:      string(pj),
 		Success:          success,
 	})
+	return nil
+}
+
+// validateQuota refuses a quota decision before it is stored, because nothing
+// reads it until a later tick.
+func (s *Service) validateQuota(ctx context.Context, reason string, d corecheckpoint.Decision) error {
+	if err := corecheckpoint.ValidateQuotaDecision(reason, d); err != nil {
+		return err
+	}
+	if d.Modifications == nil {
+		return nil
+	}
+	for _, id := range d.Modifications.QuotaOrder {
+		_, err := s.store.GetReconcileState(ctx, objective.ObjectiveID(id))
+		if errors.Is(err, coreerrors.ErrNotFound) {
+			return fmt.Errorf("%w: quota_order names %q, which is not a standing objective",
+				coreerrors.ErrInvalidInput, id)
+		}
+		if err != nil {
+			return fmt.Errorf("checkpoint: read standing objective %q: %w", id, err)
+		}
+	}
 	return nil
 }
 
