@@ -32,6 +32,11 @@ const (
 // shorten it.
 var reviewTestTimeout = 540 * time.Second
 
+// reviewTotalTimeout bounds the build and all test runs of one review together.
+// The gateway gives a call up after 3600 s by default, and the review would be
+// lost with it; a variable so that a test can shorten it.
+var reviewTotalTimeout = 40 * time.Minute
+
 var (
 	reviewDirChars = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 	reviewReady    = regexp.MustCompile(`(?i)(not\s+)?ready\s+to\s+merge`)
@@ -40,9 +45,12 @@ var (
 type reviewRunResult struct {
 	cmd      string
 	exitCode int
-	timedOut bool
-	failed   bool
-	output   string
+	// timedOut is a run that did not finish, notStarted one of those that the
+	// total limit left no time to start.
+	timedOut   bool
+	notStarted bool
+	failed     bool
+	output     string
 }
 
 // checkReviewWorktree requires workdir to be the root of a worktree holding
@@ -145,7 +153,21 @@ func runReviewCommand(ctx context.Context, workdir, cmd string, timeout time.Dur
 	return reviewRunResult{cmd: cmd, exitCode: code, timedOut: timedOut, failed: !timedOut && code != 0, output: out}, nil
 }
 
+// runReviewCommandBy gives cmd the smaller of its own limit and what remains
+// until deadline. The shell takes whole seconds and reads none as its default,
+// so under a second left is nothing left.
+func runReviewCommandBy(ctx context.Context, deadline time.Time, workdir, cmd string, limit time.Duration) (reviewRunResult, error) {
+	limit = min(limit, time.Until(deadline))
+	if limit < time.Second {
+		return reviewRunResult{cmd: cmd, timedOut: true, notStarted: true}, nil
+	}
+	return runReviewCommand(ctx, workdir, cmd, limit)
+}
+
 func (r reviewRunResult) outcome() string {
+	if r.notStarted {
+		return "did not finish: it was not started, the total limit of the review's runs was spent"
+	}
 	if r.timedOut {
 		return fmt.Sprintf("did not finish: it timed out (exit %d)", r.exitCode)
 	}
@@ -153,21 +175,25 @@ func (r reviewRunResult) outcome() string {
 }
 
 func (r reviewRunResult) section() string {
+	if r.notStarted {
+		return fmt.Sprintf("- `%s` %s\n", r.cmd, r.outcome())
+	}
 	return fmt.Sprintf("- `%s` %s\n\n```\n%s\n```\n", r.cmd, r.outcome(), r.output)
 }
 
 // runReview builds the branch in workdir, runs one krk command that must be
 // refused (an unknown command has to exit non-zero) when the branch builds and
 // has one, and tests each of dirs on its own limit, so that one that does not
-// finish hides the result of no other.
+// finish hides the result of no other. All of them share reviewTotalTimeout.
 func runReview(ctx context.Context, workdir string, dirs []string) ([]reviewRunResult, error) {
-	build, err := runReviewCommand(ctx, workdir, reviewBuild, reviewTimeout)
+	deadline := time.Now().Add(reviewTotalTimeout)
+	build, err := runReviewCommandBy(ctx, deadline, workdir, reviewBuild, reviewTimeout)
 	if err != nil {
 		return nil, err
 	}
 	runs := []reviewRunResult{build}
 	if info, statErr := os.Stat(filepath.Join(workdir, "cmd", "krk")); !build.failed && !build.timedOut && statErr == nil && info.IsDir() {
-		bogus, err := runReviewCommand(ctx, workdir, reviewChangedCh, reviewTimeout)
+		bogus, err := runReviewCommandBy(ctx, deadline, workdir, reviewChangedCh, reviewTimeout)
 		if err != nil {
 			return nil, err
 		}
@@ -175,7 +201,7 @@ func runReview(ctx context.Context, workdir string, dirs []string) ([]reviewRunR
 		runs = append(runs, bogus)
 	}
 	for _, dir := range dirs {
-		test, err := runReviewCommand(ctx, workdir, reviewTestCmd(workdir, dir), reviewTestTimeout)
+		test, err := runReviewCommandBy(ctx, deadline, workdir, reviewTestCmd(workdir, dir), reviewTestTimeout)
 		if err != nil {
 			return nil, err
 		}

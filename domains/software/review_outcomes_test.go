@@ -65,14 +65,28 @@ var hangChange = map[string]string{
 
 var notFinished = regexp.MustCompile(`(?i)not finish`)
 
-// shortenTestLimit shortens the limit of a test run, after building the
-// fixture's tests so that compiling does not count against it.
-func shortenTestLimit(t *testing.T, p runsPR) {
-	t.Helper()
+// warmBuildCache builds the fixture's tests so that compiling does not count
+// against a shortened limit.
+func warmBuildCache(p runsPR) {
 	warm := exec.Command("go", "test", "-count=1", "-run", "^$", "./...")
 	warm.Dir = p.tree
 	// lib may be broken on purpose; only the build cache is wanted.
 	_, _ = warm.CombinedOutput()
+}
+
+// shortenTotalLimit shortens the limit the runs of one review share.
+func shortenTotalLimit(t *testing.T, p runsPR) {
+	t.Helper()
+	warmBuildCache(p)
+	was := reviewTotalTimeout
+	reviewTotalTimeout = shortTestLimit
+	t.Cleanup(func() { reviewTotalTimeout = was })
+}
+
+// shortenTestLimit shortens the limit of one test run.
+func shortenTestLimit(t *testing.T, p runsPR) {
+	t.Helper()
+	warmBuildCache(p)
 	was := reviewTestTimeout
 	reviewTestTimeout = shortTestLimit
 	t.Cleanup(func() { reviewTestTimeout = was })
@@ -167,6 +181,38 @@ func TestPostReviewGivesEachPackageItsOwnLimit(t *testing.T) {
 				t.Errorf("%q listed as a failure = %v, want %v:\n%s", libTestCmd, got, tc.failed, body)
 			}
 		})
+	}
+}
+
+// The runs of one review share a limit, so that the review is posted before the
+// gateway gives the call up. A package the limit leaves no time for is not
+// started, and the review names it as not finished.
+func TestPostReviewStopsStartingPackagesAtTheTotalLimit(t *testing.T) {
+	const lastTestCmd = "go test -count=1 ./zed"
+	change := map[string]string{"lib/lib.go": libChange["lib/lib.go"], "zed/z.go": "package zed\n"}
+	for name, content := range hangChange {
+		change[name] = content
+	}
+	p := newRunsPR(t, change)
+	shortenTotalLimit(t, p)
+	body := p.posted(t, p.post(t, ""))
+
+	for _, cmd := range []string{hangTestCmd, libTestCmd, lastTestCmd} {
+		if !lineWith(body, cmd, notFinished) {
+			t.Errorf("the review does not name %q as not finished:\n%s", cmd, body)
+		}
+		if lineWith(body, cmd, saysFailed) {
+			t.Errorf("the review lists %q, which did not finish, as a failure of the change:\n%s", cmd, body)
+		}
+	}
+	for _, run := range p.goRuns(t) {
+		if run == "test -count=1 ./lib" || run == "test -count=1 ./zed" {
+			t.Errorf("ran %q after the total limit was spent", run)
+		}
+	}
+	lower := strings.ToLower(body)
+	if strings.Contains(lower, "runs passed") || strings.Contains(lower, "ready to merge") {
+		t.Errorf("the review reads an unfinished run as passed, or gives a merge verdict:\n%s", body)
 	}
 }
 
