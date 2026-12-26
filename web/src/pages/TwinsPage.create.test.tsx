@@ -56,4 +56,28 @@ describe('TwinsPage create', () => {
     );
     expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled();
   });
+
+  it('refuses a blank name, and sends the create once a real one is typed', async () => {
+    post.mockResolvedValue({});
+    await renderPage();
+    const field = screen.getByLabelText('Name');
+    const message = 'Name is blank; give the twin a name, e.g. Platform team.';
+    fireEvent.change(field, { target: { value: '   ' } });
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(post).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription(message);
+
+    fireEvent.change(field, { target: { value: 'Platform team' } });
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(field).not.toHaveAttribute('aria-invalid');
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await screen.findByText('Created twin “Platform team”.');
+    expect(post).toHaveBeenCalledWith('/twins/', { name: 'Platform team', kind: 'team', domain: 'software' });
+  });
 });

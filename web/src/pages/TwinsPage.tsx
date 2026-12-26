@@ -20,6 +20,8 @@ export function TwinsPage() {
 
   // Create form state
   const [name, setName] = useState('');
+  // Set by a submit with a blank name: `required` accepts a field of spaces.
+  const [nameRefused, setNameRefused] = useState(false);
   const [kind, setKind] = useState<'person' | 'team' | 'organization'>('team');
   const [domain, setDomain] = useState('software');
 
@@ -43,6 +45,10 @@ export function TwinsPage() {
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreated(null);
+    if (!name.trim()) {
+      setNameRefused(true);
+      return;
+    }
     setCreating(true);
     try {
       await api.post<Twin>('/twins/', { name, kind, domain });
@@ -71,8 +77,13 @@ export function TwinsPage() {
             <input
               id="twin-name"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (e.target.value.trim()) setNameRefused(false);
+              }}
               required
+              aria-invalid={nameRefused || undefined}
+              aria-describedby={nameRefused ? 'twin-name-error' : undefined}
             />
           </div>
           <div>
@@ -95,6 +106,11 @@ export function TwinsPage() {
             {creating ? 'Creating…' : 'Create'}
           </button>
         </form>
+        {nameRefused && (
+          <p id="twin-name-error" className="error" role="alert">
+            Name is blank; give the twin a name, e.g. Platform team.
+          </p>
+        )}
         {created && <p className="muted small" role="status">Created twin “{created}”.</p>}
       </div>
 

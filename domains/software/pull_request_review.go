@@ -81,7 +81,9 @@ func pullRequestReviewTemplate() objective.Template {
 	noMerge := objective.Constraint{ID: "no-merge", Description: "A human merges; this objective never merges a pull request or pushes to main", Hard: true, Expression: "no_merge"}
 	// Names the observation that wakes the pass, because a planner that is not
 	// told where the unreviewed pull requests are has nothing to review.
-	unreviewed := objective.Constraint{ID: "prs-without-review", Description: "Review the pull requests listed in the git observation's prs_without_review (their head has no review), one software.act.post_review each; " +
+	unreviewed := objective.Constraint{ID: "prs-without-review", Description: "Review the pull requests listed in the git observation's prs_without_review (their head has no review): plan one software.act.post_review per listed pull request, " +
+		"with params.branch and params.head_sha copied from the listing and params.body left out, " +
+		"because the action makes the runs itself: it builds the branch, runs the tests of the packages it touches, and writes the review from the results; " +
 		"when prs_without_review_error is set the list could not be read, so say that and review nothing rather than treat it as empty", Hard: true, Expression: "prs_without_review"}
 	return objective.Template{
 		ID:     pullRequestReviewTemplateID,
@@ -90,8 +92,10 @@ func pullRequestReviewTemplate() objective.Template {
 		// It posts a comment and changes nothing.
 		Risk:            objective.RiskRoutine,
 		SuggestedAgents: []agent.Definition{{ID: pullRequestReviewAgentID}},
-		Description: "Review the open pull request by checking out its branch in a worktree, building it, running its tests and lint, " +
-			"and running the binaries it changes, then post one software.act.post_review comment review on it. " +
+		Description: "Review each open pull request listed as unreviewed with one software.act.post_review comment review, " +
+			"with params.branch and params.head_sha copied from the listing and params.body left out: " +
+			"the action checks out the branch in a worktree, builds it, runs the tests of the packages it touches, " +
+			"and writes the review from the results. " +
 			"The review states what it ran and what it did not, with the result of each. " +
 			"It lists what it cannot verify: a dependency that is not installed, a web page it cannot render, " +
 			"and anything where a decision or a proposal is wanted rather than a fact. " +

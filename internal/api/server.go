@@ -173,6 +173,10 @@ func NewApp(
 		StallReconciles:    cfg.Reconcile.StallReconciles,
 		DefaultMinInterval: cfg.Reconcile.DefaultMinIntervalDuration(),
 		MaxBackoff:         cfg.Reconcile.MaxBackoffDuration(),
+
+		QuotaReservePriority:     cfg.Reconcile.QuotaReservePriority,
+		QuotaProjectionMargin:    cfg.Reconcile.QuotaProjectionMargin,
+		QuotaShortWindowMaxShare: cfg.Reconcile.QuotaShortWindowMaxShare,
 	})
 	// Only with a duration configured: without one no checkpoint carries an
 	// expiry, and the tick stays exactly the tick it was.

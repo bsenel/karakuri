@@ -91,23 +91,6 @@ func (a *authedRequests) all() []string {
 	return append([]string(nil), a.list...)
 }
 
-// pinGoEnv gives the test process the Go cache variables the real go command
-// would use, so a Go build in a child works whatever HOME the test sets.
-func pinGoEnv(t *testing.T) {
-	t.Helper()
-	out, err := exec.Command("go", "env", "GOCACHE", "GOMODCACHE", "GOPATH").Output()
-	if err != nil {
-		t.Fatalf("go env: %v", err)
-	}
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	if len(lines) != 3 {
-		t.Fatalf("go env printed %q", out)
-	}
-	for i, name := range []string{"GOCACHE", "GOMODCACHE", "GOPATH"} {
-		t.Setenv(name, lines[i])
-	}
-}
-
 // newRunHomeProbe puts a session for a test server in a fake server HOME,
 // points this process at it, and writes the probe script. krk is built first.
 func newRunHomeProbe(t *testing.T) *runHomeProbe {

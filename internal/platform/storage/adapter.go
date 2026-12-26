@@ -169,6 +169,10 @@ const (
 	// the control, the principal, the reason, and the objective and/or loop
 	// it touched; Approver carries the principal. One row per run touched.
 	ToolEventStop = "stop"
+	// ToolEventQuotaDeferral (Phase 53 step 4) records a stream held back to
+	// spare a provider quota window. The payload names the reason, the window,
+	// what of it is used or projected, and when it resets.
+	ToolEventQuotaDeferral = "quota_deferral"
 	// ToolEventBaseline (Phase 41 step 7) records an at_start baseline being
 	// measured once and frozen, or that measurement being inconclusive. One row
 	// per criterion for the life of the objective, because a baseline that

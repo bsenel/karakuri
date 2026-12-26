@@ -35,7 +35,7 @@ func TestPostReviewSendsOneCommentReview(t *testing.T) {
 		{Path: "cli/main.go", Line: 42, Body: "`krk bogus` exited 0"},
 		{Path: "internal/x.go", Line: 7, Body: "does not build"},
 	}
-	if err := g.PostReview(context.Background(), "", "244", "What was run: go build ./...", comments); err != nil {
+	if err := g.PostReview(context.Background(), "", "244", "", "What was run: go build ./...", comments); err != nil {
 		t.Fatalf("PostReview: %v", err)
 	}
 	if calls != 1 {
@@ -80,11 +80,44 @@ func TestPostReviewWithoutLineCommentsStillComments(t *testing.T) {
 	g := NewGitHub("t", "acme/api")
 	g.client = &http.Client{Transport: toServer{srv}}
 
-	if err := g.PostReview(context.Background(), "acme/other", "9", "clean", nil); err != nil {
+	if err := g.PostReview(context.Background(), "acme/other", "9", "", "clean", nil); err != nil {
 		t.Fatalf("PostReview: %v", err)
 	}
 	if sent["event"] != "COMMENT" || sent["body"] != "clean" {
 		t.Errorf("sent %v, want a COMMENT review with the body", sent)
+	}
+}
+
+// The review names the commit it was made for, so the forge does not attach it
+// to whatever head the pull request has by then. With no commit the field is
+// left out, not sent empty (EB-018).
+func TestPostReviewSendsTheReviewedCommit(t *testing.T) {
+	for name, commitID := range map[string]string{"a commit": "abc123", "no commit": ""} {
+		t.Run(name, func(t *testing.T) {
+			var sent map[string]any
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				raw, _ := io.ReadAll(r.Body)
+				_ = json.Unmarshal(raw, &sent)
+				_, _ = w.Write([]byte(`{}`))
+			}))
+			defer srv.Close()
+			g := NewGitHub("t", "acme/api")
+			g.client = &http.Client{Transport: toServer{srv}}
+
+			if err := g.PostReview(context.Background(), "", "244", commitID, "body", nil); err != nil {
+				t.Fatalf("PostReview: %v", err)
+			}
+			got, present := sent["commit_id"]
+			if commitID == "" {
+				if present {
+					t.Errorf("commit_id = %q, want it left out", got)
+				}
+				return
+			}
+			if got != commitID {
+				t.Errorf("commit_id = %v, want %s", got, commitID)
+			}
+		})
 	}
 }
 
@@ -101,7 +134,7 @@ func TestPostReviewReturnsAnErrorOnANon2xx(t *testing.T) {
 			g := NewGitHub("t", "acme/api")
 			g.client = &http.Client{Transport: toServer{srv}}
 
-			err := g.PostReview(context.Background(), "", "244", "body", nil)
+			err := g.PostReview(context.Background(), "", "244", "", "body", nil)
 			if err == nil {
 				t.Fatalf("a %d was read as success", status)
 			}
@@ -115,7 +148,7 @@ func TestPostReviewReturnsAnErrorOnANon2xx(t *testing.T) {
 // With no forge nothing was posted, and a nil would let the stream believe a
 // review exists (AGENTS.md rule 10).
 func TestNoOpPostReviewIsUnsupported(t *testing.T) {
-	err := NewNoOp().PostReview(context.Background(), "acme/api", "244", "body", nil)
+	err := NewNoOp().PostReview(context.Background(), "acme/api", "244", "", "body", nil)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("PostReview = %v, want an error wrapping ErrUnsupported", err)
 	}

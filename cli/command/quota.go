@@ -94,7 +94,7 @@ Without --capability this clears the twin-wide tiers; with one it clears that
 capability's daily count.`,
 		Example: `  krk quota reset --twin t_7f2a
   krk quota reset --twin t_7f2a --capability <capability-id>`,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(c *cobra.Command, _ []string) error {
 			data, status, err := api.Post("/quota/reset", map[string]string{
 				"twin":       twin,
 				"capability": capability,
@@ -106,6 +106,11 @@ capability's daily count.`,
 				return fmt.Errorf("reset quota for twin %s: %s\n`krk quota show --twin %s` shows what is used now", twin, refusal(data, status), twin)
 			}
 			client.PrintOutput(data, output)
+			if capability != "" {
+				saySucceeded(c, status, "daily count of capability %s for twin %s reset", capability, twin)
+			} else {
+				saySucceeded(c, status, "twin-wide counters of twin %s reset for the current period; check them with: krk quota show --twin %s", twin, twin)
+			}
 			return nil
 		},
 	}

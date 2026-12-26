@@ -66,6 +66,9 @@ func reviewFixture(t *testing.T) map[string]string {
 	}
 	writeFile(t, filepath.Join(repo, "go.mod"), reviewFixtureGoMod)
 	writeFile(t, filepath.Join(cmdDir, "main.go"), reviewFixtureMain)
+	// `go build ./...` on the one main package leaves its binary behind, and a
+	// review is only posted from a clean worktree.
+	writeFile(t, filepath.Join(repo, ".gitignore"), "/krk\n")
 	gitIn(t, repo, "init", "-q", "-b", "main")
 	gitIn(t, repo, "add", ".")
 	gitIn(t, repo, "commit", "-q", "-m", "base")
@@ -78,6 +81,15 @@ func reviewFixture(t *testing.T) map[string]string {
 		trees[name] = tree
 	}
 	return trees
+}
+
+// fixtureForge holds a fixture branch's pull request: its head is the
+// worktree's, and it changes cmd/krk/main.go.
+func fixtureForge(t *testing.T, tree string) *fakeForge {
+	t.Helper()
+	pr := draftPR("body")
+	pr.HeadSHA = gitIn(t, tree, "rev-parse", "HEAD")
+	return &fakeForge{prs: []versioncontrol.PRSummary{pr}, files: []string{"cmd/krk/main.go"}}
 }
 
 // reviewRun is one command run in a worktree through the shell capability.
@@ -158,7 +170,7 @@ func TestPullRequestReviewAcceptanceReviewNamesCommandAndOutput(t *testing.T) {
 			if failed != tc.finding {
 				t.Fatalf("fixture: %+v does not show the expected finding=%v", run, tc.finding)
 			}
-			forge := &fakeForge{prs: []versioncontrol.PRSummary{draftPR("body")}}
+			forge := fixtureForge(t, trees[tc.branch])
 			// The worktree and the runs are all the product has; no body.
 			res := actPostReview(t, forge, map[string]any{"branch": streamBranch, "repo": "acme/widgets", "workdir": trees[tc.branch]})
 
