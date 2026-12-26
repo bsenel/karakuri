@@ -529,7 +529,7 @@ Also #97074, headless `claude -p` using about 1.8 times more of the 5-hour windo
 | Capability | Karakuri | Codex / Agents SDK | LangGraph | Temporal | PagerDuty | Auth0 | Claude Code |
 |---|---|---|---|---|---|---|---|
 | Standing objectives on a cadence | O: Phase 20 Completed, `internal/feature/reconcile` | ? | V: cron jobs, a schedule not an objective (p3) | V: schedules (p3) | ? | ? | V: `/loop`, scheduled tasks, not objectives |
-| No model call when nothing changed | O: Phase 20 (part 2, item 2) | ? (p3: one example skips a call) | ? (no change check read, p3) | ? (engine waits free; workflow code decides, p3) | ? | ? (runs no model, inferred) | ? |
+| No model call when nothing changed | O: Phase 20 (part 2, item 2) | ? (p3: one example skips a call) | ? (no change check read, p3) | ? (engine waits free; workflow code decides, p3) | ? | ? (runs no model, inferred) | ? (users report calls on unchanged check-ins, #95305) |
 | Human checkpoint | O: Phases 13.5, 35 Completed | V: approval (p3) | V: interrupts (p3) | V: human-in-the-loop (p3) | V: draft review (10-22) | V: CIBA consent | V: permission prompts |
 | Autonomy earned per action | O: `AutonomyRung`, `internal/feature/reconcile/run.go`; Phase 46 Completed | ? | ? | ? | ? | ? | ? |
 | Approval re-checked when the action runs | no: Phase 50 **Planned** | V: ownership checked at resume † | V: stale answers refused, 1.2.20 (p3) | ? | ? | ? | ? |
@@ -542,7 +542,7 @@ Also #97074, headless `claude -p` using about 1.8 times more of the 5-hour windo
 | OpenTelemetry GenAI | O: Phase 29 Completed, `internal/platform/observability/spans.go`; Phase 52 **Planned** | V: OTel traces †; GenAI names ? | ? | ? | ? (AI trace data pulled over MCP) | V: OTLP usage metrics only; GenAI ? | V: OTel export; GenAI names ? |
 | Self-hosting | O: Phase 5 Completed, `deploy/Chart.yaml` | ? | ? | V: open server releases (p3) | ? (self-hosted runbook runner only) | ? | ? |
 
-Inferred: three rows where no vendor cell is filled in what was read: earned autonomy, provenance, and no call on no change. That is not proof that no product has them. The one clear gap on Karakuri's side is Phase 50, re-checking an approval, which LangGraph now claims for interrupt answers.
+Inferred: in four rows no vendor is shown to have the thing in what was read: earned autonomy, provenance, budget per run, and no call on no change. That is not proof that no product has them. The one clear gap on Karakuri's side is Phase 50, re-checking an approval, which LangGraph now claims for interrupt answers.
 
 ### Still thin (part 4)
 
