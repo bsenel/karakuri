@@ -6,7 +6,7 @@
 |------|-------|--------|
 | 1 | Users and jobs, state of earlier reports | complete (2026-12-20); all four items still partly thin |
 | 2 | What users ask for and complain about | complete (2026-12-26); several threads read only in part, see "Still thin (part 2)" |
-| 3 | Competitive teardown (breadth) | partial: all three written; missing full threads for LangGraph and for Codex or Agents SDK, and most Codex releases before 2026-12-04 |
+| 3 | Competitive teardown (breadth) | complete (2026-12-26); release windows only partly covered, see "Still thin (part 3)" |
 | 4 | Competitive teardown (depth) | not started |
 | 5 | Technical frontier | not started |
 | 6 | Governance, buying criteria, feasibility | not started |
@@ -361,6 +361,8 @@ Third pass on these products. Part 3 of the report of 2026-11-29 is not repeated
 
 **Complaints.** Observed: langchain-ai/langgraph #3716, "SSL error: bad length" on Postgres checkpoint writes. Open, opened 2025-03-06, updated 2026-08-17, 53 comments, 12 thumbs-up. PARTIAL read: about 20 comments verbatim (March to May 2025), then a summary; the summary counted 34 comments against 53 in the metadata, and that was not reconciled. One user: "making it almost impossible to build prod systems as connections fail seemingly at random" [Q] (2025-07-02, from the summarised part, as the relay quoted it). Another says the cause "is unrelated to LangGraph" [Q]. No maintainer answer was seen. Inferred: a durable store that fails at random removes the reason to have one. It is one old thread and weak evidence of demand today.
 
+A second thread, read IN FULL: #5891, a serialization error (`Send` is not msgpack serializable) when a tool takes an injected store. Opened 2025-08-13, closed as completed 2025-10-08; 7 comments, 21 thumbs-up. A maintainer recommended "using runtime as opposed to the annotated injected args" [Q] and pointed to a fix in `create_agent`. It is older than the window.
+
 **When nothing has happened.** Observed, interrupts page: "Graph waits indefinitely until you resume execution with a response." [Q] Nothing read says a model is called while it waits. On resume, the node runs again from its start, "so any code before the [interrupt] runs again" [Q]; a model call placed there is paid twice. Observed, cron page: each firing sends "the same input" [Q] to a thread, and the page warns "Otherwise you could rack up unwanted API charges to the LLM!" [Q] (the relay gave the warning without the sentence before it). Inferred: a schedule runs the graph whether or not anything changed, so any model call in the graph happens every time. Nothing read describes a check for change first. Karakuri's Phase 20 makes no model call when nothing changed (per the item 2 table of part 2).
 
 ### (b) Temporal, durable execution used for agents
@@ -408,7 +410,9 @@ Third pass on these products. Part 3 of the report of 2026-11-29 is not repeated
 
 **Does that it does not.** Inferred, from absence in what was read: nothing read about standing objectives judged against success criteria, or provenance on observations. Codex has permissions and the SDK has approvals, so authority itself is not a difference in kind.
 
-**Complaints.** Cited from part 2, both PARTIAL reads: openai/codex #14593 "Burning tokens very fast" (307 reactions, 630 comments, closed as completed, about 54 comments read) and #59060, the agent that did what was not asked (3492 reactions, mostly laughs; 440 comments, 23 read verbatim). No Agents SDK thread was read.
+**Complaints.** Cited from part 2, both PARTIAL reads: openai/codex #14593 "Burning tokens very fast" (307 reactions, 630 comments, closed as completed, about 54 comments read) and #59060, the agent that did what was not asked (3492 reactions, mostly laughs; 440 comments, 23 read verbatim).
+
+Agents SDK, read IN FULL: openai/openai-agents-python #378 "human-in-the-loop", a request for approval before a tool runs. Opened 2025-03-28; closed as not planned by a stale bot 2025-06-16; 8 comments, 14 thumbs-up. The one maintainer reply: "please search the closed issues for human in the loop for some ideas" [Q]. Users proposed their own confirmation step or a hook. It is an old feature request, and the releases above show approval work since (tool input guardrails), so it is history, not a current gap. Karakuri has checkpoints for this.
 
 **When nothing has happened.** Observed, Agents SDK human-in-the-loop page: "execution pauses"; its timed-wait example says "The worker can exit while your app waits." and, for a timer that fires early, "Skip the model call." [Q] That is example code, not a general guarantee. Codex scheduled tasks page: partly read; nothing read says whether a run with nothing to do calls a model. Inferred: a scheduled Codex run is a saved prompt, so it calls a model each time it fires. This is not confirmed.
 
@@ -417,7 +421,7 @@ Third pass on these products. Part 3 of the report of 2026-11-29 is not repeated
 - LangGraph releases 2026-06-26 to 10-11 and 11-13 to 12-11; LangSmith changelog before 11-09.
 - Temporal SDK before 09-30 and server before 10-12; other language SDKs.
 - Codex releases in the window, apart from 0.150.0 and 0.160.0; Agents SDK 06-06 to 06-18.
-- Only Temporal #1894 was read in full. The LangGraph and Codex threads are partial; no Agents SDK thread.
+- Threads read in full are few and weak: LangGraph #5891, Temporal #1894, Agents SDK #378; two are from 2025. LangGraph #3716 and the Codex threads are partial. No Codex thread was read in full.
 - Codex idle behaviour not confirmed. No vendor pricing read for waiting or scheduled runs.
 - "Does not" lines rest on what was read and on keyword searches, not on a code review of Karakuri.
 
@@ -433,6 +437,8 @@ All read 2026-12-26 through a web-fetch subagent.
 | docs.langchain.com/langsmith/cron-jobs | Primary | Full | [Q] |
 | docs.langchain.com/oss/python/langgraph/interrupts | Primary | Full | [Q] |
 | api.github.com/repos/langchain-ai/langgraph/issues/3716 and /comments | Primary | Partial | [Q]/[E] |
+| api.github.com/repos/langchain-ai/langgraph/issues/5891 and /comments | Primary | Full | [Q]/[E] |
+| api.github.com/repos/openai/openai-agents-python/issues/378 and /comments | Primary | Full | [Q]/[E] |
 | api.github.com/repos/temporalio/sdk-python/releases | Primary | Truncated | [Q]/[E] |
 | api.github.com/repos/temporalio/temporal/releases | Primary | Truncated | [Q]/[E] |
 | temporal.io/solutions/ai | Primary (vendor claims) | Full | [Q] |
