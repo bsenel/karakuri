@@ -5,7 +5,7 @@
 | Part | Scope | Status |
 |------|-------|--------|
 | 1 | Users and jobs, state of earlier reports | complete (2026-12-20); all four items still partly thin |
-| 2 | What users ask for and complain about | partial: items 1 and 5 done; items 2, 3 and 4 missing |
+| 2 | What users ask for and complain about | complete (2026-12-26); several threads read only in part, see "Still thin (part 2)" |
 | 3 | Competitive teardown (breadth) | not started |
 | 4 | Competitive teardown (depth) | not started |
 | 5 | Technical frontier | not started |
@@ -292,6 +292,48 @@ All read 2026-12-26 from the GitHub API, primary. A dollar or token figure below
 - Bots and AI: no bots. The author discloses AI help in drafting; reproduction run locally, per the author.
 - Observed: the thread is about cleanup and held HTTP connections after a second cancel. It does **not** report lost or wrong durable state.
 - Inferred: it is weak support for "durable state across a cancelled run". It does support that cancel is a path that needs its own test, including a second cancel during cleanup. Karakuri's stop (Phase 37) was not tested here for that. The second organisation for durable state is better seen in openai-agents-python #6735 above (a cancelled tool may still finish).
+
+### Requirements and pain points, ranked (parts 1 and 2)
+
+The rank is a judgement from the number of independent organisations or projects, then harm and strength. It is not a measurement. "Count" is reactions or comments on the strongest source. Phase coverage was checked by `grep` on `docs/roadmap.md` and a few passages; it says a phase addresses the need, not that the behaviour was tested.
+
+| Rank | Need | Independent organisations | Strongest count | Sources | Karakuri phase |
+|---|---|---|---|---|---|
+| 1 | Say honestly how an action ended: succeeded, failed, cancelled or unknown | 4 (n8n users, Google ADK, OpenAI SDK, Microsoft) | n8n 313040, 19 posts; GitHub threads 0 reactions | Part 2 item 1 and last cycle's ADK #8210; part 1 (c) | Partly: 38, 41. No phase found for an "unknown" action outcome |
+| 2 | Human say over risky actions, with a rule per action | 4 voices (Kiro, LaunchDarkly, an insurance practitioner, FSB) | none counted | Part 1 (a), (b), (d) | 35, 46, 50 (Planned) and authority bounds |
+| 3 | Do only what was asked | 2 incidents (Codex user, PocketOS via press) | codex #59060, 3492 reactions (mostly laughs), 440 comments | Item 3; part 1 (a) | 46, 50 (Planned), authority bounds. A delegated CLI's own shell: not checked |
+| 4 | Call a model only when there is a decision; keep context small; show where tokens went | 2 for idle cost (antfarm, openclaw); codex for usage in general | codex #14593, 307 reactions, 630 comments (not about idle); openclaw #2254, 20 reactions (context growth) | Item 2 | Partly: 20 (no model call when nothing changed), 23, 53 (Planned). None found for cache rewrites in long sessions |
+| 5 | A missed or dead trigger must be noticed | 2 (n8n users, LaunchDarkly) | n8n 314412, one poster | Part 1 (b), (c) | None found |
+| 6 | Stop any run cleanly and at once | 2 (PagerDuty, Google ADK) | ADK #8106, 1 reaction | Part 1 (a); item 4 | 37 |
+| 7 | An unanswered approval is not a refusal | 1 (Microsoft) | #9656, 1 reaction, fixed by the maintainer | Item 5 | 35 (what the model is told: not checked) |
+| 8 | Keep users' sessions apart | 1 (Microsoft) | #10681, 7 reactions | Item 5 | Not checked |
+
+### Still thin (part 2)
+
+- openai/codex #62694, pydantic-ai #2586 and crewAI #6043: not read. Left for a later cycle.
+- openai/codex #14593: about 54 of 630 comments read. #59060: 23 of 440 verbatim. openclaw #186683: about 8 of 13 verbatim.
+- Idle cost: two projects, low reactions, the users' own figures, no maintainer fix in either thread.
+- Durable state across a cancel: ADK #8106 is about cleanup, not state. No strong second organisation.
+- The GitHub issue searches were truncated and few, so other threads are likely.
+- Not read: gtapps/hermitd #917, openclaw #192790 and #211007.
+
+### Sources (part 2)
+
+"Relay" means a fetch agent's report. Grades are as in Method.
+
+| URL (API issue and its comments unless said) | Date read | Primary or secondary | Full or extract | Grade |
+|---|---|---|---|---|
+| GitHub search listings for `tool error success` (five repositories) | 2026-12-20 | Primary | Extract | [E] |
+| api.github.com/repos/openai/openai-agents-python/issues/6735 | 2026-12-20 | Primary | Full | [Q] |
+| api.github.com/repos/microsoft/agent-framework/issues/10756 | 2026-12-20 | Primary | Full | [Q] |
+| api.github.com/search/issues (agent-framework sweep) | 2026-12-20 | Primary | Three rows verbatim, rest extract | [E] |
+| api.github.com/repos/microsoft/agent-framework/issues/9656 | 2026-12-20 | Primary | Full | [Q] |
+| api.github.com/repos/openai/codex/issues/14593 | 2026-12-26 | Primary | Partial: about 54 of 630 comments | [Q] quotes, rest [E] |
+| api.github.com/repos/openai/codex/issues/59060 | 2026-12-26 | Primary | Partial: 23 of 440 verbatim | [Q] quotes, rest [E] |
+| api.github.com/repos/google/adk-python/issues/8106 | 2026-12-26 | Primary | Full | [Q] |
+| api.github.com/repos/snarktank/antfarm/issues/32 | 2026-12-26 | Primary | Both returned comments | [Q] |
+| api.github.com/repos/openclaw/openclaw/issues/186683 | 2026-12-26 | Primary | Partial | [Q] quotes, rest [E] |
+| api.github.com/repos/openclaw/openclaw/issues/2254 | 2026-12-26 | Primary | All 19 comments, relay summary and quotes | [E], quotes [Q] |
 
 <!-- p2:end -->
 
