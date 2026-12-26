@@ -38,6 +38,6 @@ describe('OrgsPage keyboard use', () => {
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith('/containers', { kind: 'org', name: 'Acme', parent_id: '' }),
     );
-    expect(field).toHaveValue('');
+    await waitFor(() => expect(field).toHaveValue(''));
   });
 });

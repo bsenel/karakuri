@@ -1,6 +1,7 @@
 package command
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -101,6 +102,13 @@ standing objective claims.`,
 				return err
 			}
 			if err := checkAutonomyLevel("--ceiling", ceiling, args[0]); err != nil {
+				return err
+			}
+			if err := cmp.Or(
+				refuseNegative("--budget-daily", budgetDaily, "give 0 for no daily ceiling, or an amount above it, e.g. --budget-daily 5.00"),
+				refuseNegative("--budget-per-reconcile", budgetPerReconcile, "give 0 for no cap on a pass, or an amount above it, e.g. --budget-per-reconcile 1.00"),
+				refuseNegative("--promote-after", promoteAfter, "give 0 to never promote, or a count above it, e.g. --promote-after 5"),
+			); err != nil {
 				return err
 			}
 			cadence := map[string]any{}
@@ -228,7 +236,7 @@ to whatever is already running.`,
   # Then see what the pass did
   krk objective reconcile-status obj_123 --limit 1`,
 		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Post("/objectives/"+args[0]+"/reconcile", map[string]any{})
 			if err != nil {
 				return err
@@ -237,6 +245,7 @@ to whatever is already running.`,
 				return fmt.Errorf("reconcile objective %s: %s\n`krk objective reconcile-status %s` shows where its control loop stands", args[0], refusal(data, status), args[0])
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "reconcile of objective %s requested; follow it with: krk objective reconcile-status %s", args[0], args[0])
 			return nil
 		},
 	}

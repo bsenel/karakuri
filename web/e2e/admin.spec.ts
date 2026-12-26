@@ -74,7 +74,10 @@ test.describe('admin flows', () => {
     const org = `e2e-org-${Date.now()}`;
     await page.getByLabel('New organisation').fill(org);
     await page.getByRole('button', { name: 'Add' }).first().click();
-    await expect(page.getByText(org)).toBeVisible();
+    // The name appears twice once created: in the announcement and on the
+    // organisation's card. The exact match is the card alone.
+    await expect(page.getByText(org, { exact: true })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Added organisation' })).toContainText(org);
 
     // The team form only exists inside an organisation, which is the tree
     // enforcing itself in the interface as well as in the API. Scoped to this
@@ -117,7 +120,10 @@ test.describe('admin flows', () => {
     // Approved, and — the part that matters — the override it wrote is now in
     // force. A workflow that recorded a decision and changed no limit would
     // pass every other assertion here.
-    await expect(page.getByText('approved')).toBeVisible();
+    // The word appears twice: in the announcement and in the request's status
+    // pill. Look for the pill in its table, and for the announcement by role.
+    await expect(page.getByRole('table', { name: 'Requests', exact: true }).getByText('approved')).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Approved' })).toBeVisible();
     // Twice: once in the request that asked for it, once in the raises table.
     // The second is the override the approval wrote, which is the whole claim.
     await expect(page.getByRole('cell', { name: '3,000,000' })).toHaveCount(2);
