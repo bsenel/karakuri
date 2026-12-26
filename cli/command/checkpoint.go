@@ -82,17 +82,26 @@ const decisionHelp = `Decisions:
 A checkpoint for a spent LLM budget offers only approve (one more
 iteration) and reject (stop).`
 
+// quotaDecisionHelp says what the decisions do to a quota checkpoint. No loop
+// waits there, so loop resume does not share it.
+const quotaDecisionHelp = `A quota_tradeoff checkpoint asks which streams get what is left of the
+provider's quota; the decision lasts until the window resets. approve keeps
+the hold, reject releases the held streams, and modify sets another reserve
+priority (--quota-priority) or the streams that run first (--quota-first).`
+
 func checkpointResolveCmd() *cobra.Command {
 	var decision, note, approver string
 	var removeActions, constraints []string
 	var revisedConfidence float64
+	var quotaPriority int
+	var quotaFirst []string
 	cmd := &cobra.Command{
 		Use:   "resolve <id>",
 		Short: "Resolve a checkpoint with a decision",
 		Long: `Resolve a checkpoint with a decision. <id> is a checkpoint ID shown by
 'krk checkpoint list'.
 
-` + decisionHelp,
+` + decisionHelp + "\n\n" + quotaDecisionHelp,
 		Example: `  # Let the plan go ahead as drafted
   krk checkpoint resolve cp_123 --decision approve --note "plan looks right"
 
@@ -100,13 +109,20 @@ func checkpointResolveCmd() *cobra.Command {
   krk checkpoint resolve cp_123 --decision reject --note "wrong repository"
 
   # Send it back for revision with an added constraint
-  krk checkpoint resolve cp_123 --decision modify --constraint "open a draft PR only"`,
+  krk checkpoint resolve cp_123 --decision modify --constraint "open a draft PR only"
+
+  # Quota checkpoint: reserve for priority 20 and up, and run obj_a first
+  krk checkpoint resolve cp_123 --decision modify --quota-priority 20 --quota-first obj_a`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			if err := checkDecision(c, decision, args[0]); err != nil {
 				return err
 			}
+			if err := checkQuotaFlags(c, decision, quotaPriority); err != nil {
+				return err
+			}
 			body := buildResolveBody(c, decision, note, approver, removeActions, constraints, revisedConfidence)
+			addQuotaDecision(c, body, quotaPriority, quotaFirst)
 			data, status, err := api.Post("/checkpoints/"+args[0]+"/resolve", body)
 			if err != nil {
 				return err
@@ -131,8 +147,42 @@ func checkpointResolveCmd() *cobra.Command {
 	cmd.Flags().StringSliceVar(&removeActions, "remove-action", nil, "Capability ID to drop from the draft (repeatable; only valid with --decision modify)")
 	cmd.Flags().StringArrayVar(&constraints, "constraint", nil, "Constraint to feed into the revise pass (repeatable; only valid with --decision modify)")
 	cmd.Flags().Float64Var(&revisedConfidence, "revised-confidence", -1, "Floor for the revised plan's confidence, from 0 to 1, e.g. 0.6 (only valid with --decision modify; the default -1 sends no floor)")
+	cmd.Flags().IntVar(&quotaPriority, "quota-priority", 0, "Reserve the quota for streams at or above this priority, 1 or more (quota checkpoint; only valid with --decision modify)")
+	cmd.Flags().StringArrayVar(&quotaFirst, "quota-first", nil, "Standing objective ID that runs first and is not held by the reserve (repeatable, in order; quota checkpoint; only valid with --decision modify)")
 	_ = cmd.MarkFlagRequired("decision")
 	return cmd
+}
+
+// checkQuotaFlags refuses, before anything is sent, a quota flag without
+// --decision modify and a priority below 1.
+func checkQuotaFlags(c *cobra.Command, decision string, priority int) error {
+	for _, name := range []string{"quota-priority", "quota-first"} {
+		if c.Flags().Changed(name) && decision != "modify" {
+			return fmt.Errorf("--%s needs --decision modify", name)
+		}
+	}
+	if c.Flags().Changed("quota-priority") && priority < 1 {
+		return fmt.Errorf("invalid --quota-priority %d: use 1 or more", priority)
+	}
+	return nil
+}
+
+// addQuotaDecision puts the owner's quota decision into a resolve body's
+// modifications; with neither flag the body is left as it is.
+func addQuotaDecision(c *cobra.Command, body map[string]any, priority int, first []string) {
+	mods, _ := body["modifications"].(map[string]any)
+	if mods == nil {
+		mods = map[string]any{}
+	}
+	if c.Flags().Changed("quota-priority") {
+		mods["quota_reserve_priority"] = priority
+	}
+	if len(first) > 0 {
+		mods["quota_order"] = first
+	}
+	if len(mods) > 0 {
+		body["modifications"] = mods
+	}
 }
 
 // checkDecision refuses a --decision outside approve|reject|modify before

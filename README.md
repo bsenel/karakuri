@@ -139,7 +139,9 @@ stored as the reset time, whether a window held it or the coding agent refused
 a pass for quota (`waiting_for_quota`, which holds every stream). If the
 provider gave no time, one stream probes again after 15 minutes. After a
 refusal the highest-priority waiting stream goes first and the rest follow by
-priority. A `quota_returned` event says which streams are no longer held.
+priority. A `quota_returned` event says which streams are no longer held. The
+next pass of a stream a window held is told why it was held, from when until
+when, and what had been due.
 
 When a `quota_reserved` hold would last longer than `quota_checkpoint_after`, or
 the streams at or above the reserve priority are projected to run out on their
@@ -148,7 +150,12 @@ own, one `quota_tradeoff` checkpoint asks the owner; no answer is needed.
 (`quota_reserve_priority`) or the objectives that run first and are not held by
 the reserve (`quota_order`). `reject` releases the streams the reserve holds. An
 answer applies to the whole deployment until the reset, and does not lift the
-`quota_window_full` rule.
+`quota_window_full` rule. From the CLI, `modify` takes `--quota-priority` and
+`--quota-first` (repeatable, in order):
+
+```bash
+krk checkpoint resolve <id> --decision modify --quota-priority 20 --quota-first <objective-id>
+```
 
 Configure the ceilings in `reconcile:` (see [config/default.yaml](config/default.yaml));
 `reconcile.enabled: false` is the kill switch. Design rationale in
