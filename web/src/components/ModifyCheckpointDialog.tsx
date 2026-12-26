@@ -44,7 +44,7 @@ export function ModifyCheckpointDialog({ checkpoint, onClose, onSubmit }: Modify
   // Submit is not inside a form, so the browser never enforces min and max.
   const floorOutOfRange = floor !== '' && !(Number(floor) >= 0 && Number(floor) <= 1);
 
-  const toggle =(i: number) => {
+  const toggle = (i: number) => {
     setDropped((arr) => arr.map((v, idx) => (idx === i ? !v : v)));
   };
 

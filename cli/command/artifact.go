@@ -67,7 +67,9 @@ func artifactGetCmd() *cobra.Command {
 		Long: `Get artifact content by SHA.
 
 The SHA is the SHA-256 of the artifact's content, as printed in the sha
-field of 'krk artifact list'.`,
+field of 'krk artifact list'. In the pretty format, content that is valid JSON
+is reformatted, and on a terminal control characters other than newline and tab
+are shown escaped.`,
 		Example: `  # The SHA is the one printed by "krk artifact list"
   krk artifact get <sha>`,
 		Args: cobra.ExactArgs(1),
