@@ -9,7 +9,7 @@
 | 3 | Competitive teardown (breadth) | complete (2026-12-26); release windows only partly covered, see "Still thin (part 3)" |
 | 4 | Competitive teardown (depth) | complete (2026-12-26); windows partly covered and many matrix cells unknown, see "Still thin (part 4)" |
 | 5 | Technical frontier | complete (2026-12-26); every page named in items 1 to 3 was read in whole or part, see "Still thin (part 5)" |
-| 6 | Governance, buying criteria, feasibility | partial: governance written 2026-12-26, feasibility missing; governance still thin (no agent questionnaire with buyer use, Article 26 only in part from a secondary site), see "Still thin (part 6, governance)" |
+| 6 | Governance, buying criteria, feasibility | partial: governance written 2026-12-26, feasibility has candidate 1 only (other candidates and closing lists missing); governance still thin (no agent questionnaire with buyer use, Article 26 only in part from a secondary site), see "Still thin (part 6, governance)" |
 | 7 | Fit, bets, what changed | not started |
 | 8 | Proposed phases and sources | not started |
 
@@ -765,6 +765,71 @@ All read 2026-12-26.
 ## Feasibility
 
 <!-- p6b:start -->
+### Candidate 1: call a model only for a decision, with only what the step needs
+
+Asked for by the owner on 2026-12-26. Code read at `eaff01f`, which is not behind `origin/main`. Nothing was run.
+
+**Measurement.** This pass could **not** read the deployment's audit log or cost records. The planner's read-only database query was not permitted, and the tools here include no `krk`. EB-020 is the known cause for agents. So this report has no count of idle passes and no context size. The only case cited is the EB-016 row (`docs/roadmap.md:7820`): some review passes had only a plan row and a run-end row. That row says the reading of them is thin.
+
+**Which model calls one pass makes.** Observed:
+
+- The cheap tier calls no model. `fingerprint` asks each environment for a snapshot (`internal/feature/reconcile/sense.go:40-86`).
+- Each loop iteration calls, in order:
+  1. The planner (`internal/feature/loop/reason.go:163`).
+  2. Once more after a rate limit (`:173`), or if the reply does not parse (`:205`).
+  3. For an agent with the reflexion strategy, a critique (`:332`) and a revision (`:349`). The software pack declares it at `domains/software/agents.go:54`, `:82`, `:123`, `selfimprove.go:522` and `pull_request_review.go:54`.
+  4. A revision if the operator chose "modify" (`:441`).
+  5. After the actions, one judge call for each criterion with no verifier (`internal/feature/loop/verify.go:147`, `:428`). With no action results it makes no call (`:403-409`).
+- Coding-agent actions use a model too, inside the act step. A search of `internal/platform/tools/cliagent/claude.go` for usage, cost and token fields found no usage being read.
+- A loop goes on to the next iteration until all required criteria are met (`runner.go:472`), a per-pass ceiling (`:236`), a refusal, a stop or an error, or the iteration cap (default 50, `:146-151`). No exit for an empty plan was seen in the loop body. `stepDecide` was not read.
+
+**Scheduled pass, nothing changed, `has_work` false.** Observed: the planner is still called, with critique and revision for a reflexion agent. When `NextReconcileAt` has passed, the trigger is `schedule` (`run.go:187-193`) and the pass goes on to start a loop (`:209`, `:368`). `has_work` is read only for drift: `movedOnlyToIdle` (`run.go:149-155`) and the first sight of work (`:162-169`). A pause, a loop still open, autonomy `sense`, the cadence floor or quiet hours, the budget and the quota can stop it. `has_work` cannot.
+
+**Which environments report `has_work`.** Observed: three. Discovery trigger (`domains/software/discovery_trigger.go:119`), delivery work (`delivery_work.go:172`) and handed blockers (`handed_blockers.go:202`). A search of the Go files found no other.
+
+**Which are blind.** A failed snapshot or an empty SHA is blind (`sense.go:45-53`). The three above return an empty SHA when their read fails (`handed_blockers.go:319-325`, `discovery_trigger.go:147-153`, `delivery_work.go:204-211`). The telemetry environment does so with no reader (`selfimprove.go:281-285`). The git, ticket, comms, CLI, verify and shell environments drop the `Observe` error and pass on its version (`environments.go:668`, `:743`, `:823`, `:1267`, `:1452`, `shell_env.go:196`). Which ones are blind on this deployment was not read.
+
+**What the planner is sent.** Observed:
+
+| Part | What is sent | Depends on the objective? |
+|---|---|---|
+| System prompt (`internal/platform/agent/factory.go`, `buildSystemPrompt`) | One sentence: agent name, strategy, domain | Only on the agent |
+| Objective (`buildUserPrompt`; `resolve.go:72-77`) | The whole object as JSON, template constraints added | Yes |
+| Plan format instructions (`reason.go:147-151`) | Fixed text | No |
+| Notices: third party, blind, resume, blocker (`reason.go:477-640`) | Only when they apply | Yes, and on the pass |
+| Observations (`reason.go:522-570`) | Only state keys ending in `_lines`; world state is not serialised | On the world |
+| Capability catalogue (`reason.go:653-729`) | All environments, and every capability of the objective's domains with its description | On domains and bound tools, not on the step |
+| Memory (`buildUserPrompt`; recall at `observe.go:79-87`) | Only the **number** of entries recalled, not their text | No text sent |
+
+Critique and revision send the whole objective again with the draft. They get no catalogue and no observations (`reason.go:332-356`). The catalogue is sorted for caching (`:663-666`), but it comes after the objective and the observations. **Inferred:** a prefix cache would gain little from that order. The CLI adapter passes no system-prompt or model flag and sets no working directory (`internal/platform/llm/claude_cli.go:36-43`, `:64-78`). **Inferred:** the CLI adds context of its own that Karakuri never sees. Its size was not read.
+
+**What is recorded per call.** Observed:
+
+- A span and metrics with provider, model, agent name, input and output tokens and duration (`factory.go`, `Run` and `recordMetrics`; `internal/platform/observability/otel.go:103-127`). The local NDJSON exporter is on by default (`config/default.yaml:15-23`). No objective, loop or call kind.
+- A cost event with twin, objective, provider, model and **total** tokens (`internal/feature/loop/budget.go:106-119`). No loop, call kind or input share. No row for a failed call (`:95-99`), for zero units (`internal/quota/cost.go:86`) or without a twin (`budget.go:67-72`).
+- A plan audit row per iteration that reaches act, with loop, iteration, actions and provider (`internal/feature/loop/act.go:47-68`).
+- The CLI reply struct reads only `input_tokens` and `output_tokens` (`claude_cli.go:47-55`). **Inferred, not verified:** Anthropic usage reports cache reads and cache writes in separate fields. If the CLI does the same, they are dropped and the recorded context is too small. No CLI reply or vendor page was read.
+
+**Can the two numbers be computed today?**
+
+- Passes that ended with nothing to do: partly. **Inferred:** plan rows with an empty action list could be counted. That counts iterations, not calls. No query was run.
+- Context per kind of call: **no.** Nothing seen stores the kind.
+
+**Missing.** A record per call, a gate before the loop, and prompts cut to the step.
+
+**First slice.** One record per call, written by the server where every agent call passes (`factory.go`, `Run`): objective, loop, iteration, kind (plan, retry, critique, revise, judge), bytes of system and user text, and input, cache-read, cache-write and output tokens. A token field the provider did not report is marked unknown, not 0. The caller has to pass the kind in. An operator command sums it. Keep loop IDs out of metric labels. The coding agent's own usage is a separate reader and is not in this slice.
+
+**Second slice.** Start no loop when all of these hold: the trigger is `schedule`, nothing drifted, no environment is blind, at least one reports `has_work`, all that report it say false, and no blocker or cut-off pass waits. Record the outcome as "nothing to decide". Test first that breaking any one condition still starts the loop. This does nothing for the review stream until one of its environments reports `has_work`. Whether a stream has a duty that only the schedule triggers, and that this would lose, was not checked.
+
+**Third, after the first slice has numbers.** Cut the prompt per step: the catalogue and the objective JSON are the first places to look. Their sizes are not known.
+
+**Overlap, so nothing is built twice.**
+
+- **Phase 53** (`docs/roadmap.md:7662`) reads the quota, holds streams and hands off. Its step 4 projects burn from passes, which the record would feed. The part read (steps 1 to 6) does not ask for a kind or a context size per call.
+- **EB-016** (#348, open) lets a review pass with nothing to review meet its criterion. The planner is still called. The pull request itself was not opened.
+- **EB-020** (`docs/roadmap.md:7824`) has the server hand audit rows to a stream, because an agent has no `krk` session on purpose. So this measurement runs in the server or in an operator command, never in a delegated agent. If a stream later needs the sums, send them through EB-020's channel.
+
+**Could not be verified.** Which provider and model the deployment uses; the CLI's real usage fields; the iteration caps and autonomy levels of the standing objectives; how often any of this happens.
 <!-- p6b:end -->
 
 ## Fit and bets
