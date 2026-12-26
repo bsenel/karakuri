@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -98,7 +99,11 @@ run_end, plan, refusal, supersession, quota_deferral.`,
 			if status >= http.StatusBadRequest {
 				return fmt.Errorf("list audit entries: %s", refusal(data, status))
 			}
-			printList(c, data, "audit entries", "")
+			if filters := auditFilters(c); filters != "" {
+				printList(c, data, "audit entries match "+filters, "Drop a filter to see more, or all of them: krk audit")
+			} else {
+				printList(c, data, "audit entries", "")
+			}
 			return nil
 		},
 	}
@@ -114,6 +119,30 @@ run_end, plan, refusal, supersession, quota_deferral.`,
 	cmd.Flags().BoolVar(&violationOnly, "violations-only", false, "Shorthand for --bounds-violation=true")
 	cmd.AddCommand(auditExportCmd())
 	return cmd
+}
+
+// auditFilters spells the filters the query was narrowed by, as they would be
+// typed, or "" when there were none.
+func auditFilters(c *cobra.Command) string {
+	var given []string
+	for _, name := range []string{"objective", "agent", "kind", "provider", "model", "template", "since"} {
+		if value := c.Flag(name).Value.String(); value != "" {
+			given = append(given, "--"+name+" "+shellWord(value))
+		}
+	}
+	// --bounds-violation wins over --violations-only when both are given, and
+	// --violations-only=false filters nothing.
+	switch {
+	case c.Flags().Changed("bounds-violation"):
+		if c.Flag("bounds-violation").Value.String() == "true" {
+			given = append(given, "--bounds-violation")
+		} else {
+			given = append(given, "--bounds-violation=false")
+		}
+	case c.Flag("violations-only").Value.String() == "true":
+		given = append(given, "--violations-only")
+	}
+	return strings.Join(given, " ")
 }
 
 func auditExportCmd() *cobra.Command {
@@ -145,8 +174,9 @@ window can be compared. The global --output format does not apply.`,
 			}
 			if out != "" {
 				if err := os.WriteFile(out, data, 0o600); err != nil {
-					return err
+					return fmt.Errorf("audit export: %w\nCheck that the directory of --out exists, that you may write there, and that the disk has room", err)
 				}
+				saySucceeded(c, status, "audit export written to %s", out)
 			} else if _, err := c.OutOrStdout().Write(data); err != nil {
 				return err
 			}
