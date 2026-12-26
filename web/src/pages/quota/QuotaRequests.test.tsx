@@ -54,6 +54,33 @@ describe('QuotaRequests', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('does not send a cap or a reason the server would refuse', async () => {
+    get.mockImplementation((path: string) =>
+      Promise.resolve(path === '/twins' ? [{ id: 'twin-1', name: 'Ann' }] : []),
+    );
+    post.mockResolvedValue({});
+
+    render(<QuotaRequests />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask for more' }));
+    await screen.findByRole('option', { name: 'Ann' });
+    fireEvent.change(screen.getByLabelText('Twin'), { target: { value: 'twin-1' } });
+    const cap = screen.getByLabelText('Cap');
+    const reason = screen.getByLabelText('Reason');
+    fireEvent.change(cap, { target: { value: '0' } });
+    fireEvent.change(reason, { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+    expect(cap).toHaveAccessibleDescription('Cap must be a whole number above 0.');
+    expect(reason).toHaveAccessibleDescription('Give a reason; spaces alone do not count.');
+    expect(post).not.toHaveBeenCalled();
+
+    fireEvent.change(cap, { target: { value: '10' } });
+    fireEvent.change(reason, { target: { value: 'migration' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  });
+
   it('says whether asking for more worked', async () => {
     get.mockImplementation((path: string) =>
       Promise.resolve(path === '/twins' ? [{ id: 'twin-1', name: 'Ann' }] : []),

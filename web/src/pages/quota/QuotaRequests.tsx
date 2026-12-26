@@ -252,6 +252,14 @@ function AskForm({
   const [cap, setCap] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
+
+  // Only what the server refuses: a cap that is not a whole number above 0, and
+  // a blank reason. Shown after a first Submit, and gone once the field is right.
+  const badCap = !Number.isInteger(Number(cap)) || Number(cap) <= 0;
+  const badReason = !reason.trim();
+  const capError = tried && badCap;
+  const reasonError = tried && badReason;
 
   if (!open) {
     return (
@@ -266,8 +274,10 @@ function AskForm({
   const submit = async () => {
     const twinName = twins.data?.find((t) => t.id === twin)?.name ?? twin;
     const target = tier === 'request' ? tier : `${tier} for ${twinName}`;
-    setBusy(true);
+    setTried(true);
     onError(null);
+    if (badCap || badReason) return;
+    setBusy(true);
     try {
       await api.post('/quota/requests', {
         tier,
@@ -276,6 +286,7 @@ function AskForm({
         reason,
       });
       setOpen(false);
+      setTried(false);
       setCap('');
       setReason('');
       onDone(`Asked for more ${target}. Nothing changes until somebody approves it.`);
@@ -316,12 +327,16 @@ function AskForm({
           value={cap}
           onChange={(e) => setCap(e.target.value)}
           aria-label="Cap"
+          aria-invalid={capError}
+          aria-describedby={capError ? 'quota-ask-cap-error' : undefined}
         />
         <input
           placeholder="why you need it"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           aria-label="Reason"
+          aria-invalid={reasonError}
+          aria-describedby={reasonError ? 'quota-ask-reason-error' : undefined}
           style={{ minWidth: 240 }}
         />
         <button
@@ -331,8 +346,25 @@ function AskForm({
         >
           Submit
         </button>
-        <button onClick={() => setOpen(false)}>Cancel</button>
+        <button
+          onClick={() => {
+            setOpen(false);
+            setTried(false);
+          }}
+        >
+          Cancel
+        </button>
       </div>
+      {capError && (
+        <p id="quota-ask-cap-error" className="error small" role="alert">
+          Cap must be a whole number above 0.
+        </p>
+      )}
+      {reasonError && (
+        <p id="quota-ask-reason-error" className="error small" role="alert">
+          Give a reason; spaces alone do not count.
+        </p>
+      )}
       {/* Otherwise the twin picker stays empty and Submit stays disabled, with no reason given. */}
       {needsTwin && twins.error && (
         <div className="row" style={{ marginTop: 8 }}>
