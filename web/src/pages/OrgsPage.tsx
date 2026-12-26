@@ -34,6 +34,8 @@ function Orgs() {
   const containers = useFetch<Container[]>('/containers');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // A new or vanished row says nothing to a screen reader on its own.
+  const [done, setDone] = useState<string | null>(null);
 
   const mayWrite = can(Actions.containerWrite);
   const { orgs, teamsByOrg, projects } = useMemo(() => {
@@ -50,21 +52,27 @@ function Orgs() {
 
   const create = async (kind: string, name: string, parentID: string) => {
     setError(null);
+    setDone(null);
     try {
       await api.post('/containers', { kind, name, parent_id: parentID });
+      setDone(`Added ${noun(kind)} "${name}".`);
       containers.reload();
+      return true;
     } catch (e) {
       // Three add rows share this one alert, so it says which add failed.
       setError(`Could not add ${noun(kind)} "${name}": ${describe(e)}`);
+      return false;
     }
   };
 
   const remove = async (c: Container) => {
-    if (!window.confirm(`Delete ${c.kind} "${c.name}"?`)) return;
+    if (!window.confirm(`Delete ${noun(c.kind)} "${c.name}"?`)) return;
     setBusy(c.id);
     setError(null);
+    setDone(null);
     try {
       await api.del(`/containers/${encodeURIComponent(c.id)}`);
+      setDone(`Deleted ${noun(c.kind)} "${c.name}".`);
       containers.reload();
     } catch (e) {
       // The server refuses a container with anything in it, which is the
@@ -86,7 +94,9 @@ function Orgs() {
       </>
     );
   }
-  if (containers.loading) return <p className="muted" role="status">Loading…</p>;
+  // Only the first read blanks the page: a reload after a write keeps the rows,
+  // the status line and whatever is typed in the other add fields.
+  if (containers.loading && !containers.data) return <p className="muted" role="status">Loading…</p>;
 
   return (
     <>
@@ -98,6 +108,7 @@ function Orgs() {
       </p>
 
       {error && <p className="error" role="alert">{error}</p>}
+      {done && <p className="muted small" role="status">{done}</p>}
 
       {mayWrite && <CreateRow noun="organisation" onCreate={(name) => create('org', name, '')} />}
 
@@ -151,6 +162,7 @@ function Orgs() {
           {mayWrite && (
             <CreateRow
               noun="team"
+              parent={org.name}
               onCreate={(name) => create('team', name, org.id)}
             />
           )}
@@ -195,13 +207,25 @@ function Orgs() {
 // Three of these share a page, so each button names what it adds.
 function CreateRow({
   noun,
+  parent,
   onCreate,
 }: {
   noun: string;
-  onCreate: (name: string) => void | Promise<void>;
+  /** Names the organisation, since every organisation has its own add row. */
+  parent?: string;
+  onCreate: (name: string) => Promise<boolean>;
 }) {
   const [name, setName] = useState('');
+  const [pending, setPending] = useState(false);
   const label = `New ${noun}`;
+  const submit = async () => {
+    const sent = name.trim();
+    if (!sent || pending) return;
+    setPending(true);
+    // A refused name stays in the field, to be corrected and sent again.
+    if (await onCreate(sent)) setName((now) => (now.trim() === sent ? '' : now));
+    setPending(false);
+  };
   return (
     // A form, so Enter in the field adds rather than doing nothing.
     <form
@@ -209,18 +233,20 @@ function CreateRow({
       style={{ marginTop: 8 }}
       onSubmit={(e) => {
         e.preventDefault();
-        if (!name.trim()) return;
-        void onCreate(name.trim());
-        setName('');
+        void submit();
       }}
     >
       <input
         placeholder={label}
         value={name}
         onChange={(e) => setName(e.target.value)}
-        aria-label={label}
+        aria-label={parent ? `${label} in ${parent}` : label}
       />
-      <button type="submit" disabled={!name.trim()}>
+      <button
+        type="submit"
+        disabled={!name.trim() || pending}
+        aria-label={parent ? `Add ${noun} to ${parent}` : undefined}
+      >
         Add {noun}
       </button>
     </form>

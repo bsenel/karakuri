@@ -53,9 +53,9 @@ describe('OrgsPage', () => {
     render(<OrgsPage />);
     await waitFor(() => expect(screen.getByText('Acme')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Add organisation' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add team' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add team to Acme' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add project' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'New team' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'New team in Acme' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
   });
 
@@ -124,6 +124,44 @@ describe('OrgsPage', () => {
         'Could not delete organisation "Acme": container is not empty',
       ),
     );
+    confirm.mockRestore();
+  });
+
+  it('keeps the typed name and holds the button until a refused add settles', async () => {
+    get.mockResolvedValue([]);
+    let fail: (e: unknown) => void = () => {};
+    vi.mocked(api.post).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+
+    render(<OrgsPage />);
+    const field = await screen.findByRole('textbox', { name: 'New organisation' });
+    fireEvent.change(field, { target: { value: 'Acme' } });
+    const button = screen.getByRole('button', { name: 'Add organisation' });
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+
+    fail(new APIError(409, '{"message":"name already taken"}'));
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(field).toHaveValue('Acme');
+  });
+
+  it('says what was added and what was deleted', async () => {
+    get.mockResolvedValue([{ id: 'o1', kind: 'org', name: 'Acme' }]);
+    vi.mocked(api.post).mockResolvedValueOnce({});
+    vi.mocked(api.del).mockResolvedValueOnce(undefined);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+    render(<OrgsPage />);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'New team in Acme' }), {
+      target: { value: 'Core' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add team to Acme' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Added team "Core".'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete organisation Acme' }));
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Deleted organisation "Acme".'),
+    );
+    expect(confirm).toHaveBeenCalledWith('Delete organisation "Acme"?');
     confirm.mockRestore();
   });
 });
