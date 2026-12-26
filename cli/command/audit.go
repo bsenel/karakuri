@@ -50,6 +50,9 @@ run_end, plan, refusal, supersession, quota_deferral.`,
 					return fmt.Errorf("--since %q is not an RFC3339 timestamp; give a date, a time and a zone, e.g. `krk audit --since 2026-10-01T00:00:00Z`", since)
 				}
 			}
+			if err := refuseNegative("--limit", limit, "give 0 for the server's default of 100, or a count above it, e.g. --limit 20"); err != nil {
+				return err
+			}
 			q := url.Values{}
 			if objectiveID != "" {
 				q.Set("objective_id", objectiveID)
