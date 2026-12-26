@@ -299,6 +299,35 @@ func TestPullRequestReviewForbidsMerging(t *testing.T) {
 	}
 }
 
+// EB-018: the planner is told to plan the judge for each listed pull request,
+// and post_review without a body only where the judge cannot be used.
+func TestPullRequestReviewTemplatePlansTheDiffJudge(t *testing.T) {
+	tmpl := reviewTemplate(t)
+	texts := map[string]string{"description": tmpl.Description}
+	for _, c := range tmpl.Constraints {
+		if c.ID == "prs-without-review" {
+			texts["prs-without-review constraint"] = c.Description
+		}
+	}
+	if len(texts) != 2 {
+		t.Fatalf("%s declares no prs-without-review constraint", reviewTemplateID)
+	}
+	for where, text := range texts {
+		for _, want := range []string{
+			string(CapJudgeDiff), "params.branch", "params.head_sha", "copied from the listing",
+			// The fallback, and when it applies.
+			string(CapPostReview), "params.body left out",
+			"enforces the tool list", "settings",
+			// One of the two for each pull request.
+			"never both",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("the %s does not say %q:\n%s", where, want, text)
+			}
+		}
+	}
+}
+
 // Phase 40 step 11: the pass is woken by stream pull requests whose head has
 // no review, so the planner is told where the list is and what to do with it.
 func TestPullRequestReviewTemplateTellsThePlannerPRsWithoutReview(t *testing.T) {

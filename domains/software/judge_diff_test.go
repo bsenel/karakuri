@@ -42,12 +42,20 @@ type judgeAgent struct {
 	uses    func(in cliagent.DelegateInput) []cliagent.ToolUse
 	during  func()
 	fail    func(in cliagent.DelegateInput) error
+	// name is the adapter's name; empty is claude_code.
+	name string
 
 	runs []judgeRun
 }
 
-// Named as the adapter whose tool lists are enforced.
-func (*judgeAgent) Name() string { return "claude_code" }
+// Named, unless a test says otherwise, as the adapter whose tool lists are
+// enforced.
+func (a *judgeAgent) Name() string {
+	if a.name == "" {
+		return "claude_code"
+	}
+	return a.name
+}
 func (*judgeAgent) Active() bool { return true }
 func (*judgeAgent) Stream(context.Context, cliagent.DelegateInput) (<-chan cliagent.DelegateChunk, error) {
 	return nil, errors.New("the judge is delegated to, not streamed")
@@ -517,6 +525,65 @@ func TestJudgeDiffWritesThroughNoCommittedLink(t *testing.T) {
 				t.Errorf("the link's target was written: %q, %v", b, readErr)
 			case !targetExists && !errors.Is(readErr, fs.ErrNotExist):
 				t.Errorf("the link's target was created: %q, %v", b, readErr)
+			}
+		})
+	}
+}
+
+// The fixed tool list limits only an adapter that enforces it: Cursor falls
+// back to its own defaults, and Gemini and Copilot ignore the list.
+func TestJudgeDiffRefusesAnAdapterThatDoesNotEnforceTheToolList(t *testing.T) {
+	for _, adapter := range []string{"cursor_cli", "gemini_cli", "copilot_cli"} {
+		t.Run(adapter, func(t *testing.T) {
+			p := newJudgePack(t)
+			p.judge.name = adapter
+			res, err := p.run(nil)
+			p.refused(t, res, err, 0, adapter, "does not enforce the tool list")
+		})
+	}
+}
+
+// change commits and pushes name on the pull request's branch and lists it
+// among the changed files on the forge.
+func (p judgePack) change(t *testing.T, name string) {
+	t.Helper()
+	writeWork(t, p.author, name, "{}\n")
+	gitIn(t, p.author, "add", "-f", name)
+	gitIn(t, p.author, "commit", "-m", "add "+name)
+	gitIn(t, p.author, "push", "origin", streamBranch)
+	p.tip = gitIn(t, p.author, "rev-parse", "HEAD")
+	p.forge.prs[0].HeadSHA = p.tip
+	p.forge.files = append(p.forge.files, name)
+}
+
+// The coding agent reads its own settings from the tree it works in, and hooks
+// or MCP servers there could run what the fixed tool list does not admit.
+func TestJudgeDiffRefusesAChangeToTheAgentsSettings(t *testing.T) {
+	for _, name := range []string{
+		".claude/settings.json",
+		"lib/.claude/settings.local.json",
+		".mcp.json",
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newJudgePack(t)
+			p.change(t, name)
+			res, err := p.run(nil)
+			p.refused(t, res, err, 0, name)
+		})
+	}
+}
+
+func TestJudgeDiffJudgesAChangeThatIsNotTheAgentsSettings(t *testing.T) {
+	for label, name := range map[string]string{
+		"an ordinary file":         "docs/notes.md",
+		"a name that resembles it": "docs/claude/notes.md",
+	} {
+		t.Run(label, func(t *testing.T) {
+			p := newJudgePack(t)
+			p.change(t, name)
+			p.mustPost(t)
+			if len(p.judge.runs) != 1 {
+				t.Errorf("the agent ran %d times, want once", len(p.judge.runs))
 			}
 		})
 	}
