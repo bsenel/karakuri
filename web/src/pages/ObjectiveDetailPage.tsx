@@ -20,6 +20,7 @@ export function ObjectiveDetailPage() {
   const [err, setErr] = useState<string | null>(null);
   const [loopID, setLoopID] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
+  const [starting, setStarting] = useState(false);
   // Why the last status poll failed; null once one answers again.
   const [statusErr, setStatusErr] = useState<string | null>(null);
   const { can } = useAuth();
@@ -85,13 +86,19 @@ export function ObjectiveDetailPage() {
   const ended = !!status && (status.completed || !!status.stopped);
 
   const startLoop = async () => {
+    setStarting(true);
     try {
       const resp = await api.post<{ loop_id: string }>('/loops/', { objective_id: id });
+      // The previous run's ended status must not leave "Run again" usable
+      // until the new loop's first poll answers.
+      setStatus(null);
       setLoopID(resp.loop_id);
       setErr(null);
     } catch (e) {
       // Say which request failed: the page also reads the objective.
       setErr(`Could not start a loop: ${describe(e)}`);
+    } finally {
+      setStarting(false);
     }
   };
 
@@ -122,8 +129,8 @@ export function ObjectiveDetailPage() {
       </div>
 
       <div className="row">
-        <button className="primary" onClick={() => void startLoop()} disabled={!!loopID && !ended}>
-          {!loopID ? 'Start loop' : ended ? 'Run again' : 'Running…'}
+        <button className="primary" onClick={() => void startLoop()} disabled={starting || (!!loopID && !ended)}>
+          {starting ? 'Starting…' : !loopID ? 'Start loop' : ended ? 'Run again' : 'Running…'}
         </button>
         {loopID && status && !ended && can('loop:stop') && (
           <button onClick={() => setStopping(true)}>Stop loop</button>

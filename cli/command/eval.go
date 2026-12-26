@@ -1,6 +1,7 @@
 package command
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -98,6 +99,12 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 		Example: `  krk eval calibrate --since 720h --markdown
   krk eval calibrate --twin t_7f2a --since 72h --limit 50 --export golden.json`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := cmp.Or(
+				refuseNegative("--since", since, "give 0 for all history, or a duration above it, e.g. --since 720h"),
+				refuseNegative("--limit", limit, "give 0 to judge every checkpoint in the window, or a count above it, e.g. --limit 50"),
+			); err != nil {
+				return err
+			}
 			now := time.Now().UTC()
 			body := map[string]any{}
 			if twin != "" {
@@ -155,7 +162,7 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 		},
 	}
 	cmd.Flags().StringVar(&twin, "twin", "", "only this twin's checkpoints (see: krk twin list)")
-	cmd.Flags().DurationVar(&since, "since", 30*24*time.Hour, "how far back to read resolved checkpoints, as a duration such as 72h; 720h is 30 days")
+	cmd.Flags().DurationVar(&since, "since", 30*24*time.Hour, "how far back to read resolved checkpoints, as a duration such as 72h; 720h is 30 days; 0 reads all history")
 	cmd.SetFlagErrorFunc(explainSince)
 	cmd.Flags().IntVar(&limit, "limit", 0, "judge at most N checkpoints, the most recently resolved first; 0 judges every one in the window")
 	cmd.Flags().StringVar(&export, "export", "", "write the judged items to FILE as golden entries")

@@ -82,6 +82,33 @@ describe('ObjectiveDetailPage', () => {
     expect(screen.getByRole('heading', { name: 'Ship the docs' })).toBeInTheDocument();
   });
 
+  it('sends one request however often start is pressed while it is in flight', async () => {
+    get.mockResolvedValue(objective);
+    post.mockReturnValue(new Promise(() => {}));
+
+    renderPage();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Ship the docs' })).toBeInTheDocument());
+    const start = screen.getByRole('button', { name: 'Start loop' });
+    fireEvent.click(start);
+    fireEvent.click(start);
+
+    expect(start).toBeDisabled();
+    expect(start).toHaveTextContent('Starting…');
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the loop be started again after a start fails', async () => {
+    get.mockResolvedValue(objective);
+    post.mockRejectedValue(new Error('API 500: boom'));
+
+    renderPage();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Ship the docs' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Start loop' }));
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Could not start a loop'));
+    expect(screen.getByRole('button', { name: 'Start loop' })).toBeEnabled();
+  });
+
   it("says when the loop's status cannot be read, rather than leaving the run looking frozen", async () => {
     get.mockImplementation((path: string) =>
       path.startsWith('/loops/') ? Promise.reject(new Error('API 500: status down')) : Promise.resolve(objective),

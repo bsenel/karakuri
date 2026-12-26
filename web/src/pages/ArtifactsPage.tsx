@@ -24,7 +24,7 @@ export function ArtifactsPage() {
 
   const load = async (objectiveID?: string) => {
     try {
-      const q = objectiveID ? `?objective=${encodeURIComponent(objectiveID)}` : '';
+      const q = objectiveID ? `?objective_id=${encodeURIComponent(objectiveID)}` : '';
       const list = await api.get<Artifact[]>(`/artifacts${q}`);
       setItems(list ?? []);
       setShownFor(objectiveID ?? '');
@@ -57,8 +57,8 @@ export function ArtifactsPage() {
     setDiffing(true);
     setDiffErr(null);
     try {
-      const text = await api.get<string>(`/artifacts/${sha1}/diff/${sha2}`);
-      setDiff(typeof text === 'string' ? text : JSON.stringify(text, null, 2));
+      const res = await api.get<{ diff: string }>(`/artifacts/${sha1}/diff/${sha2}`);
+      setDiff(res.diff);
     } catch (e) {
       setDiff(null);
       setDiffErr(describe(e));

@@ -28,8 +28,10 @@ func researchCmd() *cobra.Command {
 				return fmt.Errorf("invalid --depth %q: use quick, standard or deep, e.g. `krk research \"OAuth 2.1 changes\" --depth deep`", depth)
 			}
 			var srcs []string
-			if sources != "" {
-				srcs = strings.Split(sources, ",")
+			for _, src := range strings.Split(sources, ",") {
+				if src = strings.TrimSpace(src); src != "" {
+					srcs = append(srcs, src)
+				}
 			}
 			data, status, err := api.Post("/research", map[string]any{
 				"twin_id":      twinID,
