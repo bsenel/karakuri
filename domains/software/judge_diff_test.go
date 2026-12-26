@@ -808,3 +808,42 @@ func TestJudgeDiffRefusesAWorktreeTheReadRuleCannotName(t *testing.T) {
 		})
 	}
 }
+
+// The agent may quote the worktree's path with its links resolved, which the
+// review may publish no more than the path as given.
+func TestJudgeDiffNamesNeitherPathOfALinkedWorktree(t *testing.T) {
+	p := newJudgePack(t)
+	tree := filepath.Join(t.TempDir(), "tree")
+	gitIn(t, p.author, "worktree", "add", "--detach", tree, p.tip)
+	resolved, err := filepath.EvalSymlinks(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The resolved path is a prefix of the link's, so replacing it first would
+	// leave the rest of the link's behind.
+	link := resolved + "-linked"
+	if err := os.Symlink(resolved, link); err != nil {
+		t.Fatal(err)
+	}
+	p.judge.verdict = cleanReview + "\nSee " + resolved + "/lib/lib.go in " + resolved +
+		" and " + link + "/lib/lib.go in " + link
+	env := &cliEnv{id: "software.env.cli_agent", cli: p.judge, vc: p.forge, twinID: "twin-1"}
+	res, err := env.Act(context.Background(), environment.Action{CapabilityID: CapJudgeDiff, Params: map[string]any{
+		"branch": streamBranch, "head_sha": p.tip, "workdir": link,
+	}})
+	if err != nil || !res.Success {
+		t.Fatalf("judge_diff in a linked worktree: %v %s", err, res.Error)
+	}
+	if len(p.forge.reviews) != 1 {
+		t.Fatalf("posted %d review(s), want one", len(p.forge.reviews))
+	}
+	body := p.forge.reviews[0].body
+	for _, path := range []string{resolved, "-linked"} {
+		if strings.Contains(body, path) {
+			t.Errorf("the posted review holds %q:\n%s", path, body)
+		}
+	}
+	if want := "See lib/lib.go in . and lib/lib.go in ."; !strings.Contains(body, want) {
+		t.Errorf("the posted review does not say %q:\n%s", want, body)
+	}
+}

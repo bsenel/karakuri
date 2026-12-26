@@ -156,9 +156,20 @@ func (e *cliEnv) judgeDiff(ctx context.Context, a environment.Action) (environme
 	if err != nil {
 		return refuse(err.Error())
 	}
-	// The review is published, so it names no directory of this deployment.
-	verdict = strings.ReplaceAll(verdict, workdir+string(filepath.Separator), "")
-	verdict = strings.ReplaceAll(verdict, workdir, ".")
+	// The review is published, so it names no directory of this deployment. The
+	// agent may quote the worktree with its links resolved, as toolOutside admits.
+	resolved, err := filepath.EvalSymlinks(workdir)
+	if err != nil {
+		// Without the error's text, which would name the worktree.
+		return refuse("the review worktree's path could not be resolved, so it cannot be kept out of the review")
+	}
+	// The longer first, as one that is a prefix of the other leaves a remainder.
+	dirs := []string{workdir, resolved}
+	slices.SortFunc(dirs, func(a, b string) int { return len(b) - len(a) })
+	for _, dir := range dirs {
+		verdict = strings.ReplaceAll(verdict, dir+string(filepath.Separator), "")
+		verdict = strings.ReplaceAll(verdict, dir, ".")
+	}
 	// A posted review counts the head as reviewed, so it has to give a verdict on it.
 	ready, needsChanges := verdictLines(pr.HeadSHA)
 	if first, _, _ := strings.Cut(verdict, "\n"); first != ready && first != needsChanges {
