@@ -7,6 +7,7 @@ package software
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -382,6 +383,50 @@ func TestJudgeDiffPostsNothingWhenTheDiffWasNotRead(t *testing.T) {
 			res, err := p.run(nil)
 			p.refused(t, res, err, 1, judgeDiffFile)
 			p.diffFileGone(t)
+		})
+	}
+}
+
+// The claude adapter reports a Read before its result, so this runs the adapter
+// itself on a stub CLI: a Read that failed is a diff nobody read, however well
+// formed the verdict after it. The successful case shows that the same stub's
+// review is otherwise posted.
+func TestJudgeDiffPostsNothingWhenTheClaudeCLIsReadFailed(t *testing.T) {
+	for name, failed := range map[string]bool{"read succeeded": false, "read failed": true} {
+		t.Run(name, func(t *testing.T) {
+			p := newJudgePack(t)
+			said, err := json.Marshal(markedVerdict(needsChanges(p.tip) + cleanReview))
+			if err != nil {
+				t.Fatalf("encode the verdict: %v", err)
+			}
+			// The heredoc is unquoted: the shell puts the worktree in $PWD.
+			script := fmt.Sprintf(`#!/bin/sh
+cat <<OUT
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Read","input":{"file_path":"$PWD/%s"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","is_error":%t,"content":"result"}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":%s}]}}
+OUT
+`, judgeDiffFile, failed, said)
+			bin := filepath.Join(t.TempDir(), "claude")
+			if err := os.WriteFile(bin, []byte(script), 0o700); err != nil { // #nosec G306 -- the stub must be executable
+				t.Fatalf("write stub: %v", err)
+			}
+			p.srv.pack.tools.CLIAgents.Set("agent", "stub", cliagent.NewClaudeCode(bin))
+
+			if !failed {
+				p.mustPost(t)
+				return
+			}
+			res, err := p.run(nil)
+			if err != nil {
+				t.Fatalf("judge_diff: %v", err)
+			}
+			if res.Success || !strings.Contains(res.Error, "did not read "+judgeDiffFile) {
+				t.Errorf("judge_diff after a failed Read: success %t, error %q", res.Success, res.Error)
+			}
+			if n := len(p.forge.reviews); n != 0 {
+				t.Errorf("posted %d review(s), want none:\n%s", n, p.forge.reviews[0].body)
+			}
 		})
 	}
 }

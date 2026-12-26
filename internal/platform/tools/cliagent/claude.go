@@ -75,6 +75,9 @@ func (c *ClaudeCode) Delegate(ctx context.Context, in DelegateInput) (DelegateOu
 	// configuration, which holds the credential, before it closes the channel.
 	var runErr error
 	var sessionID string
+	// Where each call sits in ToolUses, by id: several can be in flight, and
+	// their results arrive in any order.
+	calls := map[string]int{}
 	for chunk := range stream {
 		if runErr != nil {
 			continue
@@ -89,7 +92,19 @@ func (c *ClaudeCode) Delegate(ctx context.Context, in DelegateInput) (DelegateOu
 			out.Summary += chunk.Content
 		case "tool_use":
 			if chunk.Tool != nil {
+				if chunk.ToolUseID != "" {
+					calls[chunk.ToolUseID] = len(out.ToolUses)
+				}
 				out.ToolUses = append(out.ToolUses, *chunk.Tool)
+			}
+		case "tool_result":
+			// A call is reported before its outcome, so a failure is put on it
+			// here; the use stays, as it was still made. A result's Tool.Name is
+			// the id of its call.
+			if chunk.Tool != nil && !chunk.Tool.OK {
+				if i, ok := calls[chunk.Tool.Name]; ok {
+					out.ToolUses[i].OK = false
+				}
 			}
 		case "error":
 			if chunk.Err != nil {
@@ -275,7 +290,7 @@ func parseClaudeStreamLine(line string, said *strings.Builder, ch chan<- Delegat
 					ch <- DelegateChunk{Kind: "text", Content: text}
 				}
 			case "tool_use":
-				ch <- DelegateChunk{Kind: "tool_use", Tool: &ToolUse{
+				ch <- DelegateChunk{Kind: "tool_use", ToolUseID: block.ID, Tool: &ToolUse{
 					Name: block.Name, Input: block.Input, OK: true,
 				}}
 			}
@@ -317,6 +332,7 @@ type claudeMessage struct {
 type claudeBlock struct {
 	Type      string         `json:"type"`
 	Text      string         `json:"text,omitempty"`
+	ID        string         `json:"id,omitempty"` // a tool_use block's own
 	Name      string         `json:"name,omitempty"`
 	Input     map[string]any `json:"input,omitempty"`
 	ToolUseID string         `json:"tool_use_id,omitempty"`
