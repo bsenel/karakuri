@@ -61,7 +61,14 @@ export function QuotaSettings() {
   const config = useFetch<Config>('/quota');
   const tiers = useFetch<{ stored: StoredTier[]; editable: boolean }>('/quota/tiers');
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+
+  // A new action replaces whatever the last one said, good or bad.
+  const report = (failure: string | null) => {
+    setDone(null);
+    setError(failure);
+  };
 
   const mayEdit = can(Actions.quotaAdmin);
   const stored = new Map((tiers.data?.stored ?? []).map((t) => [t.name, t]));
@@ -71,14 +78,21 @@ export function QuotaSettings() {
     tiers.reload();
   };
 
-  const reset = async (name: string) => {
-    setError(null);
+  const reset = async (name: string, label: string) => {
+    report(null);
     try {
       await api.del(`/quota/tiers/${encodeURIComponent(name)}`);
+      setDone(`Reset the ${label} limit to configured.`);
       reload();
     } catch (e) {
-      setError(describe(e));
+      setError(`Could not reset the ${label} limit: ${describe(e)}`);
     }
+  };
+
+  const saved = (label: string) => {
+    setDone(`Saved the ${label} limit.`);
+    setEditing(null);
+    reload();
   };
 
   // Live regions: text that appears on its own is silent to a screen reader.
@@ -108,6 +122,7 @@ export function QuotaSettings() {
         </p>
       )}
       {error && <p className="error" role="alert">{error}</p>}
+      {done && <p className="muted small" role="status">{done}</p>}
       {/* Without the stored tiers the page still reads as complete, but who
           changed a limit and the reset button are silently missing. */}
       {tiers.error && (
@@ -149,7 +164,7 @@ export function QuotaSettings() {
                     <button
                       className="linklike small"
                       aria-label={`reset to configured: ${tier.label} limit`}
-                      onClick={() => void reset(tier.name)}
+                      onClick={() => void reset(tier.name, tier.label)}
                     >
                       reset to configured
                     </button>
@@ -167,12 +182,9 @@ export function QuotaSettings() {
                 name={tier.name}
                 label={tier.label}
                 current={inForce}
-                onDone={() => {
-                  setEditing(null);
-                  reload();
-                }}
+                onDone={() => saved(tier.label)}
                 onCancel={() => setEditing(null)}
-                onError={setError}
+                onError={report}
               />
             )}
           </div>
@@ -207,7 +219,7 @@ export function QuotaSettings() {
                 <button
                   className="linklike small"
                   aria-label="reset to configured: Request rate limit"
-                  onClick={() => void reset('request')}
+                  onClick={() => void reset('request', 'Request rate')}
                 >
                   reset to configured
                 </button>
@@ -224,12 +236,9 @@ export function QuotaSettings() {
           <RateForm
             perMinute={Math.round(c.request.per_second * 60)}
             burst={c.request.limit}
-            onDone={() => {
-              setEditing(null);
-              reload();
-            }}
+            onDone={() => saved('Request rate')}
             onCancel={() => setEditing(null)}
-            onError={setError}
+            onError={report}
           />
         )}
       </div>
@@ -272,7 +281,7 @@ function EditForm({
       });
       onDone();
     } catch (e) {
-      onError(describe(e));
+      onError(`Could not save the ${label} limit: ${describe(e)}`);
     } finally {
       setBusy(false);
     }
@@ -338,7 +347,7 @@ function RateForm({
       });
       onDone();
     } catch (e) {
-      onError(describe(e));
+      onError(`Could not save the Request rate limit: ${describe(e)}`);
     } finally {
       setBusy(false);
     }

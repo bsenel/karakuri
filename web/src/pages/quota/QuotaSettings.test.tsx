@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+const { get, put, del } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock('@/api/client', async () => {
   const actual = await vi.importActual<typeof import('@/api/client')>('@/api/client');
-  return { ...actual, api: { get, post: vi.fn(), put: vi.fn(), del: vi.fn() } };
+  return { ...actual, api: { get, post: vi.fn(), put, del } };
 });
 vi.mock('@/auth/AuthProvider', () => ({ useAuth: () => ({ can: () => true }) }));
 
@@ -33,6 +33,54 @@ describe('QuotaSettings', () => {
   // never settles when a test made get return a pending promise.
   beforeEach(() => {
     get.mockReset();
+    put.mockReset();
+    del.mockReset();
+  });
+
+  it.each(['LLM tokens', 'Request rate'])('says whether saving %s worked', async (limit) => {
+    get.mockImplementation((path: string) =>
+      Promise.resolve(path === '/quota' ? config() : { stored: [], editable: true }),
+    );
+    put
+      .mockRejectedValueOnce(new APIError(400, '{"message":"store unavailable"}'))
+      .mockResolvedValue({});
+
+    render(<QuotaSettings />);
+    fireEvent.click(await screen.findByRole('button', { name: `change ${limit} limit` }));
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'the team grew' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      `Could not save the ${limit} limit: store unavailable`,
+    );
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(`Saved the ${limit} limit.`)).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('says whether resetting a limit worked', async () => {
+    const row = { name: 'adapter', cap: 10, reason: 'grew', updated_by: 'ann', updated_at: '' };
+    get.mockImplementation((path: string) =>
+      Promise.resolve(path === '/quota' ? config() : { stored: [row], editable: true }),
+    );
+    del
+      .mockRejectedValueOnce(new APIError(500, '{"message":"store unavailable"}'))
+      .mockResolvedValue(undefined);
+    const name = 'reset to configured: Adapter limit';
+
+    render(<QuotaSettings />);
+    fireEvent.click(await screen.findByRole('button', { name }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not reset the Adapter limit: store unavailable',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(await screen.findByText('Reset the Adapter limit to configured.')).toHaveAttribute(
+      'role',
+      'status',
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   // The pairing is the whole reason the database-backed tiers needed care: an
