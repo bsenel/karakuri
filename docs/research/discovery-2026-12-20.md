@@ -11,7 +11,7 @@
 | 5 | Technical frontier | complete (2026-12-26); every page named in items 1 to 3 was read in whole or part, see "Still thin (part 5)" |
 | 6 | Governance, buying criteria, feasibility | complete (2026-12-26); four candidates assessed by reading code, the rest not; no audit or cost record was read; governance still thin (no agent questionnaire with buyer use, Article 26 only in part from a secondary site), see the two "Still thin (part 6, ...)" lists |
 | 7 | Fit, bets, what changed | complete (2026-12-26) |
-| 8 | Proposed phases and sources | partly complete (2026-12-26): Phase 54 written; Phase 55 and the source index missing |
+| 8 | Proposed phases and sources | partly complete (2026-12-26): both phases written; source index missing |
 
 ## Method
 
@@ -1089,6 +1089,15 @@ Compared with the findings and "still thin" lists of the eight earlier reports, 
 - **Not known:** no audit log or cost record was read. The number of idle calls, the context size per kind of call and the coding agent's usage are not known.
 - **Wrong if:** idle passes are a small share of all recorded tokens (then no gate), or Karakuri's own prompt is small next to what the CLI adds (then no prompt cut).
 - **Changed from rank 1's sketch:** the coding agent's usage is measured in step 1, not last. The gate is opt-in, because the discovery trigger reports `has_work` false while a proposal is open.
+
+### Phase 55: An Action Whose Outcome Is Unknown Says So
+
+- **Kind:** DEMAND, thin. One organisation asks for "unknown" by name; four show the pattern in all.
+- **Evidence:** '### B. Bets and ranking', rank 2, and '## Feasibility', candidate 2.
+- **Not known:** which write adapters can tell "did not happen" from "do not know". No repeated side effect was seen on this deployment.
+- **Wrong if:** no write adapter can tell the two apart, or every write is safe to repeat. Step 1 then withdraws the phase.
+
+There are two phases and not five because only these two have both a named request and a code reading behind them. Every HOLD needs a code reading or a new source first.
 <!-- p8a:end -->
 
 ## Sources

@@ -65,6 +65,7 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 52    | The Audit Row Records the Model That Answered | **Planned** |
 | 53    | Streams Plan Their Quota and Hand Off Through Checkpoints | **Planned** |
 | 54    | A Model Is Called Only When There Is a Decision | **Planned** |
+| 55    | An Action Whose Outcome Is Unknown Says So | **Planned** |
 
 
 ---
@@ -7909,6 +7910,66 @@ could read the record), EB-016 (the review stream's criterion) or EB-020
 operator command, not in a delegated agent). It never skips a test, a check, a
 review or an approval to save tokens. It never lifts a limit a person set. A
 blind environment is never treated as quiet (ADR 026).
+
+---
+
+## Phase 55 — An Action Whose Outcome Is Unknown Says So (Planned)
+
+**Kind: DEMAND, and the demand is thin.** One organisation asks for "unknown"
+by name: openai-agents-python #6735, 0 reactions
+(https://api.github.com/repos/openai/openai-agents-python/issues/6735, read
+2026-12-20). Three others show outcomes recorded wrongly: n8n topic 313040
+(https://community.n8n.io/t/i-pointed-a-read-only-monitor-at-my-own-n8n-and-found-28-failures-id-never-looked-at/313040,
+read 2026-12-20), adk-python #8210
+(https://api.github.com/repos/google/adk-python/issues/8210, read 2026-11-29)
+and agent-framework #10756
+(https://api.github.com/repos/microsoft/agent-framework/issues/10756, read
+2026-12-20). No repeated side effect was seen on this deployment. From
+docs/research/discovery-2026-12-20.md, part 6 candidate 2 and '### B. Bets and
+ranking', rank 2.
+
+**Goal:** when Karakuri does not know whether a write happened, its record and
+its judge say so, and do not say it failed.
+
+**Why.** Observed in code on 2026-12-26:
+- `environment.ActionResult` (`internal/core/environment/environment.go`,
+  lines 111-132) has `Success` and `Error` and no third value.
+- The loop's `Errored` means "could not be carried out at all"
+  (`internal/feature/loop/act.go`, lines 95-99).
+- The judge's evidence marks an action that did not succeed as `FAILED`
+  (`renderOutcomes` in `internal/feature/loop/verify.go`).
+
+Inferred: a write whose call timed out or was cancelled after the far side
+acted is recorded as not successful, so a later pass may do it again. The write
+adapters were not read for this.
+
+**Steps.**
+1. **A time-boxed reading of the write adapters** (one working day): which can
+   tell "did not happen" from "do not know", and which writes are safe to
+   repeat. *Kill criterion:* if none can tell, or every write is safe to
+   repeat, stop there and mark the phase withdrawn with the reason.
+   *Acceptance:* a table in this phase, one row per write adapter, with the
+   file read; `go test ./...` still passes.
+2. **One typed field on `environment.ActionResult`,** "outcome unknown", set
+   when a write's call ends by deadline or cancellation.
+   *Acceptance:* the first failing test is a fake environment that acts and
+   then returns a deadline error; its result says unknown. A write that is
+   refused before acting does not.
+3. **The audit row carries it, and the judge's evidence line says `UNKNOWN`,
+   not `FAILED`.** A dependency counts as failed today on `Errored` or not
+   `Success` (`internal/feature/loop/act.go`, line 505). Proposed rule: an
+   action that depends on an unknown one is still skipped, because its
+   precondition is not known to hold, and its skip reason says "unknown", not
+   "failed". An unknown result never counts as success.
+   *Acceptance:* tests for the audit row, the judge's line, and the skipped
+   dependent with its reason.
+
+**What would prove it wrong.** No write adapter can tell the two cases apart,
+and marking by deadline or cancellation alone labels writes that certainly did
+not happen; or every write is safe to repeat.
+
+**What this is not.** No automatic retry rule. No change to how an
+inconclusive verifier works.
 
 ## Engineering Backlog
 
