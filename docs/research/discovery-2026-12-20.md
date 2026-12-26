@@ -6,7 +6,7 @@
 |------|-------|--------|
 | 1 | Users and jobs, state of earlier reports | complete (2026-12-20); all four items still partly thin |
 | 2 | What users ask for and complain about | complete (2026-12-26); several threads read only in part, see "Still thin (part 2)" |
-| 3 | Competitive teardown (breadth) | partial: LangGraph with LangSmith and Temporal written; Codex and Agents SDK missing |
+| 3 | Competitive teardown (breadth) | partial: all three written; missing full threads for LangGraph and for Codex or Agents SDK, and most Codex releases before 2026-12-04 |
 | 4 | Competitive teardown (depth) | not started |
 | 5 | Technical frontier | not started |
 | 6 | Governance, buying criteria, feasibility | not started |
@@ -384,6 +384,65 @@ Third pass on these products. Part 3 of the report of 2026-11-29 is not repeated
 **Complaints.** Observed: temporalio/sdk-python #1894, large LangGraph state over the activity payload limit, which terminated the workflow. Closed as completed; opened 2026-09-22, closed 09-29; 4 comments, 0 reactions. Read IN FULL. A community user warned that the plugin sends each node's full state as activity input, so history grows roughly with the square of the transcript (about 27 MB at 30 nodes, their own figure), and later announced their own plugin. A maintainer: "I would recommend using Temporal's External Storage feature to resolve the size limit error" [Q], plus a custom driver. Inferred: replayed history makes agent context a storage cost. One thread with no reactions is weak demand evidence.
 
 **When nothing has happened.** Observed, timers page (updated 2026-07-07): "Workers consume no additional resources while waiting for a Timer to fire". [Q] Signals and schedules are not covered by that page. Inferred: the engine itself calls no model; whether a scheduled agent workflow calls one on an empty firing is up to its code. Nothing read describes a built-in check for change.
+
+### (c) OpenAI Codex and the OpenAI Agents SDK
+
+**Covered.** Agents SDK releases 2026-06-19 to 08-14 (NOT read: 06-06 to 06-18). With the last report this leaves only those 13 days open since 06-06. Codex: only two releases between 06-26 and 12-03 were read, 0.150.0 (26 Aug) and 0.160.0 (01 Oct); the pages showed no year (2026 is inferred) and no stable or pre-release label. The rest of that window was NOT read.
+
+**Shipped, Codex.** Observed:
+
+- 26 Aug, 0.150.0: "Reference other Codex tasks with `@` mentions, and ask agents to read, create, or message tasks from the terminal." and "New `Interrupt` hooks can run commands or MCP handlers when an active top-level turn is interrupted." [Q]
+- 01 Oct, 0.160.0: "Start sessions outside a project with workspace defaults when policy permits, and restore saved permissions when resuming." [Q]
+- 2026-12-04, 0.174.0: "Start a Cloud chat with `codex --cloud`"; "`/status` opens a tabbed report with live usage, rate limits, and the active chat's confirmed permissions." [Q]
+
+**Shipped, Agents SDK.** Observed:
+
+- 06-19 and 06-24, 0.17.6 and 0.17.7: tool input guardrails that run before approval. [E]
+- 07-11, 0.18.2: "add hosted multi-agent beta support". [Q]
+- 07-17, 0.18.3: "make task and turn tracing spans configurable". [Q]
+- 07-27, 0.19.0: programmatic tool calling, where a model writes code that coordinates tools. [E]
+- 07-29, 0.19.1: "support native host paths in path grants" in the sandbox. [Q]
+- 08-11, 0.20.0: a new default model; a possibly breaking MCP dependency change. [E]
+
+**Does that Karakuri does not.** Observed: guardrails on tool input before an approval is asked; code written by the model to call several tools in one step; agents that message other tasks; hooks on interrupt. Nothing read about these in Karakuri's README, and a keyword search of the roadmap showed no phase named for them, which is not proof. Inferred: tool calling from code is worth a look for the owner's goal, because it may cut model calls. Nothing read measures that.
+
+**Does that it does not.** Inferred, from absence in what was read: nothing read about standing objectives judged against success criteria, or provenance on observations. Codex has permissions and the SDK has approvals, so authority itself is not a difference in kind.
+
+**Complaints.** Cited from part 2, both PARTIAL reads: openai/codex #14593 "Burning tokens very fast" (307 reactions, 630 comments, closed as completed, about 54 comments read) and #59060, the agent that did what was not asked (3492 reactions, mostly laughs; 440 comments, 23 read verbatim). No Agents SDK thread was read.
+
+**When nothing has happened.** Observed, Agents SDK human-in-the-loop page: "execution pauses"; its timed-wait example says "The worker can exit while your app waits." and, for a timer that fires early, "Skip the model call." [Q] That is example code, not a general guarantee. Codex scheduled tasks page: partly read; nothing read says whether a run with nothing to do calls a model. Inferred: a scheduled Codex run is a saved prompt, so it calls a model each time it fires. This is not confirmed.
+
+### Still thin (part 3)
+
+- LangGraph releases 2026-06-26 to 10-11 and 11-13 to 12-11; LangSmith changelog before 11-09.
+- Temporal SDK before 09-30 and server before 10-12; other language SDKs.
+- Codex releases in the window, apart from 0.150.0 and 0.160.0; Agents SDK 06-06 to 06-18.
+- Only Temporal #1894 was read in full. The LangGraph and Codex threads are partial; no Agents SDK thread.
+- Codex idle behaviour not confirmed. No vendor pricing read for waiting or scheduled runs.
+- "Does not" lines rest on what was read and on keyword searches, not on a code review of Karakuri.
+
+### Sources (part 3)
+
+All read 2026-12-26 through a web-fetch subagent.
+
+| URL | Kind | Form | Grade |
+|-----|------|------|-------|
+| github.com/langchain-ai/langgraph/releases | Primary | Full page 1, 10 entries | [Q]/[E] |
+| api.github.com/repos/langchain-ai/langgraph/releases?per_page=30&page=2 | Primary | Truncated | [Q]/[E] |
+| docs.langchain.com/langsmith/changelog | Primary | Truncated | [E] |
+| docs.langchain.com/langsmith/cron-jobs | Primary | Full | [Q] |
+| docs.langchain.com/oss/python/langgraph/interrupts | Primary | Full | [Q] |
+| api.github.com/repos/langchain-ai/langgraph/issues/3716 and /comments | Primary | Partial | [Q]/[E] |
+| api.github.com/repos/temporalio/sdk-python/releases | Primary | Truncated | [Q]/[E] |
+| api.github.com/repos/temporalio/temporal/releases | Primary | Truncated | [Q]/[E] |
+| temporal.io/solutions/ai | Primary (vendor claims) | Full | [Q] |
+| docs.temporal.io/workflow-execution/timers-delays | Primary | Full | [Q] |
+| api.github.com/repos/temporalio/sdk-python/issues/1894 and /comments | Primary | Full | [Q]/[E] |
+| github.com/openai/openai-agents-python/releases (page 4 and nearby) | Primary | Extract | [Q]/[E] |
+| github.com/openai/codex/releases/tag/rust-v0.150.0, v0.160.0, v0.174.0 | Primary | Extract | [Q] |
+| learn.chatgpt.com/docs/changelog?type=codex-cli | Primary | Truncated, window not reached | [N] for the window |
+| learn.chatgpt.com/docs/automations?surface=app | Primary | Truncated | [E] |
+| openai.github.io/openai-agents-python/human_in_the_loop/ | Primary | Full | [Q] |
 <!-- p3:end -->
 <!-- p4:start -->
 <!-- p4:end -->
