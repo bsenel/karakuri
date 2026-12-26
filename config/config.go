@@ -22,10 +22,18 @@ type LoopConfig struct {
 	ReasonTimeoutSeconds int `yaml:"reason_timeout_seconds"`
 }
 
-// ReasonTimeout is ReasonTimeoutSeconds as a duration.
-// TODO(phase 51): not implemented yet.
+// defaultReasonTimeoutSeconds is the reason deadline when the configuration
+// names none: half an hour, because planning through a coding-agent CLI takes
+// minutes.
+const defaultReasonTimeoutSeconds = 1800
+
+// ReasonTimeout is ReasonTimeoutSeconds as a duration, the default when it is
+// zero or negative.
 func (l LoopConfig) ReasonTimeout() time.Duration {
-	return 0
+	if l.ReasonTimeoutSeconds <= 0 {
+		return defaultReasonTimeoutSeconds * time.Second
+	}
+	return time.Duration(l.ReasonTimeoutSeconds) * time.Second
 }
 
 type Config struct {
@@ -1073,6 +1081,9 @@ func setDefaults(cfg *Config) {
 	}
 	if cfg.Gateway.CallTimeoutSeconds <= 0 {
 		cfg.Gateway.CallTimeoutSeconds = defaultCallTimeoutSeconds
+	}
+	if cfg.Loop.ReasonTimeoutSeconds <= 0 {
+		cfg.Loop.ReasonTimeoutSeconds = defaultReasonTimeoutSeconds
 	}
 	if cfg.Reconcile.BreakerFailures <= 0 {
 		cfg.Reconcile.BreakerFailures = 3
