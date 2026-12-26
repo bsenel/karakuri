@@ -45,4 +45,36 @@ describe('TwinDetailPage failed save', () => {
       ),
     );
   });
+
+  it('says the bindings were saved but could not be read back, and retries', async () => {
+    const answer = (path: string) =>
+      Promise.resolve(
+        path === '/health/details'
+          ? { adapters: [] }
+          : { id: 't1', name: 'Platform team', kind: 'team', domain: 'software' },
+      );
+    get.mockImplementation(answer);
+    put.mockResolvedValue({});
+
+    render(
+      <MemoryRouter initialEntries={['/twins/t1']}>
+        <Routes>
+          <Route path="/twins/:id" element={<TwinDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const save = await screen.findByRole('button', { name: 'Save bindings' });
+    get.mockRejectedValue(new Error('boom'));
+    fireEvent.click(save);
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Bindings saved.'));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not reload this twin: boom. What is shown may be out of date.',
+    );
+
+    get.mockImplementation(answer);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(screen.getByRole('status')).toHaveTextContent('Bindings saved.');
+  });
 });
