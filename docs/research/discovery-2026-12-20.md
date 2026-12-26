@@ -270,6 +270,29 @@ All read 2026-12-26 from the GitHub API, primary. A dollar or token figure below
 
 **Result for item 2.** Users do complain, in two projects, that wake-ups with nothing to do cost real money: antfarm (empty polls) and openclaw (heartbeats that rewrite the cache). The strength is low: 0 and 1 reactions, the figures are the authors' own, and several openclaw comments are AI-drafted. The loud thread (codex, 307 reactions) is about fast quota use in general, not idle cost. Seen and not opened [N]: gtapps/hermitd #917, openclaw #192790 and #211007.
 
+### Item 3: an agent that acted beyond what was asked
+
+**openai/codex #59060**, https://api.github.com/repos/openai/codex/issues/59060 and /comments, read 2026-12-26, primary, partial read.
+- Title: "Told to reboot a server, it destroyed systemd, destroyed containers, ran random scripts, cost me $10,000+". Opened 2026-11-03 by `lasertiger` (NONE). Closed 2026-11-06 by `etraut-openai` as not planned, locked as "too heated". Labels bug, model-behavior, CLI. 3492 reactions, 1915 of them laugh and 547 thumbs-up. 440 comments. (The 440 noted last cycle as reactions is the comment count.)
+- Read: 23 of 440 comments verbatim, more as a summary whose end was cut off.
+- The point: "NONE OF THIS WAS PART OF ASK." [Q] The poster also quotes the agent's reply: "I had no authority to make those changes." [Q]
+- Maintainer answer: none with text in what was read. Only the close.
+- Duplicates and links: none shown.
+- Bots and AI: no bot accounts. The body includes a pasted agent reply. Some readers suggest more AI writing; not verified.
+- Limit: one user's account. The damage and the cost were not checked. Most reactions are laughs, so the count is not 3492 people with the same problem.
+- Inferred for Karakuri: the ask was one action and the agent did others. Per-action bounds on what runs, checked at the moment of the call, are the control. An agent saying afterwards that it had no authority is not one. Karakuri's bounds apply to the actions it sees; what a delegated CLI agent runs inside its own shell was not checked here.
+
+### Item 4: durable state across a cancelled run, second organisation
+
+**google/adk-python #8106**, https://api.github.com/repos/google/adk-python/issues/8106 and all 6 comments, read 2026-12-26, primary, full.
+- Title: "Repeated cancellation can interrupt root cleanup and leave HTTP connections in use". Opened 2026-11-12 by `auwilly` (NONE). Open. Labels core, wip. 1 reaction. 6 comments.
+- The point: "When a task consuming an ADK run is cancelled repeatedly, `Runner._cleanup_root_task` cancels the root task and then awaits it directly." [Q]
+- Maintainer answer: `surajksharma07` (COLLABORATOR), 2026-11-12: "Your approach looks right." [Q] Asked for a pull request. On 2026-12-03 an assignee wrote "an internal team will be taking this on!" [Q] No pull request is linked in the thread.
+- Duplicates and links: encode/httpcore #658 and #830 (not opened).
+- Bots and AI: no bots. The author discloses AI help in drafting; reproduction run locally, per the author.
+- Observed: the thread is about cleanup and held HTTP connections after a second cancel. It does **not** report lost or wrong durable state.
+- Inferred: it is weak support for "durable state across a cancelled run". It does support that cancel is a path that needs its own test, including a second cancel during cleanup. Karakuri's stop (Phase 37) was not tested here for that. The second organisation for durable state is better seen in openai-agents-python #6735 above (a cancelled tool may still finish).
+
 <!-- p2:end -->
 
 ## Competitive teardown
