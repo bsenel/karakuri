@@ -237,7 +237,39 @@ The most reacted has 7. Observed: of the top six, three are about sessions or ap
 - Maintainer answer: "The change in MEAI has been reverted, and will be in the next release." [Q] Samples will carry a reason that tells the agent what to do.
 - Inferred: a fourth vendor (Microsoft) with a thread on an approval that expires or goes unanswered, fixed by the maintainer in twelve days. The user's point is that a timeout is not a refusal: an unanswered approval must not be recorded as a decision. This supports Phase 50's mechanism, from a different angle (expiry), and shows a maintainer who answers.
 
-Commit point: items 1 and 5 done.
+### Item 2: tokens and money spent with nothing to show
+
+All read 2026-12-26 from the GitHub API, primary. A dollar or token figure below is the user's own claim or estimate, not a measurement.
+
+**openai/codex #14593**, https://api.github.com/repos/openai/codex/issues/14593 and /comments. Partial read.
+- Title: "Burning tokens very fast". Opened 2026-03-13 by `cy-ooi88` (NONE). Closed as completed 2026-08-23 by `etraut-openai`, locked as resolved. Labels bug, rate-limits. 307 reactions, 630 comments. (The 630 noted last cycle as reactions is the comment count.)
+- Read: 17 comments verbatim and part of one more; 37 more as a summary [E]. About 54 of 630.
+- The point: "is it considered normal to consume one fifth of the tokens within 2 hours even for business accounts?" [Q]
+- Maintainer answer: `etraut-openai` (CONTRIBUTOR), 2026-03-13, pointed to an earlier post on why usage may rise [Q as relayed]. On 2026-03-15, per the summary, staff did not think it was a usage accounting issue or that it affected most users [E].
+- Duplicates and links: a bot listed #14349, #14116, #14441, #14023, #14112; the author replied "Not a duplicate". #13568, #13854, #12728 are linked [E].
+- Bots and AI: the duplicate bot. One comment appears to paste agent-written log analysis; not verified [E].
+- Other users: "I've burned through ~70% of my weekly limit in a single day on what I'd consider normal, moderate usage." [Q] "I noticed that my quota decrease quite fast when I encounter compaction loop bug." [Q]
+- Observed: nothing in the part read is about idle time or polling. It is about usage per prompt, compaction and long sessions.
+- Inferred for Karakuri: users cannot tell where their quota went, and the vendor and users disagree on whether anything is wrong. A record of calls and tokens per run, with the reason for each call, answers that. A repeated compaction is a call that decides nothing.
+
+**snarktank/antfarm #32**, https://api.github.com/repos/snarktank/antfarm/issues/32 and /comments. Both returned comments read (the count field says 3).
+- Title: "Cron polling burns tokens on empty NO_WORK cycles — proposal for event-driven scheduling". Opened 2026-02-10 by `adam91holt` (NONE). Open. 0 reactions. Links closed PR #31. No duplicates named. No AI disclosure.
+- The point: "Each poll spins up a full LLM session (~3-4k tokens minimum) just to run `step claim`, get "NO_WORK", and exit." [Q] The author estimates about $21.50 an hour and about $170 overnight for idle polls of 32 agents.
+- Maintainer answer: `snarktank-openclaw` (COLLABORATOR), 2026-02-10: "Can we get a new PR that adapts the spawner daemon to the current story-based architecture?" [Q] No fix is recorded in the thread.
+- Inferred for Karakuri: this is the owner's rule stated by a user. "Is there work?" must be answered by code, and a model started only when the answer is yes.
+
+**openclaw/openclaw #186683**, https://api.github.com/repos/openclaw/openclaw/issues/186683 and /comments. About 8 of 13 comments verbatim, the rest as a summary.
+- Title: "claude-cli: prompt cache fully rewritten whenever the turn's surface changes (webchat / telegram heartbeat / event)". Opened 2026-10-28 by `Milo-yellow` (NONE). Open, needs maintainer review. 1 reaction, 13 comments. Links #175309, #176167, #180608, #191928, #99722, #207426, #213215.
+- The point: "Each switch rewrites the whole conversation cache, 400–830k tokens on a 1M-context session." [Q] A heartbeat is one of the switches.
+- Other users: "228 of 276 full cache re-writes in our long-lived sessions followed a turn-source switch." [Q] (`Clarkey1999`, 2026-11-14, discloses AI drafting). Another, also AI-drafted, reports 52 rewrite events of 19.9M tokens, 25% of cache writes, in 7 days [E].
+- Maintainer answer: none from a person in what was read. An AI review bot wrote that the issue "merits focused maintainer investigation." [Q] A second bot marked it stale.
+- Bots and AI: two bots; several human comments disclose AI drafting.
+- Inferred for Karakuri: in a long-lived session, a wake-up costs far more than its own text, because it can force the whole context to be written again. A short, fresh context per decision avoids this. That is a design argument, not a measured saving.
+
+**openclaw/openclaw #2254**, https://api.github.com/repos/openclaw/openclaw/issues/2254 and all 19 comments. "[Bug]: Large session files", `cloudsolutiongmbh`, opened 2026-01-26, closed 2026-02-13 as completed, locked; 20 reactions (18 of them eyes). `sebslight` (CONTRIBUTOR): "Closing as duplicate of #5771." [Q] Commenters disputed that. The body says heartbeats add to growth "but are not primary cause" [Q]; tool results that are never pruned are the cause it names. One comment pastes ChatGPT output and says so. Inferred: context growth is its own cost, apart from idle ticks.
+
+**Result for item 2.** Users do complain, in two projects, that wake-ups with nothing to do cost real money: antfarm (empty polls) and openclaw (heartbeats that rewrite the cache). The strength is low: 0 and 1 reactions, the figures are the authors' own, and several openclaw comments are AI-drafted. The loud thread (codex, 307 reactions) is about fast quota use in general, not idle cost. Seen and not opened [N]: gtapps/hermitd #917, openclaw #192790 and #211007.
+
 <!-- p2:end -->
 
 ## Competitive teardown
