@@ -358,10 +358,10 @@ type heldStream struct {
 	// told is set once quota_returned has been published for the hold.
 	told bool
 	// postponedTo is the next due time deferHeld stored, zero if it stored
-	// none, and reconcileMoved says it moved the next reconcile time with it.
-	// A hold that ends early moves back only these.
-	postponedTo    time.Time
-	reconcileMoved bool
+	// none. reconcileWas is the next reconcile time it moved with it, nil if
+	// it left that alone. A hold that ends early moves back only these.
+	postponedTo  time.Time
+	reconcileWas *time.Time
 }
 
 // dropHeld forgets a stream that is no longer the hold's to start or report.
@@ -371,10 +371,19 @@ func (s *Service) dropHeld(id objective.ObjectiveID) {
 	delete(s.quotaHeld, id)
 }
 
-// wakeHeld makes a stream the hold postponed due now. The update is
-// conditional, so a pause or another holder's lease is left as it is.
-func (s *Service) wakeHeld(ctx context.Context, id objective.ObjectiveID, now time.Time, reconcileToo bool) {
-	if _, err := s.store.PostponeReconcileState(ctx, id, s.holder, now, now, reconcileToo); err != nil {
+// wakeHeld makes a stream the hold postponed due now. A reconcile time the
+// hold moved goes back to reconcileWas, or to now if that has passed. The
+// update is conditional, so a pause or another holder's lease is left as it is.
+func (s *Service) wakeHeld(ctx context.Context, id objective.ObjectiveID, now time.Time, reconcileWas *time.Time) {
+	var reconcileAt *time.Time
+	if reconcileWas != nil {
+		at := now
+		if reconcileWas.After(now) {
+			at = *reconcileWas
+		}
+		reconcileAt = &at
+	}
+	if _, err := s.store.PostponeReconcileState(ctx, id, s.holder, now, now, reconcileAt); err != nil {
 		slog.Warn("could not wake a held stream", "objective", string(id), "error", err)
 	}
 }
@@ -423,8 +432,11 @@ func (s *Service) deferHeld(ctx context.Context, now, until time.Time, probe obj
 		}
 		held := heldStream{twin: st.TwinID, reason: outcomeWaitingForQuota}
 		if now.Before(until) {
-			reconcileToo := st.NextReconcileAt != nil && st.NextReconcileAt.Before(until)
-			stored, err := s.store.PostponeReconcileState(ctx, id, s.holder, now, until, reconcileToo)
+			var reconcileAt, was *time.Time
+			if st.NextReconcileAt != nil && st.NextReconcileAt.Before(until) {
+				reconcileAt, was = &until, st.NextReconcileAt
+			}
+			stored, err := s.store.PostponeReconcileState(ctx, id, s.holder, now, until, reconcileAt)
 			if err != nil {
 				slog.Warn("could not store when a held stream continues", "objective", string(id), "error", err)
 				continue
@@ -432,7 +444,7 @@ func (s *Service) deferHeld(ctx context.Context, now, until time.Time, probe obj
 			if !stored {
 				continue
 			}
-			held.postponedTo, held.reconcileMoved = until, reconcileToo
+			held.postponedTo, held.reconcileWas = until, was
 		}
 		s.mu.Lock()
 		// A pass may have brought the quota back since quotaHold said it was
@@ -443,7 +455,7 @@ func (s *Service) deferHeld(ctx context.Context, now, until time.Time, probe obj
 		}
 		s.mu.Unlock()
 		if ended {
-			s.wakeHeld(ctx, id, now, held.reconcileMoved)
+			s.wakeHeld(ctx, id, now, held.reconcileWas)
 		}
 	}
 }
@@ -472,7 +484,7 @@ func (s *Service) noteQuota(ctx context.Context, outcome reconcile.Outcome, now 
 		})
 	}
 	id := outcome.ObjectiveID
-	wake := map[objective.ObjectiveID]bool{} // the value is reconcileToo
+	wake := map[objective.ObjectiveID]*time.Time{} // the value is reconcileWas
 
 	s.mu.Lock()
 	// This pass schedules its own stream, so nothing of the hold's is left on
@@ -494,7 +506,7 @@ func (s *Service) noteQuota(ctx context.Context, outcome reconcile.Outcome, now 
 		for heldID, h := range s.quotaHeld {
 			if h.reason == outcomeWaitingForQuota && !h.told {
 				if now.Before(h.postponedTo) {
-					wake[heldID] = h.reconcileMoved
+					wake[heldID] = h.reconcileWas
 				}
 				h.until, h.told = s.quotaUntil, true
 				s.quotaHeld[heldID] = h
@@ -521,8 +533,8 @@ func (s *Service) noteQuota(ctx context.Context, outcome reconcile.Outcome, now 
 	}
 	s.mu.Unlock()
 
-	for heldID, reconcileToo := range wake {
-		s.wakeHeld(ctx, heldID, now, reconcileToo)
+	for heldID, reconcileWas := range wake {
+		s.wakeHeld(ctx, heldID, now, reconcileWas)
 	}
 	if s.hub == nil {
 		return
