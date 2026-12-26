@@ -64,6 +64,7 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 51    | A Model Call Has One Deadline, Retries Included | **Planned** |
 | 52    | The Audit Row Records the Model That Answered | **Planned** |
 | 53    | Streams Plan Their Quota and Hand Off Through Checkpoints | **Planned** |
+| 54    | A Model Is Called Only When There Is a Decision | **Planned** |
 
 
 ---

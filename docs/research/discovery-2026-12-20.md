@@ -11,7 +11,7 @@
 | 5 | Technical frontier | complete (2026-12-26); every page named in items 1 to 3 was read in whole or part, see "Still thin (part 5)" |
 | 6 | Governance, buying criteria, feasibility | complete (2026-12-26); four candidates assessed by reading code, the rest not; no audit or cost record was read; governance still thin (no agent questionnaire with buyer use, Article 26 only in part from a secondary site), see the two "Still thin (part 6, ...)" lists |
 | 7 | Fit, bets, what changed | complete (2026-12-26) |
-| 8 | Proposed phases and sources | not started |
+| 8 | Proposed phases and sources | partly complete (2026-12-26): Phase 54 written; Phase 55 and the source index missing |
 
 ## Method
 
@@ -1082,6 +1082,13 @@ Compared with the findings and "still thin" lists of the eight earlier reports, 
 ## Proposed phases
 
 <!-- p8a:start -->
+### Phase 54: A Model Is Called Only When There Is a Decision
+
+- **Kind:** DEMAND. The owner asked for it on 2026-12-26.
+- **Evidence:** '### B. Bets and ranking', rank 1, and '## Feasibility', candidate 1. The three outside threads support the idle half only, and weakly.
+- **Not known:** no audit log or cost record was read. The number of idle calls, the context size per kind of call and the coding agent's usage are not known.
+- **Wrong if:** idle passes are a small share of all recorded tokens (then no gate), or Karakuri's own prompt is small next to what the CLI adds (then no prompt cut).
+- **Changed from rank 1's sketch:** the coding agent's usage is measured in step 1, not last. The gate is opt-in, because the discovery trigger reports `has_work` false while a proposal is open.
 <!-- p8a:end -->
 
 ## Sources
