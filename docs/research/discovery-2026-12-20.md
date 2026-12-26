@@ -11,7 +11,7 @@
 | 5 | Technical frontier | complete (2026-12-26); every page named in items 1 to 3 was read in whole or part, see "Still thin (part 5)" |
 | 6 | Governance, buying criteria, feasibility | complete (2026-12-26); four candidates assessed by reading code, the rest not; no audit or cost record was read; governance still thin (no agent questionnaire with buyer use, Article 26 only in part from a secondary site), see the two "Still thin (part 6, ...)" lists |
 | 7 | Fit, bets, what changed | complete (2026-12-26) |
-| 8 | Proposed phases and sources | partly complete (2026-12-26): both phases written; source index missing |
+| 8 | Proposed phases and sources | complete (2026-12-26); no idle call was counted, no context size measured, nothing built or run, step order inferred |
 
 ## Method
 
@@ -1103,4 +1103,26 @@ There are two phases and not five because only these two have both a named reque
 ## Sources
 
 <!-- p8b:start -->
+This is an index. Each list stays with its part.
+
+| Part | Where the sources are |
+|---|---|
+| 1 | '### Sources (part 1)' |
+| 2 | '### Sources (part 2)' |
+| 3 | '### Sources (part 3)' |
+| 4 | '### Sources (part 4)' |
+| 5 | '### Sources (part 5)' |
+| 6 | '### Sources (part 6, governance)' and '### Sources (part 6, feasibility)' |
+| 7 | No sources table. It reasons over parts 1 to 6 and, for what changed, the eight earlier reports, found by search. |
+
+Read for part 8 on 2026-12-26, at `0573e94` (the branch after merging `origin/main`). No web page was read for part 8. Its external URLs are copied from parts 2 and 4 and from the 2026-11-29 report (adk-python #8210), with the date each was read then.
+
+| File | Lines read |
+|---|---|
+| `internal/platform/tools/cliagent/claude.go` | 240-310 |
+| `domains/software/discovery_trigger.go` | 51-81, 100-153 |
+| `internal/feature/loop/act.go` | 88-107, and matching lines up to 523 |
+| `internal/core/environment/environment.go` | 111-134 |
+| `internal/feature/reconcile/run.go`, `internal/feature/loop/reason.go`, `verify.go`, `internal/platform/agent/factory.go`, `internal/feature/report/render.go`, `internal/feature/eval/eval.go` | only the lines a search matched |
+| `docs/roadmap.md` | 7605-7714 (Phases 52 and 53), rows EB-016 and EB-020, the ordering rationale |
 <!-- p8b:end -->
