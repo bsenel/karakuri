@@ -7,7 +7,7 @@
 | 1 | Users and jobs, state of earlier reports | complete (2026-12-20); all four items still partly thin |
 | 2 | What users ask for and complain about | complete (2026-12-26); several threads read only in part, see "Still thin (part 2)" |
 | 3 | Competitive teardown (breadth) | complete (2026-12-26); release windows only partly covered, see "Still thin (part 3)" |
-| 4 | Competitive teardown (depth) | partial: PagerDuty agents, a governance platform, Claude Code and the matrix all missing |
+| 4 | Competitive teardown (depth) | complete (2026-12-26); windows partly covered and many matrix cells unknown, see "Still thin (part 4)" |
 | 5 | Technical frontier | not started |
 | 6 | Governance, buying criteria, feasibility | not started |
 | 7 | Fit, bets, what changed | not started |
@@ -451,6 +451,125 @@ All read 2026-12-26 through a web-fetch subagent.
 | openai.github.io/openai-agents-python/human_in_the_loop/ | Primary | Full | [Q] |
 <!-- p3:end -->
 <!-- p4:start -->
+### Part 4: three more products
+
+All web pages were read on 2026-12-26 through web-fetch subagents. Long pages came back cut off, partly as a model's summary. A summary is graded [E]. Nothing was tested.
+
+### (d) PagerDuty agents (SRE Agent, also called Paige)
+
+**Covered.** Release notes, newest text verbatim from 2026-12-21 back to about 06-08, so the window is covered on the page. Only the AI-related entries were reported; this is not the full list.
+
+**Shipped.** Observed, dates from the page, text paraphrased [E]:
+
+- 06-30: SRE Agent connectors and tools GA, over 20 connectors, "via MCP or API" [Q].
+- 07-31: start the agent from Incident Workflows (GA); put it on escalation policies (Early Access).
+- 08-27, 09-15, 09-21: Sentry connector, GitHub code tool, SRE Agent Skills, all GA.
+- 10-20: admins choose which AI agents each team can use. 10-22: AI incident communications GA; status page drafts are reviewed by a person.
+- 11-19: the agent on escalation policies GA, on call as a virtual responder. 11-23: PagerDuty MCP server GA.
+- 12-10: Trace Summary and incident attachments (Early Access). 12-11: agent profiles and permissions (Early Access). 12-21: the agent in MS Teams GA.
+
+**Does that Karakuri does not.** Observed: the agent sits on an on-call escalation policy; it starts "the moment an incident triggers" [Q]; per-service memory that users can view, update or redact. Nothing read about an equal in Karakuri's README, and Karakuri's code was not searched for these.
+
+**Does that it does not.** Inferred, from absence: the SRE Agent page lists read and note tools only, and describes recommending, not executing. Karakuri executes actions under authority bounds and checkpoints. Nothing read about provenance or self-hosting of the agent. Automation Actions can run remediation from Event Orchestration with no person pressing a button; no approval step was found for that path.
+
+**Complaints.** Not read. Two guessed community search URLs returned 404, and no thread was found.
+
+**When nothing has happened.** Not stated. Observed: it is started by incidents, workflows, escalation policies and user requests. It is billed four AI Actions per request or button click [E]. Inferred: with no incident and no request, nothing starts it. This is not confirmed.
+
+### (e) Auth0 for AI Agents (agent identity and authorization)
+
+**Why this one.** Arcade was tried first. Its changelog address led to a single preview release note with no dated history. Auth0 has a long dated changelog and sells agent identity. It is an identity product, not a full governance platform.
+
+**Covered.** Changelog verbatim for 2026-07-01 to 12-22 only in its first part. Entries for July to September came from a model summary. 06-26 to 06-30 was NOT read, and the last 136,370 characters of the page were not read.
+
+**Shipped.** Observed:
+
+- 07-27: Cross App Access for resource applications, open Early Access. [E]
+- 07-30: "Agents as Principal" (agent identities) and a Token Vault worker for background agents, Early Access. [E]
+- 08-28: Custom Token Exchange GA. 08-31: Cross App Access for requesting apps, Early Access. [E]
+- 12-14: metric streams to "any OTLP-compatible endpoint" [Q], API usage metrics only, Early Access.
+- 12-18: Workload Federation, Early Access. 12-22: MCP SDKs (Beta) with per-tool scopes. [E]
+
+**Does that Karakuri does not.** Observed, async authorization page: approval pushed to the user's separate device (CIBA), with email as a paid add-on; Token Vault for third-party tokens. Nothing read about either in Karakuri's README.
+
+**Does that it does not.** Inferred: it authorizes an agent's access; it does not run the agent. Objectives, budgets and checks of success are outside what was read.
+
+**Complaints.** Not read.
+
+**When nothing has happened.** Not applicable as far as read: it issues tokens and does not run a model. Inferred from the pages read, not stated by them. The async page says the agent polls `/token` until the user approves; that poll is not a model call, but what the agent does meanwhile is its own code.
+
+**Re-check at execution.** Unknown. The pages say tokens are issued after approval. Nothing read says the grant is checked again when the action runs.
+
+### (f) Claude Code, since 2026-12-06
+
+**Covered.** 12-11 to 12-24, patchily. Releases from 12-06 to 12-10 were NOT read; the bodies of 2.1.346 and 2.1.353 were cut off. Items below are [E] from summaries unless marked [Q].
+
+**Shipped.** Observed:
+
+- 2.1.347 (12-14): auto mode can offer a prompt for a blocked action; stopped subagents no longer restart; a scheduled run that ended with a question no longer shows as completed; MCP tasks for long-running tool calls.
+- 2.1.348 (12-15): a command or MCP call the user stopped is not restarted, even after a restart; the usage-limit message no longer repeats on scheduled wakeups.
+- 2.1.349 (12-16): "Added subscribing to events from MCP servers (opt-in beta on Pro, Max and Ultra)." [Q]
+- 2.1.354 (12-21): `/loop` no longer runs twice with two windows open; `/usage` totals had been 2 to 3 times too high; a setting to ask before file access; several stop fixes.
+- 2.1.358 (12-24): auto mode checks an `rm` whose target is not written out.
+
+**Does that Karakuri does not.** Observed: subscribes to events pushed by MCP servers (beta). Whether Karakuri's MCP client does this was not checked. It asks before the first local file is sent to each connector.
+
+**Does that it does not.** Inferred, from absence: nothing read about authority bounds in the request, provenance on observations, standing objectives with success criteria, or an audit export.
+
+**Complaints.** Read IN FULL (body and all 3 comments): #95305, "Claude Code Remote: unsolicited send_later loop drains usage silently for days". Open, marked stale by a bot; opened 2026-09-18, updated 12-16; 0 reactions on the issue. The reporter says the model set up an hourly PR check nobody asked for, which ran about 3.5 days and found no change each time. A second user reports $285.12 over 9.5 days (89 cycles) on an empty draft PR, $248.27 of it cache writes, because the 60-minute delay fell just after the cache expired (their figures and explanation, not verified). Quote from the agent, as that user gives it: "Nothing changed; re-arming silently." [Q] No Anthropic reply. Inferred: this is direct evidence for the owner's rule, call a model only for a decision. It is one small thread, and it concerns the web product, not `/loop` in the CLI.
+
+Also #97074, headless `claude -p` using about 1.8 times more of the 5-hour window than interactive use (the reporter's figure). Open, opened 2026-09-25, updated 12-21; 81 comments, 229 reactions (191 thumbs-up, 38 confused). PARTIAL read: the first 39,898 of 200,716 characters of comments, then a summary up to about comment 47; about 34 unseen. Users' own tests gave ratios of about 1.3 to 2.9. No maintainer reply in the part read. A user asks: "Could Anthropic confirm whether plan usage is weighted by entrypoint?" [Q] Inferred: this matters to Karakuri, which can delegate work to a headless CLI. The claim was not verified.
+
+**When nothing has happened.** Observed, from users in #95305: each scheduled check-in in Claude Code Remote called the model although nothing had changed. For `/loop` and CLI scheduled tasks: nothing read says a check for change runs first. Inferred: a scheduled prompt calls a model each time it fires.
+
+### Capability matrix (2026-12-26)
+
+**O** observed in Karakuri's repository (roadmap status or a file). **V** claimed by the vendor. **?** unknown. † carried from the matrix in the 2026-11-29 report (dated 2026-12-06), not re-read. "p3" is part 3 above. Phase numbers are from `docs/roadmap.md`. A "Completed" status was not tested here.
+
+| Capability | Karakuri | Codex / Agents SDK | LangGraph | Temporal | PagerDuty | Auth0 | Claude Code |
+|---|---|---|---|---|---|---|---|
+| Standing objectives on a cadence | O: Phase 20 Completed, `internal/feature/reconcile` | ? | V: cron jobs, a schedule not an objective (p3) | V: schedules (p3) | ? | ? | V: `/loop`, scheduled tasks, not objectives |
+| No model call when nothing changed | O: Phase 20 (part 2, item 2) | ? (p3: one example skips a call) | ? (no change check read, p3) | ? (engine waits free; workflow code decides, p3) | ? | ? (runs no model, inferred) | ? |
+| Human checkpoint | O: Phases 13.5, 35 Completed | V: approval (p3) | V: interrupts (p3) | V: human-in-the-loop (p3) | V: draft review (10-22) | V: CIBA consent | V: permission prompts |
+| Autonomy earned per action | O: `AutonomyRung`, `internal/feature/reconcile/run.go`; Phase 46 Completed | ? | ? | ? | ? | ? | ? |
+| Approval re-checked when the action runs | no: Phase 50 **Planned** | V: ownership checked at resume † | V: stale answers refused, 1.2.20 (p3) | ? | ? | ? | ? |
+| Stop any run | O: Phase 37 Completed | V: interrupt hooks (p3) | V: `cancel_reason` on runs (p3) | ? | ? | ? (revoke not found) | V: stop fixes, 12-14 to 12-21 |
+| Budget per run | O: per objective, Phase 23 Completed | ? | ? | ? | ? (AI Actions are billing credits) | ? | ? (repository monthly limit in Code Review only) |
+| Provenance of third-party text | O: Phase 27 Completed | ? | ? | ? | ? | ? | ? |
+| Audit log and evidence export | O: Phase 31 Completed, `internal/feature/audit/export.go` | ? | ? | V: principal attribution † | V: run log for Automation Actions only | V: tenant logs, log streams | ? |
+| Durable resume | O: Phase 11 Completed | V: resume on another worker † | V: checkpoints (p3) | V: durable execution (p3) | ? | ? | V: resume fixes |
+| MCP client and server | O: Phases 28, 33 Completed | ? (dependency change only, p3) | ? | ? | V: server GA 11-23; connectors via MCP | V: SDKs to secure MCP servers (Beta) | V: client; server ? |
+| OpenTelemetry GenAI | O: Phase 29 Completed, `internal/platform/observability/spans.go`; Phase 52 **Planned** | V: OTel traces †; GenAI names ? | ? | ? | ? (AI trace data pulled over MCP) | V: OTLP usage metrics only; GenAI ? | V: OTel export; GenAI names ? |
+| Self-hosting | O: Phase 5 Completed, `deploy/Chart.yaml` | ? | ? | V: open server releases (p3) | ? (self-hosted runbook runner only) | ? | ? |
+
+Inferred: three rows where no vendor cell is filled in what was read: earned autonomy, provenance, and no call on no change. That is not proof that no product has them. The one clear gap on Karakuri's side is Phase 50, re-checking an approval, which LangGraph now claims for interrupt answers.
+
+### Still thin (part 4)
+
+- PagerDuty: no community thread; agent profiles and permissions page and AI Actions cost table not read; only AI entries of the release notes reported.
+- Auth0: 06-26 to 06-30 not read; July to September from a summary; no thread; revoke, re-check and self-hosting unanswered. No full governance platform was read.
+- Claude Code: 12-06 to 12-10 not read; most entries are summaries; #97074 is a partial read.
+- Many matrix cells are "?". Codex, LangGraph and Temporal were not re-read for rows part 3 did not ask about.
+- Karakuri's cells rest on roadmap status and file names. The files were not reviewed.
+
+### Sources (part 4)
+
+All read 2026-12-26.
+
+| URL | Kind | Form | Grade |
+|-----|------|------|-------|
+| docs.pagerduty.com/get-started/release-notes | Primary | Extract (first ~40k verbatim) | [E] |
+| docs.pagerduty.com/ai-automation/advance/sre-agent | Primary | Full | [Q]/[E] |
+| docs.pagerduty.com/ai-automation/automation/automation-actions | Primary | Extract | [E] |
+| pagerduty.com/whats-new/ | Primary (marketing) | Undated | [E] |
+| releases.arcade.dev/preview/ | Primary | Full, one release | [E] |
+| auth0.com/changelog | Primary | Extract, truncated | [Q]/[E] |
+| auth0.com/ai/docs/intro/asynchronous-authorization | Primary | Full | [Q] |
+| auth0.com/ai/docs/intro/token-vault | Primary | Full | [E] |
+| auth0.com/docs/deploy-monitor/logs | Primary | Full | [Q] |
+| api.github.com/repos/anthropics/claude-code/releases (pages 1, 2) | Primary | Extract, truncated | [Q]/[E] |
+| api.github.com/repos/anthropics/claude-code/issues/97074 and /comments | Primary | Partial | [Q]/[E] |
+| api.github.com/search/issues (to reach #95305's body) and /issues/95305/comments | Primary | Full for #95305 | [Q] |
 <!-- p4:end -->
 
 ## Technical frontier
