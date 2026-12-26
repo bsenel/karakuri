@@ -121,6 +121,35 @@ func (m *GoGitWorktreeManager) Create(ctx context.Context, opts WorktreeOptions)
 	return m.register(opts, basePath, branch), nil
 }
 
+// CreateDetached makes a worktree at origin's tip of opts.BranchName with no
+// branch checked out, for work that only reads the branch. Create moves the
+// local branch to origin's tip, under a tree that has it checked out; this
+// moves no local branch. A branch origin does not have is an error.
+func (m *GoGitWorktreeManager) CreateDetached(ctx context.Context, opts WorktreeOptions) (Worktree, error) {
+	if err := safeWorktreeComponent(string(opts.ObjectiveID)); err != nil {
+		return Worktree{}, fmt.Errorf("objective id: %w", err)
+	}
+	if err := safeWorktreeComponent(opts.TaskID); err != nil {
+		return Worktree{}, fmt.Errorf("task id: %w", err)
+	}
+	branch := opts.BranchName
+	if err := m.checkNamedBranch(ctx, branch, m.cfg.BaseBranch); err != nil {
+		return Worktree{}, err
+	}
+	basePath := filepath.Join(m.repoRoot(), m.cfg.WorktreeBase, string(opts.ObjectiveID), opts.TaskID)
+	if err := os.MkdirAll(filepath.Dir(basePath), 0o750); err != nil {
+		return Worktree{}, err
+	}
+	remote := "refs/remotes/origin/" + branch
+	if err := m.runGit(ctx, "fetch", "--no-tags", "origin", "+refs/heads/"+branch+":"+remote); err != nil {
+		return Worktree{}, fmt.Errorf("fetch from origin: %w", err)
+	}
+	if err := m.runGit(ctx, "worktree", "add", "--detach", basePath, remote); err != nil {
+		return Worktree{}, fmt.Errorf("worktree add: %w", err)
+	}
+	return m.register(opts, basePath, branch), nil
+}
+
 // checkNamedBranch refuses a branch a worktree must not reset: the base
 // branch, one outside the karakuri prefix, or a name git does not accept.
 func (m *GoGitWorktreeManager) checkNamedBranch(ctx context.Context, branch, baseBranch string) error {

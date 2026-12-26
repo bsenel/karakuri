@@ -52,8 +52,8 @@ func observePRsWithoutReview(ctx context.Context, adapter versioncontrol.Version
 			"branch": pr.HeadBranch, "head_sha": pr.HeadSHA, "stream": stream,
 		})
 		lines = append(lines, fmt.Sprintf(
-			"Pull request %s of stream %s has no review at its head %s: review it by building and running its branch.",
-			pr.ID, stream, shortSHA(pr.HeadSHA)))
+			"Pull request %s of stream %s on branch %s has no review at its head %s: review it by building and running its branch.",
+			pr.ID, stream, pr.HeadBranch, pr.HeadSHA))
 	}
 	state["prs_without_review"] = listed
 	state["prs_without_review_lines"] = lines

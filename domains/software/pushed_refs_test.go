@@ -745,6 +745,28 @@ func TestPushLogWritesNoSharedGitConfig(t *testing.T) {
 	check("after remove")
 }
 
+// The host's git configuration can arrive in the environment too, as it does in
+// a delegated run that carries its own push log; isolateGit drops it, or a
+// config read in a fixture answers with the host's value.
+func TestIsolateGitDropsTheHostsEnvironmentConfig(t *testing.T) {
+	for name, host := range map[string]map[string]string{
+		"GIT_CONFIG_COUNT": {
+			"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.hooksPath", "GIT_CONFIG_VALUE_0": "/tmp/host-hooks",
+		},
+		"GIT_CONFIG_PARAMETERS": {"GIT_CONFIG_PARAMETERS": "'core.hooksPath'='/tmp/host-hooks'"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for k, v := range host {
+				t.Setenv(k, v)
+			}
+			isolateGit(t)
+			dir := t.TempDir()
+			gitIn(t, dir, "init", "-q")
+			gitConfigUnset(t, dir, "core.hooksPath", "after isolateGit")
+		})
+	}
+}
+
 // (b) The hook reaches the agent's process only: a push from the action's
 // worktree with the environment installPushLog returns is logged, a push from
 // the sibling worktree (another stream's process) is not.
