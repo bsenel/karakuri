@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -192,7 +192,7 @@ describe('CheckpointsPage', () => {
 
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'Your decision was recorded, but the list could not be refreshed: store unavailable',
+        'The decision on checkpoint cp-1 was recorded, but the list could not be refreshed: store unavailable',
       ),
     );
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();

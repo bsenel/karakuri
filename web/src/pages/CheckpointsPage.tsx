@@ -18,23 +18,24 @@ export function CheckpointsPage() {
   // on its own: this line is what tells the operator the decision went through.
   const [decided, setDecided] = useState<string | null>(null);
 
-  // A decision went through but the queue could not be read again.
-  const [stale, setStale] = useState(false);
+  // The checkpoint whose decision went through while the queue could not be
+  // read again. The id, since a later decision may fail before a retry.
+  const [stale, setStale] = useState<string | null>(null);
 
-  const load = async (afterDecision = false) => {
+  const load = async (decidedID: string | null = null) => {
     try {
       const list = await api.get<Checkpoint[]>('/checkpoints');
       setItems(list ?? []);
       setErr(null);
       setLoaded(true);
-      setStale(false);
+      setStale(null);
       // Say which request failed: a bare server message does not tell an
       // operator whether the queue or their decision is what broke.
     } catch (e) {
-      setStale(afterDecision);
+      setStale(decidedID);
       setErr(
-        afterDecision
-          ? `Your decision was recorded, but the list could not be refreshed: ${describe(e)}`
+        decidedID !== null
+          ? `The decision on checkpoint ${decidedID} was recorded, but the list could not be refreshed: ${describe(e)}`
           : `Could not load checkpoints: ${describe(e)}`,
       );
     }
@@ -59,7 +60,7 @@ export function CheckpointsPage() {
       await api.post(`/checkpoints/${id}/resolve`, { decision });
       setDecided(`${decision === 'approve' ? 'Approved' : 'Rejected'} checkpoint ${id}.`);
       drop(id);
-      await load(true);
+      await load(id);
     } catch (e) { setErr(`Could not ${decision} checkpoint ${id}: ${describe(e)}`); }
     finally { setBusy(null); }
   };
@@ -69,7 +70,7 @@ export function CheckpointsPage() {
     await api.post(`/checkpoints/${id}/resolve`, { decision: 'modify', note, modifications });
     setDecided(`Sent checkpoint ${id} back with changes.`);
     drop(id);
-    await load(true);
+    await load(id);
   };
 
   return (
@@ -81,7 +82,7 @@ export function CheckpointsPage() {
       </p>
 
       {err && <p className="pill red" role="alert">{err}</p>}
-      {err && (!loaded || stale) && <p><button onClick={retry}>Retry</button></p>}
+      {err && (!loaded || stale !== null) &&<p><button onClick={retry}>Retry</button></p>}
       {decided && <p className="muted small" role="status">{decided}</p>}
 
       <div className="col" style={{ marginTop: 16 }}>
