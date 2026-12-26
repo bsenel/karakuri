@@ -9,7 +9,7 @@
 | 3 | Competitive teardown (breadth) | complete (2026-12-26); release windows only partly covered, see "Still thin (part 3)" |
 | 4 | Competitive teardown (depth) | complete (2026-12-26); windows partly covered and many matrix cells unknown, see "Still thin (part 4)" |
 | 5 | Technical frontier | complete (2026-12-26); every page named in items 1 to 3 was read in whole or part, see "Still thin (part 5)" |
-| 6 | Governance, buying criteria, feasibility | partial: governance being written (2026-12-26); Articles 12, 14, 26, questionnaire, NIST text, FSB and the table not yet written; feasibility missing |
+| 6 | Governance, buying criteria, feasibility | partial: governance written 2026-12-26, feasibility missing; governance still thin (no agent questionnaire with buyer use, Article 26 only in part from a secondary site), see "Still thin (part 6, governance)" |
 | 7 | Fit, bets, what changed | not started |
 | 8 | Proposed phases and sources | not started |
 
@@ -675,6 +675,91 @@ All read 2026-12-26.
 ## Governance and buying criteria
 
 <!-- p6a:start -->
+This is not legal advice. Nobody qualified in law has checked it. Read on 2026-12-26. Grades: [Q] the page's own words, [E] extract or paraphrase, [N] not read. EU AI Act quotes are short segments returned by a fetch agent, not the whole paragraph.
+
+### EU AI Act (Regulation (EU) 2024/1689)
+
+Observed:
+
+- Dates, from the Commission's AI Act Service Desk page for Article 113, which says it follows the consolidated text of 27 July 2026 [E]. General application: 2 August 2026. Chapters I and II: 2 February 2025. High-risk rules (Chapter III, Sections 1 to 3) for Article 6(2) and Annex III systems: 2 December 2027. For Article 6(1) and Annex I systems: 2 August 2028.
+- The last two dates were changed by an adopted amendment, the "AI Omnibus". The Commission says it entered into force on 27 July 2026 and gives "Rules apply starting 2 December 2027" [Q]. The amending regulation's number was not confirmed, and its text was not read [N].
+- Article 12(1): high-risk systems "shall technically allow for the automatic recording of events (logs) over the lifetime of the system." [Q]
+- Article 14(4)(b) asks that overseers can "remain aware of the possible tendency of automatically relying or over-relying on the output" [Q]. Article 14(4)(e): "to intervene in the operation of the high-risk AI system or interrupt the system through a 'stop' button" [Q]. Article 14(5) asks for verification by two people, for Annex III point 1(a) (biometric identification) only, with exceptions [E].
+- Article 26 was read only from an unofficial site (artificialintelligenceact.eu), and only in part. 26(2): deployers "shall assign human oversight to natural persons who have the necessary competence, training and authority" [E, secondary]. 26(5): monitor, inform, suspend on risk, report serious incidents [E, secondary]. 26(6): deployers keep the automatically generated logs; **the minimum period was not read** [N]. 26(7): employers inform affected workers [E, model summary]. 26(11) was seen only as a fragment [N].
+
+Inferred: these articles bind providers and deployers of **high-risk** systems. Annex III and Article 6 were not read. A Commission summary page lists critical infrastructure safety components, employment, essential services and other areas [E]. An agent that runs software operations is probably not high-risk on that list. So for most Karakuri uses these articles bind nobody. They would bind a user who puts Karakuri inside a high-risk use, as deployer (Article 26) or provider (Articles 12, 14). Whether Karakuri's authors would be a provider was not examined.
+
+### A procurement or security-review questionnaire
+
+The task of finding a real questionnaire about agents, with evidence that buyers use it, was **not met**.
+
+- Cloud Security Alliance, AI Controls Matrix v1.1, released 06/22/2026 [Q]. The page says the download includes the AI-CAIQ, and that "These questions can guide organizations in performing a self-assessment or an evaluation of third-party vendors." [Q] The word "agent" was not found in the fetched page. The questions themselves were not read [N]. No buyer or usage figure is shown.
+- Okta, "How to evaluate an AI agent identity layer", 14 August 2026. A vendor's checklist, identity only. Questions include "What is the maximum credential lifetime in a default configuration?" and "Can access be revoked across connected systems?" [Q]. No independent sign that buyers use it.
+
+### NIST
+
+NCCoE concept paper, "Accelerating the Adoption of Software and AI Agent Identity and Authorization", draft, February 2026, comments closed 2 April 2026. Pages 1 to 9 of the PDF were read [Q]; the appendix was not. It is a proposal for a project. It requires nothing.
+
+- Its areas of interest include: "Link specific user identities to AI agents or software systems to support effective delegation controls"; "Link specific AI agent and software systems actions to the identity of the non-human entity"; and "Track and maintain provenance of user prompts and data input sources".
+- It asks as open questions: "How can we ensure that agents log their actions and intent in a tamper-proof and verifiable manner?" and "How do we ensure non-repudiation for agent actions and binding back to human authorization?"
+
+The AI RMF itself was not read [N].
+
+### FSB, 15 October 2026
+
+The PDF that part 1 could not read was readable this time: the fetch saved it and pages were opened directly. Read: front matter, pages 1 to 4 and 49 to 52. The rest, including documentation (section 2.3) and third-party risk, was not read.
+
+- Status: the practices "do not constitute a binding international standard" (p.2) [Q].
+- Sound Practice 10: "appropriate and effective human oversight relevant to the materiality, risk, autonomy, complexity and explainability of different AI use cases" (p.49) [Q].
+- It lists tracking "when humans override AI recommendations" (p.50), and a "kill switch" to "halt or constrain AI operations" (p.51) [Q].
+- For agents it gives "setting clear, risk-based triggers for when an agent must seek human approval, confirmation or review" and "prohibiting agents from taking certain actions" (p.52) [Q].
+- It tells institutions to ask how far a third-party system "has been designed to enable effective and meaningful human oversight" (p.50) [Q].
+
+### Requirements against what Karakuri can show
+
+"Binds" is inferred in every row. "Shows" means a file or README line opened in this pass, not a test run.
+
+| Requirement | Source | Applies from | Karakuri can show | Missing | Binds |
+|---|---|---|---|---|---|
+| Automatic event logs over the system's lifetime | AI Act 12(1) [Q] | 2 Dec 2027 (Annex III); 2 Aug 2028 (Annex I) | Escalations write an audit row (`README.md:61`); row fields include agent, capability, confidence, approver (`internal/feature/audit/export.go:122`) | Not checked that every event 12(2) names is recorded | A provider of a high-risk system; neither for other uses |
+| Deployer keeps the logs | AI Act 26(6) [E, secondary]; period [N] | As above | Floor of 183 days, pruning off by default (`config/default.yaml:261`, `:265`); export of a closed window (`README.md:520`) | The required period is unread, so 183 days cannot be called enough | User, if deployer of a high-risk system |
+| A person can intervene and stop it | AI Act 14(4)(e) [Q]; FSB p.51 | As above; FSB is not binding | Stop route (`internal/api/server.go:451`), `Stop` takes principal and reason (`internal/feature/loop/stop.go:98`); Phase 37 Completed (`docs/roadmap.md:4035`) | Revoking one agent's authority while the process runs: not checked. No stop was tried in this pass | 14: provider of high-risk; FSB: advice to financial users |
+| Named people oversee, and approvals are recorded | AI Act 26(2) [E, secondary]; FSB p.49 to 52 | As above | Checkpoint decision holds approver and note (`internal/core/checkpoint/checkpoint.go:131`) | The export cannot show who operated the account (`README.md:525`); no record of the approver's competence or training | User |
+| Triggers for approval; forbidden actions | FSB p.52 [Q] | Not binding | `AuthorityBounds`: action cap, approval list, confidence threshold (`internal/core/agent/agent.go:37`) | Value or irreversibility triggers were not looked for | Neither (advice to financial users) |
+| Guard against over-reliance; review whether overseers are effective | AI Act 14(4)(b) [Q]; FSB p.50 | As above | Judge-to-human agreement measure (`README.md:68`), which says agreement is not correctness | Nothing seen that measures the quality of a human's review | User and provider of high-risk |
+| Two-person verification | AI Act 14(5) [E] | As above | Nothing looked for | Not checked | Neither, unless biometric identification |
+| Provenance of prompts and input sources | NIST concept paper [Q] | Never; a draft | Third-party trust marking (`internal/core/environment/environment.go:66`), used at observe, act and verify (`internal/feature/loop/observe.go:55`, `act.go:423`, `verify.go:293`) | It marks who wrote a payload. It is not a full trail of each prompt's sources | Neither |
+| Actions linked to agent and human identity | NIST concept paper [Q] | Never; a draft | `agent_id` and `approver` on audit rows (`internal/feature/audit/export.go:122`) | A cryptographic agent identity: not looked for | Neither |
+| Tamper-proof, verifiable logs; non-repudiation | NIST concept paper, open question [Q] | Never; a draft | Same bytes for a window while rows are retained (`README.md:521`) | A search of `internal/feature/audit` and `internal/platform/storage` for signature, hash chain, HMAC and tamper found nothing. Repeatable bytes do not prove rows were not changed | Neither |
+
+Inferred, as buying criteria: stop, approval triggers, a named approver and an exportable log recur across these texts. Tamper evidence is the clearest thing a reviewer could ask for that was not found. No buyer was seen asking for any of it.
+
+### Still thin (part 6, governance)
+
+- No real agent questionnaire with buyer use. Next: the AI-CAIQ download; a public-sector AI procurement template.
+- AI Act: EUR-Lex returned nothing (HTTP 202). The service desk rate-limited Article 26. Annex III, Article 6 and the amending regulation were not read. 26(6)'s period is unread.
+- NIST: AI RMF not read; only the identity concept paper.
+- FSB: most of the report is unread.
+- Outside the EU, no law was read.
+
+### Sources (part 6, governance)
+
+All read 2026-12-26.
+
+| URL or file | Kind | Full or extract | Grade |
+|---|---|---|---|
+| https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-113 | Primary (Commission) | Extract | [E] |
+| https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-12 and /article-14 | Primary (Commission) | Extract | [Q] short segments |
+| https://digital-strategy.ec.europa.eu/en/news/ai-omnibus-enters-force | Primary (Commission) | Extract | [Q] short segments |
+| https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai | Primary (Commission summary) | Extract | [E] |
+| https://artificialintelligenceact.eu/article/26/ | Secondary | Extract, partly a model summary | [E] |
+| https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-26 | Primary | HTTP 429 | [N] |
+| https://eur-lex.europa.eu/eli/reg/2024/1689/oj | Primary | HTTP 202, empty | [N] |
+| https://cloudsecurityalliance.org/artifacts/ai-controls-matrix-v1-1 | Primary (publisher of the matrix) | Full page; questions not read | [Q] |
+| https://www.okta.com/blog/ai/ai-agent-identity-evaluation/ | Primary for the vendor's claim | Full page | [Q] |
+| https://www.nccoe.nist.gov/sites/default/files/2026-02/accelerating-the-adoption-of-software-and-ai-agent-identity-and-authorization-concept-paper.pdf | Primary | Pages 1 to 9 | [Q] |
+| https://www.fsb.org/uploads/P151026-1.pdf | Primary | Front matter, pages 1 to 4 and 49 to 52 | [Q] |
+| `README.md`, `config/default.yaml`, `docs/roadmap.md`, `internal/` files named above | Primary (this repository) | Matching lines | [Q] |
 <!-- p6a:end -->
 
 ## Feasibility
