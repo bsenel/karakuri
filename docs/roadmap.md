@@ -7797,6 +7797,119 @@ Planned phase or Engineering Backlog entry.
 buy quota. It does not let the loop run past its convergence (rule 8): all
 of it is reconcile deciding *when* a pass starts.
 
+---
+
+## Phase 54 — A Model Is Called Only When There Is a Decision (Planned)
+
+**Kind: DEMAND.** The owner asked for it on 2026-12-26. Outside threads support
+only the idle half, and weakly: antfarm #32 (empty polls,
+https://api.github.com/repos/snarktank/antfarm/issues/32), openclaw #186683
+(heartbeats rewrite the cache,
+https://api.github.com/repos/openclaw/openclaw/issues/186683) and claude-code
+#95305 (an hourly check nobody asked for,
+https://api.github.com/repos/anthropics/claude-code/issues/95305/comments),
+all read 2026-12-26. They have 0 or 1 reactions. Their figures are the users'
+own, not measurements. From docs/research/discovery-2026-12-20.md, part 6
+candidate 1 and '### B. Bets and ranking', rank 1.
+
+**Goal:** the deployment knows what each model call cost and what it was for,
+and starts no model call on a scheduled pass that has nothing to decide.
+
+**Why.** Observed in code:
+- A scheduled pass calls the planner even when nothing changed. A pass whose
+  next reconcile time has passed has the trigger `schedule`
+  (`internal/feature/reconcile/run.go`, lines 183-184) and goes on to start a
+  loop. `has_work` is read for drift, not to stop that start (report part 6,
+  read before the #355 merge).
+- An agent with the reflexion strategy adds a critique and a revision
+  (`internal/feature/loop/reason.go`, lines 332 and 349).
+- The planner is sent the whole objective and the whole capability catalogue
+  (report part 6).
+
+**Not known.** The discovery pass could **not** read the audit log or the cost
+records. The number of idle calls and the context size per kind of call are not
+known. So the value of this phase is not known, and it measures first.
+
+**Steps.** Each is one slice that can be delivered and tested alone. The order
+of steps 2 to 4 is inferred; the numbers from 1a and 1b may change it.
+
+- **1a. One record per model call made by the server,** written where every
+  such call passes (`internal/platform/agent/factory.go`, `Run`): objective,
+  loop, iteration, kind, bytes of system and user text, and input, cache-read,
+  cache-write and output tokens. The caller passes the kind: plan, retry,
+  critique, revise, judge, and also report and eval, which call an agent from
+  `internal/feature/report/render.go` and `internal/feature/eval/eval.go`. A
+  token field the provider did not report is `unknown`, never 0. An operator
+  command sums the records. Loop IDs stay out of metric labels. The slice first
+  captures one real CLI reply to learn its usage fields: the report only infers
+  that cached tokens are dropped.
+  *Acceptance:* a test with a fake provider writes one record for each kind; a
+  reply without a usage field gives `unknown`, not 0; a test runs the sum
+  command over known records and checks its totals.
+- **1b. The coding agent's own usage in the same record,** with kind
+  `coding agent`. Its calls do **not** pass through `factory.go`: they run in
+  `internal/platform/tools/cliagent/claude.go`, whose stream parser
+  (`parseClaudeStreamLine`) takes the result text of the final event and reads
+  no usage (observed 2026-12-26). The slice first captures one real final event
+  to learn whether usage is in it. An adapter that reports none is recorded as
+  unknown.
+  *Acceptance:* a test feeds the captured final event to the parser and gets
+  one record; an event without usage gives a record marked unknown.
+- **Decision.** Steps 2 and 3 are both held until 1a and 1b have run for at
+  least one full week, so that the weekly stream is in the numbers. The **idle
+  share** is:
+  - numerator: tokens of all calls in passes that ended with no action and
+    nothing filed;
+  - denominator: tokens of **all** recorded calls in the same window, server
+    calls and coding agent runs together.
+
+  It is given per token type, because cached and uncached tokens are not priced
+  alike, with the count of calls of unknown usage beside it. A share of planner
+  and judge tokens alone must never be used to decide. If coding agent usage
+  turns out to be unknown, the record says the share cannot be computed and the
+  owner decides.
+  *Acceptance:* the operator command prints the share by this definition for a
+  given window, and a test checks it on known records, including one with
+  unknown usage.
+- **2. No loop on a scheduled pass with nothing to decide.** Start none when
+  **all** of these hold: the stream's template opts in to the gate; the trigger
+  is the schedule; nothing drifted; no environment is blind; at least one
+  environment reports `has_work` and every one that reports it says false; no
+  blocker, cut-off pass or hand-off waits. Record the outcome as `nothing to
+  decide`. The gate is off by default.
+  This is opt-in because of an **observed conflict**:
+  `ComputeDiscoveryTrigger` (`domains/software/discovery_trigger.go`, lines
+  51-66) returns no start, so `has_work` is false, whenever the pipeline is not
+  empty or a discovery proposal is open. An open proposal is exactly the state
+  in which the weekly discovery pass must run to finish an incomplete cycle, as
+  the 2026-12-20 cycle's later passes did. What the other environments in that
+  stream's scope report was not checked. So the discovery stream does not opt
+  in unless an "unfinished cycle" signal is built first, and every stream is
+  checked for a duty that only the schedule triggers before it opts in.
+  *Acceptance:* tests written first. Breaking any single condition still starts
+  the loop. A scheduled discovery pass with an open, incomplete proposal still
+  starts.
+- **3. Cut the planner's prompt to what the step needs:** the capability
+  catalogue first, then the objective JSON. Record the size before and after.
+  *Acceptance:* a test pins the prompt's size for a fixed objective before and
+  after the cut, and shows that the capabilities the step needs are still in it.
+- **4. Only if the record shows they matter:** critique and revision calls,
+  judge calls, and what the coding agent is given.
+  *Acceptance:* each change has a test, and the record's sums for its kind
+  before and after.
+
+**What would prove it wrong.** Idle passes are a small share by the definition
+above (the report suggests under 5%; that number is a judgement, not a
+measurement): then step 2 is dropped. Or Karakuri's own prompt text is small
+next to what the CLI adds: then step 3 is dropped.
+
+**What this is not.** It does not repeat Phase 53 (quota and hand-off, which
+could read the record), EB-016 (the review stream's criterion) or EB-020
+(handing audit rows to agents: the measurement runs in the server or in an
+operator command, not in a delegated agent). It never skips a test, a check, a
+review or an approval to save tokens. It never lifts a limit a person set. A
+blind environment is never treated as quiet (ADR 026).
+
 ## Engineering Backlog
 
 These are enhancements found in this deployment's own telemetry and audit log, each recorded with the data that shows the problem. A human approves an entry by merging the pull request that adds it; the delivery stream implements entries whose status is Planned.
