@@ -6,7 +6,7 @@
 |------|-------|--------|
 | 1 | Users and jobs, state of earlier reports | complete (2026-12-20); all four items still partly thin |
 | 2 | What users ask for and complain about | complete (2026-12-26); several threads read only in part, see "Still thin (part 2)" |
-| 3 | Competitive teardown (breadth) | partial: LangGraph with LangSmith written; Temporal, Codex and Agents SDK missing |
+| 3 | Competitive teardown (breadth) | partial: LangGraph with LangSmith and Temporal written; Codex and Agents SDK missing |
 | 4 | Competitive teardown (depth) | not started |
 | 5 | Technical frontier | not started |
 | 6 | Governance, buying criteria, feasibility | not started |
@@ -362,6 +362,28 @@ Third pass on these products. Part 3 of the report of 2026-11-29 is not repeated
 **Complaints.** Observed: langchain-ai/langgraph #3716, "SSL error: bad length" on Postgres checkpoint writes. Open, opened 2025-03-06, updated 2026-08-17, 53 comments, 12 thumbs-up. PARTIAL read: about 20 comments verbatim (March to May 2025), then a summary; the summary counted 34 comments against 53 in the metadata, and that was not reconciled. One user: "making it almost impossible to build prod systems as connections fail seemingly at random" [Q] (2025-07-02, from the summarised part, as the relay quoted it). Another says the cause "is unrelated to LangGraph" [Q]. No maintainer answer was seen. Inferred: a durable store that fails at random removes the reason to have one. It is one old thread and weak evidence of demand today.
 
 **When nothing has happened.** Observed, interrupts page: "Graph waits indefinitely until you resume execution with a response." [Q] Nothing read says a model is called while it waits. On resume, the node runs again from its start, "so any code before the [interrupt] runs again" [Q]; a model call placed there is paid twice. Observed, cron page: each firing sends "the same input" [Q] to a thread, and the page warns "Otherwise you could rack up unwanted API charges to the LLM!" [Q] (the relay gave the warning without the sentence before it). Inferred: a schedule runs the graph whether or not anything changed, so any model call in the graph happens every time. Nothing read describes a check for change first. Karakuri's Phase 20 makes no model call when nothing changed (per the item 2 table of part 2).
+
+### (b) Temporal, durable execution used for agents
+
+**Covered.** Python SDK releases 1.34.0 (2026-09-30) to 1.38.0 (2026-12-09). Server releases 2026-10-12 to 12-18. NOT read: SDK before 09-30 and server before 10-12 (the last report had v1.32.0 of 09-11). Both release lists were long and returned truncated.
+
+**Shipped.** Observed:
+
+- 09-30, SDK 1.34.0: Google ADK integration supports ADK v2; Strands gets durable sandboxes. [E]
+- 10-28, SDK 1.35.0: the agent integrations (OpenAI Agents, Google ADK, Google GenAI, LangGraph, LangSmith, Strands, Deep Agents) moved to separately versioned packages; a determinism change marked breaking for Google ADK. [E]
+- 11-11, SDK 1.36.0: Python 3.15. [E]
+- 12-09, SDK 1.38.0: "Added time skipping for schedules" in the test environment. [Q]
+- 12-17, server v1.33.0: "Workflows and CHASM (V2) Schedules can advance their own virtual clocks while idle, so tests can skip long waits." [Q] Pre-release, off by default. Standalone Nexus Operations in public preview. [E] No AI-specific server feature was seen in the part read.
+
+**How it describes agents.** "Orchestrate reliable, long-running, and human-in-the-loop agents." [Q]
+
+**Does that Karakuri does not.** Observed: maintained integrations with several agent frameworks; a test clock that skips long waits. Nothing read about either in Karakuri's README; no roadmap phase for a skipping test clock was found by a keyword search, which is not proof. Durable execution itself is not a gap: Karakuri uses Restate (README, Phase 11, completed).
+
+**Does that it does not.** Inferred, from absence in what was read: no authority bounds, provenance, or success criteria checked by the engine. Temporal runs the steps; deciding whether the goal was met is left to the application.
+
+**Complaints.** Observed: temporalio/sdk-python #1894, large LangGraph state over the activity payload limit, which terminated the workflow. Closed as completed; opened 2026-09-22, closed 09-29; 4 comments, 0 reactions. Read IN FULL. A community user warned that the plugin sends each node's full state as activity input, so history grows roughly with the square of the transcript (about 27 MB at 30 nodes, their own figure), and later announced their own plugin. A maintainer: "I would recommend using Temporal's External Storage feature to resolve the size limit error" [Q], plus a custom driver. Inferred: replayed history makes agent context a storage cost. One thread with no reactions is weak demand evidence.
+
+**When nothing has happened.** Observed, timers page (updated 2026-07-07): "Workers consume no additional resources while waiting for a Timer to fire". [Q] Signals and schedules are not covered by that page. Inferred: the engine itself calls no model; whether a scheduled agent workflow calls one on an empty firing is up to its code. Nothing read describes a built-in check for change.
 <!-- p3:end -->
 <!-- p4:start -->
 <!-- p4:end -->
