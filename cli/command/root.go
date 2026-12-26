@@ -84,10 +84,13 @@ func NewRoot() *cobra.Command {
 	return root
 }
 
-// validateAPIURL refuses an --api-url that has no http:// or https://. Left to the
-// request it read as "not logged in", since no session is cached under such an
-// address, or from a login as a server that is not running. An empty one is
-// the client's default. Commands that call no server are let through.
+// helpOnlyGroup is the annotation explainArgs puts on a command group that has
+// nothing of its own to run.
+const helpOnlyGroup = "krk/help-only-group"
+
+// validateAPIURL applies checkAPIScheme before a command runs. Commands that call
+// no server are let through. So is version, which does call one: it still prints
+// the CLI's own version, and its server line names the bad address.
 func validateAPIURL(c *cobra.Command, address string) error {
 	top := c
 	for top.HasParent() && top.Parent().HasParent() {
@@ -97,8 +100,20 @@ func validateAPIURL(c *cobra.Command, address string) error {
 	case "version", "web", "migrate", "help", "completion", cobra.ShellCompRequestCmd:
 		return nil
 	}
-	// A command group only prints help or names an unknown subcommand.
-	if c.HasSubCommands() || address == "" {
+	// Such a group only prints help or names an unknown subcommand. A group
+	// with its own work, such as audit, is checked.
+	if c.Annotations[helpOnlyGroup] != "" {
+		return nil
+	}
+	return checkAPIScheme(address)
+}
+
+// checkAPIScheme refuses an address that has no http:// or https://. Left to the
+// request it read as "not logged in", since no session is cached under such an
+// address, or from a login as a server that is not running. An empty one is
+// the client's default.
+func checkAPIScheme(address string) error {
+	if address == "" {
 		return nil
 	}
 	if u, err := url.Parse(address); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
@@ -127,6 +142,10 @@ func explainArgs(cmd *cobra.Command) {
 	if validate == nil && cmd.HasSubCommands() {
 		if cmd.HasParent() && !cmd.Runnable() {
 			cmd.RunE = unknownSubcommand
+			if cmd.Annotations == nil {
+				cmd.Annotations = map[string]string{}
+			}
+			cmd.Annotations[helpOnlyGroup] = "true"
 		}
 		return
 	}

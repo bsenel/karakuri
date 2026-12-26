@@ -26,6 +26,7 @@ func TestAPIURLWithoutScheme(t *testing.T) {
 	for _, url := range []string{"localhost:1", "127.0.0.1:1", "127.0.0.1/api/v1", "ftp://127.0.0.1:1"} {
 		for _, args := range [][]string{
 			{"twin", "list"},
+			{"audit"},
 			{"auth", "login", "--id", "a", "--password-stdin"},
 		} {
 			err := run(append(args, "--api-url", url)...)
@@ -36,7 +37,12 @@ func TestAPIURLWithoutScheme(t *testing.T) {
 		}
 	}
 
-	// A command that calls no server does not care what the address is.
+	// A help-only group prints its help whatever the address is.
+	if err := run("twin", "--api-url", "localhost:1"); err != nil {
+		t.Errorf("twin: %v", err)
+	}
+	// version does call a server, but it still prints the CLI's own version,
+	// so a bad address does not make it fail.
 	if err := run("version", "--api-url", "localhost:1"); err != nil {
 		t.Errorf("version: %v", err)
 	}
