@@ -40,6 +40,22 @@ type Request struct {
 	// and fix (Phase 40 step 14b): nil when the stream is blocked on nothing
 	// a pass can fix. The loop only shows it to the planner.
 	Unblock *Unblock
+
+	// Held is what the provider's quota held back before this pass (Phase 53
+	// step 6): nil unless the passes before it did not start for quota.
+	Held *Held
+}
+
+// Held is the run of passes the provider's quota held, as the next pass is
+// told of it.
+type Held struct {
+	// Reason is why they were held.
+	Reason string
+	// Trigger and Drift are what had been due for the first of them.
+	Trigger string
+	Drift   bool
+	// Since is when the first was held, Until the time the last was held until.
+	Since, Until time.Time
 }
 
 // Unblock is a blocker, as the planner is shown it. The core names no domain:
