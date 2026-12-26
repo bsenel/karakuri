@@ -28,7 +28,7 @@ const (
 	reviewTimeout = 300 * time.Second
 )
 
-// reviewTestTimeout bounds one run of the tests; a variable so that a test can
+// reviewTestTimeout bounds the tests of one package; a variable so that a test can
 // shorten it.
 var reviewTestTimeout = 540 * time.Second
 
@@ -71,6 +71,24 @@ func checkReviewWorktree(ctx context.Context, workdir, head string) error {
 		return errors.New("it has modified or untracked files")
 	}
 	return nil
+}
+
+// reviewTestCmd tests dir, one of reviewTestDirs, from the directory of its
+// nearest go.mod: from the root, go refuses a package of a nested module. The
+// go.mod is looked for inside workdir only, never above it.
+func reviewTestCmd(workdir, dir string) string {
+	clean := path.Clean(dir)
+	for module := clean; module != "."; module = path.Dir(module) {
+		if _, err := os.Stat(filepath.Join(workdir, module, "go.mod")); err != nil {
+			continue
+		}
+		rel := "."
+		if clean != module {
+			rel = "./" + strings.TrimPrefix(clean, module+"/")
+		}
+		return "cd ./" + module + " && " + reviewTest + " " + rel
+	}
+	return reviewTest + " " + dir
 }
 
 // reviewTestDirs is the directories of the changed .go files that still hold Go
@@ -124,12 +142,12 @@ func runReviewCommand(ctx context.Context, workdir, cmd string, timeout time.Dur
 	if len(out) > reviewOutputMax {
 		out = out[:reviewOutputMax] + "\n..."
 	}
-	return reviewRunResult{cmd: cmd, exitCode: code, timedOut: timedOut, failed: timedOut || code != 0, output: out}, nil
+	return reviewRunResult{cmd: cmd, exitCode: code, timedOut: timedOut, failed: !timedOut && code != 0, output: out}, nil
 }
 
 func (r reviewRunResult) outcome() string {
 	if r.timedOut {
-		return fmt.Sprintf("timed out (exit %d)", r.exitCode)
+		return fmt.Sprintf("did not finish: it timed out (exit %d)", r.exitCode)
 	}
 	return fmt.Sprintf("exited %d", r.exitCode)
 }
@@ -140,23 +158,24 @@ func (r reviewRunResult) section() string {
 
 // runReview builds the branch in workdir, runs one krk command that must be
 // refused (an unknown command has to exit non-zero) when the branch builds and
-// has one, and tests dirs.
+// has one, and tests each of dirs on its own limit, so that one that does not
+// finish hides the result of no other.
 func runReview(ctx context.Context, workdir string, dirs []string) ([]reviewRunResult, error) {
 	build, err := runReviewCommand(ctx, workdir, reviewBuild, reviewTimeout)
 	if err != nil {
 		return nil, err
 	}
 	runs := []reviewRunResult{build}
-	if info, statErr := os.Stat(filepath.Join(workdir, "cmd", "krk")); !build.failed && statErr == nil && info.IsDir() {
+	if info, statErr := os.Stat(filepath.Join(workdir, "cmd", "krk")); !build.failed && !build.timedOut && statErr == nil && info.IsDir() {
 		bogus, err := runReviewCommand(ctx, workdir, reviewChangedCh, reviewTimeout)
 		if err != nil {
 			return nil, err
 		}
-		bogus.failed = bogus.timedOut || bogus.exitCode == 0
+		bogus.failed = !bogus.timedOut && bogus.exitCode == 0
 		runs = append(runs, bogus)
 	}
-	if len(dirs) > 0 {
-		test, err := runReviewCommand(ctx, workdir, reviewTest+" "+strings.Join(dirs, " "), reviewTestTimeout)
+	for _, dir := range dirs {
+		test, err := runReviewCommand(ctx, workdir, reviewTestCmd(workdir, dir), reviewTestTimeout)
 		if err != nil {
 			return nil, err
 		}
@@ -167,14 +186,18 @@ func runReview(ctx context.Context, workdir string, dirs []string) ([]reviewRunR
 
 // composeReviewBody is the review of a call that was given no body. It reports
 // the runs and never says the change is ready to merge, since nothing here
-// judged it. It says what it did not run, since the rest is not verifiable here.
+// judged it, and a run that did not finish is neither a pass nor a failure. It
+// says what it did not run, since the rest is not verifiable here.
 func composeReviewBody(runs []reviewRunResult, files []string, tested bool) string {
-	var changed, ran, problems strings.Builder
+	var changed, ran, problems, unfinished strings.Builder
 	for _, f := range files {
 		changed.WriteString("- `" + f + "`\n")
 	}
 	for _, r := range runs {
 		ran.WriteString(r.section())
+		if r.timedOut {
+			fmt.Fprintf(&unfinished, "- `%s` did not finish, so there is no verdict on what it checks\n", r.cmd)
+		}
 		if r.failed {
 			fmt.Fprintf(&problems, "- Not ready to merge: `%s` failed, it %s\n", r.cmd, r.outcome())
 		}
@@ -188,6 +211,8 @@ func composeReviewBody(runs []reviewRunResult, files []string, tested bool) stri
 	}
 	if runs[0].failed {
 		notRan = append(notRan, "the binaries, since the build failed")
+	} else if runs[0].timedOut {
+		notRan = append(notRan, "the binaries, since the build did not finish")
 	}
 
 	var b strings.Builder
@@ -197,9 +222,12 @@ func composeReviewBody(runs []reviewRunResult, files []string, tested bool) stri
 	for _, n := range notRan {
 		b.WriteString("- " + n + "\n")
 	}
-	if problems.Len() > 0 {
-		b.WriteString("\n## Findings\n\n" + problems.String())
-	} else {
+	switch {
+	case problems.Len() > 0:
+		b.WriteString("\n## Findings\n\n" + problems.String() + unfinished.String())
+	case unfinished.Len() > 0:
+		b.WriteString("\n## Verdict\n\n" + unfinished.String())
+	default:
 		b.WriteString("\n## Verdict\n\nThe runs passed. The design of the change was not judged.\n")
 	}
 	return b.String()
@@ -212,21 +240,33 @@ func appendReviewRuns(body string, runs []reviewRunResult, files []string) (stri
 		return "", errors.New("the review names none of the changed files")
 	}
 	var ran strings.Builder
-	failed := false
+	blocked := false
 	for _, r := range runs {
 		ran.WriteString(r.section())
-		if !r.failed {
+		if !r.failed && !r.timedOut {
 			continue
 		}
-		failed = true
-		if !strings.Contains(body, r.cmd) {
-			return "", fmt.Errorf("the review leaves out `%s`, which failed: it %s", r.cmd, r.outcome())
+		blocked = true
+		if !namesRun(body, r.cmd, runs) {
+			return "", fmt.Errorf("the review leaves out `%s`: it %s", r.cmd, r.outcome())
 		}
 	}
 	for _, verdict := range reviewReady.FindAllStringSubmatch(body, -1) {
-		if failed && verdict[1] == "" {
-			return "", errors.New("the review says 'Ready to merge' and a run failed")
+		if blocked && verdict[1] == "" {
+			return "", errors.New("the review says 'Ready to merge' and a run failed or did not finish")
 		}
 	}
 	return body + "\n\n## Runs made before posting\n\n" + ran.String(), nil
+}
+
+// namesRun says whether body names cmd. The command of one package can be part
+// of another's, as ./lib is of ./lib/sub, so naming only the longer one does
+// not count.
+func namesRun(body, cmd string, runs []reviewRunResult) bool {
+	for _, r := range runs {
+		if r.cmd != cmd && strings.Contains(r.cmd, cmd) {
+			body = strings.ReplaceAll(body, r.cmd, "")
+		}
+	}
+	return strings.Contains(body, cmd)
 }

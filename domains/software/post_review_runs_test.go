@@ -229,17 +229,17 @@ func TestPostReviewTestsThePackagesTouched(t *testing.T) {
 	})
 	body := p.posted(t, p.post(t, ""))
 
-	const want = "test -count=1 ./cmd/krk ./lib"
+	want := []string{"test -count=1 ./cmd/krk", "test -count=1 ./lib"}
 	runs := p.goRuns(t)
-	for _, cmd := range []string{"build ./...", "run ./cmd/krk bogus", want} {
+	for _, cmd := range append([]string{"build ./...", "run ./cmd/krk bogus"}, want...) {
 		if !slices.Contains(runs, cmd) {
 			t.Errorf("go commands run = %q, want %q among them", runs, cmd)
 		}
 	}
-	if len(runs) != 3 {
-		t.Errorf("go commands run = %q, want those three only", runs)
+	if len(runs) != 4 {
+		t.Errorf("go commands run = %q, want those four only", runs)
 	}
-	for _, cmd := range []string{reviewBuildCmd, reviewBogusCmd, "go " + want} {
+	for _, cmd := range []string{reviewBuildCmd, reviewBogusCmd, "go " + want[0], "go " + want[1]} {
 		// `krk bogus` passes by exiting non-zero.
 		code := "0"
 		if cmd == reviewBogusCmd {
