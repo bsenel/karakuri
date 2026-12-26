@@ -40,7 +40,7 @@ describe('ArtifactsPage filter', () => {
 
     expect(screen.getByText('Loading…')).toBeInTheDocument();
     expect(screen.queryByText('obj-1')).not.toBeInTheDocument();
-    expect(get).toHaveBeenLastCalledWith('/artifacts?objective=obj-2');
+    expect(get).toHaveBeenLastCalledWith('/artifacts?objective_id=obj-2');
   });
 
   it('names the objective when a filtered list is empty, rather than saying none exist', async () => {

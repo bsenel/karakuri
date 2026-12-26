@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -98,9 +99,12 @@ configuration priced those calls.`,
 			if len(q) > 0 {
 				path += "?" + q.Encode()
 			}
-			data, _, err := api.Get(path)
+			data, status, err := api.Get(path)
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("get cost report: %s", refusal(data, status))
 			}
 			printList(c, data, "spend in this window", "Widen --since or drop a filter; a running loop records what it spends")
 			return nil

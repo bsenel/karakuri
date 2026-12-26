@@ -1,7 +1,10 @@
 package command
 
 import (
-	"github.com/bsenel/karakuri/cli/client"
+	"fmt"
+	"net/http"
+	"net/url"
+
 	"github.com/spf13/cobra"
 )
 
@@ -35,17 +38,20 @@ func artifactListCmd() *cobra.Command {
 			path := "/artifacts"
 			sep := "?"
 			if objectiveID != "" {
-				path += sep + "objective_id=" + objectiveID
+				path += sep + "objective_id=" + url.QueryEscape(objectiveID)
 				sep = "&"
 			}
 			if agentID != "" {
-				path += sep + "agent_id=" + agentID
+				path += sep + "agent_id=" + url.QueryEscape(agentID)
 			}
-			data, _, err := api.Get(path)
+			data, status, err := api.Get(path)
 			if err != nil {
 				return err
 			}
-			printList(c, data, "artifacts", fromLoop)
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list artifacts: %s", refusal(data, status))
+			}
+			printFilteredList(c, data, "artifacts", fromLoop)
 			return nil
 		},
 	}
@@ -61,17 +67,21 @@ func artifactGetCmd() *cobra.Command {
 		Long: `Get artifact content by SHA.
 
 The SHA is the SHA-256 of the artifact's content, as printed in the sha
-field of 'krk artifact list'.`,
+field of 'krk artifact list'. In the pretty format, content that is valid JSON
+is reformatted, and on a terminal control characters other than newline and tab
+are shown escaped.`,
 		Example: `  # The SHA is the one printed by "krk artifact list"
   krk artifact get <sha>`,
 		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Get("/artifacts/" + args[0])
+		RunE: func(c *cobra.Command, args []string) error {
+			data, status, err := api.Get("/artifacts/" + args[0])
 			if err != nil {
 				return err
 			}
-			client.PrintOutput(data, output)
-			return nil
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("get artifact %s: %s", args[0], refusal(data, status))
+			}
+			return printContent(c, data)
 		},
 	}
 }
@@ -83,13 +93,15 @@ func artifactDiffCmd() *cobra.Command {
 		Example: `  # Compare two artifacts by the SHAs printed by "krk artifact list"
   krk artifact diff <sha-a> <sha-b>`,
 		Args: cobra.ExactArgs(2),
-		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Get("/artifacts/" + args[0] + "/diff/" + args[1])
+		RunE: func(c *cobra.Command, args []string) error {
+			data, status, err := api.Get("/artifacts/" + args[0] + "/diff/" + args[1])
 			if err != nil {
 				return err
 			}
-			client.PrintOutput(data, output)
-			return nil
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("diff artifacts %s and %s: %s", args[0], args[1], refusal(data, status))
+			}
+			return printDiff(c, data)
 		},
 	}
 }

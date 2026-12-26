@@ -5,6 +5,8 @@ export interface Fetched<T> {
   data: T | null;
   loading: boolean;
   error: string | null;
+  /** The HTTP status of the last failure, when the server answered with one. */
+  errorStatus?: number;
   /** Re-runs the request, for after a write. */
   reload: () => void;
 }
@@ -25,6 +27,7 @@ export function useFetch<T>(path: string | null, deps: unknown[] = []): Fetched<
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(path !== null);
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | undefined>(undefined);
   const [nonce, setNonce] = useState(0);
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
@@ -38,13 +41,16 @@ export function useFetch<T>(path: string | null, deps: unknown[] = []): Fetched<
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setErrorStatus(undefined);
     api
       .get<T>(path)
       .then((result) => {
         if (!cancelled) setData(result);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(describe(err));
+        if (cancelled) return;
+        setError(describe(err));
+        setErrorStatus(err instanceof APIError ? err.status : undefined);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -57,7 +63,7 @@ export function useFetch<T>(path: string | null, deps: unknown[] = []): Fetched<
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, nonce, ...deps]);
 
-  return { data, loading, error, reload };
+  return { data, loading, error, errorStatus, reload };
 }
 
 /**
