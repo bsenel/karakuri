@@ -247,6 +247,10 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 		var (
 			ws loop.WorldState
 			p  plan
+			// approvedNow is set when a person's approval is what lets p reach
+			// act: it may have been waited for long enough for the bounds to
+			// have changed (Phase 50).
+			approvedNow bool
 		)
 		if approved := state.takeApproved(); approved != nil {
 			// A loop restored at a checkpoint that has since been approved acts
@@ -255,6 +259,7 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 			// (Phase 40 step 5). Stored as no longer paused before the actions
 			// run, for the reason the approve path below gives (EB-009).
 			ws, p = approved.observed, approved.plan
+			approvedNow = true
 			state.mu.Lock()
 			state.status.Iteration = iter
 			state.status.Paused = false
@@ -344,6 +349,7 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 				state.status.Paused = false
 				state.mu.Unlock()
 
+				approvedNow = true
 				switch decision.Choice {
 				case "reject":
 					s.recordCheckpointTerminal(ictx, state, "rejected_at_checkpoint", decision)
@@ -353,6 +359,8 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 				case "modify":
 					revised, modPaused := s.applyModification(ictx, sc, p, decision)
 					p = revised
+					// A revision that did not pause was decided a moment ago.
+					approvedNow = modPaused
 					if modPaused {
 						// Re-approval required. Wait once more — the
 						// second escalation auto-rejects if it trips again.
@@ -387,6 +395,11 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 			}
 		}
 
+		var recheckErr error
+		if approvedNow && ctx.Err() == nil {
+			recheckErr = sc.recheckApproved(ictx, req.Agent, p)
+		}
+
 		// A stop that arrived while the plan was being made or decided on
 		// starts none of its actions.
 		if ctx.Err() != nil {
@@ -395,8 +408,16 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 			return
 		}
 
-		// The bounds refused the plan, here or in a modify's re-decide: the
-		// run ends at this iteration with nothing carried into act.
+		// Bounds that could not be checked are not acted on.
+		if recheckErr != nil {
+			span.End()
+			s.finalizeLoop(ctx, state, obj, iterations, false, recheckErr)
+			return
+		}
+
+		// The bounds refused the plan, here, in a modify's re-decide or in the
+		// re-check of an approved plan: the run ends at this iteration with
+		// nothing carried into act.
 		state.mu.RLock()
 		refused := state.refused
 		state.mu.RUnlock()
