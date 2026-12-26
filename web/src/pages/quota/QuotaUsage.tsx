@@ -33,6 +33,7 @@ export function QuotaUsage() {
   const usage = useFetch<Usage>(twinID ? `/quota/usage?twin=${encodeURIComponent(twinID)}` : null, [twinID]);
 
   const rows = Object.entries(usage.data?.tiers ?? {}).map(([name, tier]) => ({ name, ...tier }));
+  const noTwins = !twins.loading && !twins.error && (twins.data ?? []).length === 0;
 
   return (
     <>
@@ -59,7 +60,15 @@ export function QuotaUsage() {
         </div>
       )}
 
-      {!twinID && !twins.error && (
+      {twins.loading && <p className="muted" role="status">Loading twins…</p>}
+      {noTwins && (
+        <p className="muted" role="status">
+          No twins yet. Create one on the Twins page, or run{' '}
+          <code>krk twin create --name "Platform team"</code>.
+        </p>
+      )}
+
+      {!twinID && !twins.loading && !twins.error && !noTwins && (
         <p className="muted">
           Pick a twin. Quotas are counted per twin, so there is no deployment-wide answer
           to show here — the limits themselves are under Limits.
@@ -81,7 +90,14 @@ export function QuotaUsage() {
               header: 'Used',
               render: (r) => (
                 <div style={{ minWidth: 160 }}>
-                  <div className="progress">
+                  <div
+                    className="progress"
+                    role="progressbar"
+                    aria-label={`${r.name} used`}
+                    aria-valuenow={Math.min(100, Math.round(r.used * 100))}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
                     <div
                       style={{
                         width: `${Math.min(100, Math.round(r.used * 100))}%`,
