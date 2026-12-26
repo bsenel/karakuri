@@ -80,7 +80,7 @@ func containerCreateCmd(kind, short string, needsOrg bool) *cobra.Command {
 		Use:     "create",
 		Short:   short,
 		Example: containerExample(kind, "create --name %s"),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(c *cobra.Command, _ []string) error {
 			if strings.TrimSpace(name) == "" {
 				return fmt.Errorf("--name is empty; give the %s a name, e.g. `%s`", kind, strings.TrimSpace(containerExample(kind, "create --name %s")))
 			}
@@ -109,6 +109,7 @@ func containerCreateCmd(kind, short string, needsOrg bool) *cobra.Command {
 				return fmt.Errorf("create %s: %s\nRun 'krk %s list' to see the names already taken, or 'krk %s create --help' for the flags", kind, refusal(data, status), kind, kind)
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "%s", createdLine(kind, name, data))
 			return nil
 		},
 	}
@@ -252,6 +253,34 @@ func containerNoun(kind string) string {
 		return "organisation"
 	}
 	return kind
+}
+
+// createdLine says what create made, with the id the server gave it, and the
+// command that usually comes next.
+func createdLine(kind, name string, data []byte) string {
+	line := containerNoun(kind) + " " + name + " created"
+	var created struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(data, &created) == nil && created.ID != "" {
+		line += " with id " + created.ID
+	}
+	switch kind {
+	case "org":
+		line += "; add a team with: krk team create --name <team> --org " + shellWord(name)
+	case "project":
+		line += "; share a twin into it with: krk project add-twin --project " + shellWord(name) + " --twin <twin-id>"
+	}
+	return line
+}
+
+// shellWord quotes a name that a shell would not take as one word, so that a
+// command printed with it can be pasted.
+func shellWord(s string) string {
+	if !strings.ContainsAny(s, " \t\n'\"$`\\;&|<>()*?[]{}#~!") {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // containerExample fills in the Example shared by org, team and project. A
