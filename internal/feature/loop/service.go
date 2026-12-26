@@ -562,7 +562,8 @@ func (s *serviceImpl) ResumeCheckpoint(_ context.Context, checkpointID string, d
 // storing the paused row: the replay planned again, and the older plan's
 // checkpoint would otherwise stay approvable with nobody waiting on it.
 // Checkpoints carry no loop ID, so the scope is the objective. One a loop in
-// this process is waiting at is left open, so that loop is not wedged.
+// this process is waiting at is left open, so that loop is not wedged. So is a
+// quota_tradeoff one, which asks about the deployment and not about a plan.
 // Failures are logged, not returned: the new checkpoint stands either way.
 func (s *serviceImpl) supersedeOpenCheckpoints(ctx context.Context, raised corecheckpoint.Checkpoint) {
 	pending, err := s.store.ListPendingCheckpoints(ctx, raised.TwinID)
@@ -571,7 +572,8 @@ func (s *serviceImpl) supersedeOpenCheckpoints(ctx context.Context, raised corec
 		return
 	}
 	for _, cp := range pending {
-		if cp.ID == raised.ID || cp.ObjectiveID != raised.ObjectiveID || s.waitedOn(cp.ID) {
+		if cp.ID == raised.ID || cp.ObjectiveID != raised.ObjectiveID ||
+			cp.Reason == corecheckpoint.ReasonQuotaTradeoff || s.waitedOn(cp.ID) {
 			continue
 		}
 		if err := s.cpSvc.Supersede(ctx, cp.ID, raised.ID); err != nil {

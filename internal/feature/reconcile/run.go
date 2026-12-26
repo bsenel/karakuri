@@ -276,7 +276,9 @@ func (s *Service) pass(ctx context.Context, id objective.ObjectiveID, forced rec
 
 	// The provider's quota, held the same way as a spent budget (Phase 53
 	// step 4).
-	if held, over := s.quotaDeferral(ctx, obj, started); over {
+	held, over := s.quotaDeferral(ctx, obj, started)
+	s.askAboutQuota(ctx, obj, held, started)
+	if over {
 		resetsAt := *held.window.ResetsAt
 		s.publish(ctx, event.TypeReconcileDeferred, obj, map[string]any{
 			"reason":    held.reason,

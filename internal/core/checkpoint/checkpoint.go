@@ -96,6 +96,11 @@ type Modifications struct {
 	RevisedConfidence *float64 `json:"revised_confidence,omitempty"`
 }
 
+// ReasonQuotaTradeoff is the Reason of the checkpoint that asks about the
+// deployment's provider quota (Phase 53 step 6). It approves no plan, so a
+// newer plan does not supersede it.
+const ReasonQuotaTradeoff = "quota_tradeoff"
+
 // The choices a person can make at a checkpoint.
 const (
 	ChoiceApprove = "approve"

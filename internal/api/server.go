@@ -177,6 +177,7 @@ func NewApp(
 		QuotaReservePriority:     cfg.Reconcile.QuotaReservePriority,
 		QuotaProjectionMargin:    cfg.Reconcile.QuotaProjectionMargin,
 		QuotaShortWindowMaxShare: cfg.Reconcile.QuotaShortWindowMaxShare,
+		QuotaCheckpointAfter:     cfg.Reconcile.QuotaCheckpointAfterDuration(),
 	})
 	// Only with a duration configured: without one no checkpoint carries an
 	// expiry, and the tick stays exactly the tick it was.

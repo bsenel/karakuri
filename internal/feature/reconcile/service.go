@@ -189,6 +189,11 @@ type Service struct {
 	// like quotaOut.
 	quotaHeld map[objective.ObjectiveID]heldStream
 
+	// quotaAskMu makes looking for the quota checkpoint and creating it one
+	// step (Phase 53 step 6). It is apart from mu, which is never held over a
+	// store call.
+	quotaAskMu sync.Mutex
+
 	// sweeper expires unanswered checkpoints on the tick. Nil means expiry is
 	// off, which is what a deployment that configured no duration gets.
 	sweeper CheckpointSweeper

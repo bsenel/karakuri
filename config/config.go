@@ -194,7 +194,9 @@ type ReconcileConfig struct {
 	QuotaShortWindowMaxShare float64 `yaml:"quota_short_window_max_share"`
 
 	// QuotaCheckpointAfter is how long a quota_reserved hold may be expected
-	// to last before the owner is asked about it through a checkpoint.
+	// to last before the owner is asked about it through a checkpoint. The
+	// owner is also asked when the streams at or above the reserve priority are
+	// projected to run out. Empty or 0 asks nothing; negative is refused.
 	QuotaCheckpointAfter string `yaml:"quota_checkpoint_after"`
 }
 
@@ -222,6 +224,11 @@ func (r ReconcileConfig) MaxBackoffDuration() time.Duration {
 // CheckpointTTLDuration is zero when checkpoint expiry is off.
 func (r ReconcileConfig) CheckpointTTLDuration() time.Duration {
 	return parseDurationOr(r.CheckpointTTL, 0)
+}
+
+// QuotaCheckpointAfterDuration is zero when the owner is not asked.
+func (r ReconcileConfig) QuotaCheckpointAfterDuration() time.Duration {
+	return parseDurationOr(r.QuotaCheckpointAfter, 0)
 }
 
 // QuotaConfig configures rate limiting and quotas (ADR 008). Zero values mean
@@ -759,6 +766,9 @@ func validate(cfg *Config) error {
 	}
 	if s := cfg.Reconcile.QuotaShortWindowMaxShare; !(s >= 0 && s <= 1) {
 		return fmt.Errorf("reconcile.quota_short_window_max_share: %v is outside [0,1]", s)
+	}
+	if d, err := time.ParseDuration(cfg.Reconcile.QuotaCheckpointAfter); err == nil && d < 0 {
+		return fmt.Errorf("reconcile.quota_checkpoint_after: %v is negative", d)
 	}
 	return nil
 }
