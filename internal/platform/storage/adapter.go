@@ -350,13 +350,13 @@ type StorageAdapter interface {
 	// supervisor's hot path, run on every tick.
 	ListDueReconcileStates(ctx context.Context, holder string, now time.Time, limit int) ([]reconcile.State, error)
 
-	// PostponeReconcileState moves one objective's next due time, and its next
-	// reconcile time too when reconcileToo is set, to until, which is earlier
-	// than the stored time when a hold ended early. It writes only those
-	// columns, and only while the objective is not paused and no other
+	// PostponeReconcileState moves one objective's next due time to until,
+	// which is earlier than the stored time when a hold ended early, and its
+	// next reconcile time to reconcileAt unless that is nil. It writes only
+	// those columns, and only while the objective is not paused and no other
 	// holder has its lease, so a pause that landed meanwhile is kept. It
 	// reports whether a row was written.
-	PostponeReconcileState(ctx context.Context, objectiveID objective.ObjectiveID, holder string, now, until time.Time, reconcileToo bool) (bool, error)
+	PostponeReconcileState(ctx context.Context, objectiveID objective.ObjectiveID, holder string, now, until time.Time, reconcileAt *time.Time) (bool, error)
 
 	// ClaimReconcileState takes the lease on one objective, returning false
 	// when somebody else holds a live one.

@@ -129,10 +129,10 @@ func (s *GORMStorage) ListDueReconcileStates(ctx context.Context, holder string,
 
 // PostponeReconcileState is a conditional UPDATE of the schedule columns, not a
 // Save: a caller holding a row read earlier must not write it back over a pause.
-func (s *GORMStorage) PostponeReconcileState(ctx context.Context, objectiveID objective.ObjectiveID, holder string, now, until time.Time, reconcileToo bool) (bool, error) {
+func (s *GORMStorage) PostponeReconcileState(ctx context.Context, objectiveID objective.ObjectiveID, holder string, now, until time.Time, reconcileAt *time.Time) (bool, error) {
 	columns := map[string]any{"next_due_at": until.UTC(), "updated_at": now.UTC()}
-	if reconcileToo {
-		columns["next_reconcile_at"] = until.UTC()
+	if reconcileAt != nil {
+		columns["next_reconcile_at"] = reconcileAt.UTC()
 	}
 	res := s.db.WithContext(ctx).
 		Model(&schema.ReconcileStateModel{}).
