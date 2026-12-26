@@ -10,7 +10,7 @@
 | 4 | Competitive teardown (depth) | complete (2026-12-26); windows partly covered and many matrix cells unknown, see "Still thin (part 4)" |
 | 5 | Technical frontier | complete (2026-12-26); every page named in items 1 to 3 was read in whole or part, see "Still thin (part 5)" |
 | 6 | Governance, buying criteria, feasibility | complete (2026-12-26); four candidates assessed by reading code, the rest not; no audit or cost record was read; governance still thin (no agent questionnaire with buyer use, Article 26 only in part from a secondary site), see the two "Still thin (part 6, ...)" lists |
-| 7 | Fit, bets, what changed | not started |
+| 7 | Fit, bets, what changed | partial: B (bets) written; A (fit) and C (what changed) missing |
 | 8 | Proposed phases and sources | not started |
 
 ## Method
@@ -924,6 +924,80 @@ All read on 2026-12-26 at commit `eaff01f`, by line ranges or by search, not nec
 ## Fit and bets
 
 <!-- p7a:start -->
+### B. Bets and ranking
+
+This ranking reasons over parts 1 to 6. No web page was read for it. Nothing was built or run.
+
+No earlier part is empty. All are complete with thin spots. Three limits matter here. No audit log or cost record was read (part 6). Only four candidates had their code read (part 6). Governance is thin (part 6). So a candidate "not assessed" is HOLD at most.
+
+"Org" means an independent organisation or project in the named sources. A count is not a measurement of demand.
+
+**PROPOSE: 2 of a possible 5.** The evidence supports no more.
+
+| Rank | Candidate | Kind | Primary sources; orgs | In the code | First slice | Verdict |
+|---|---|---|---|---|---|---|
+| 1 | Call a model only for a decision, with only what the step needs | DEMAND (the owner's) | Owner, 2026-12-26; antfarm #32, openclaw #186683 (part 2 item 2); claude-code #95305 (part 4). 3 projects besides the owner | Read (part 6 candidate 1) | A record per model call | **PROPOSE** |
+| 2 | Say "unknown" when an action's outcome is unknown | DEMAND | openai-agents-python #6735 asks for "unknown": 1 org. Wrong outcomes more widely: n8n 313040, adk-python #8210, agent-framework #10756: 4 orgs in all | Read (part 6 candidate 2) | One typed field, the audit row, the judge's line | **PROPOSE** |
+| 3 | A missed or dead trigger is noticed | DEMAND | n8n 314412; LaunchDarkly blog. 2 orgs | Not assessed | Not sized; a code reading | HOLD |
+| 4 | A delegated CLI's own shell stays inside what was asked | DEMAND | codex #59060 (1 org); PocketOS by press only | Not assessed | A code reading | HOLD |
+| 5 | Test the reviewer with planted defects | FRONTIER BET | arXiv 2508.19461. 1 | Not assessed; EB-018 is nearby | 1 day, 10 planted defects | HOLD |
+| 6 | Show that the audit log was not changed | FRONTIER BET | NIST concept paper, an open question. 1 | Read (part 6 candidate 4) | Insert-only write | HOLD |
+| 7 | An unanswered approval is not a refusal | DEMAND | agent-framework #9656. 1 org, fixed there | Not assessed | A code reading | HOLD |
+| 8 | Keep users' sessions apart | DEMAND | agent-framework #10681, #10684, one author. 1 org | Not assessed | A code reading | HOLD |
+| 9 | Evict finished steps from context without a model call | FRONTIER BET | arXiv 2606.11213. 1 | Not assessed | 1 day offline replay | HOLD; reopen after rank 1's record |
+| 10 | Revoke one agent's authority while the process runs; show who used an approver's account | DEMAND (inferred from texts; no buyer seen) | AI Act 14 and 26 (26 by a secondary site), FSB | Partly seen (part 6 table); not assessed | Not sized | HOLD |
+| 11 | pass^k by run length (11-29) | FRONTIER BET | arXiv 2603.29231, 2604.11978, not re-read | Not assessed | Read own transcripts | HOLD |
+| 12 | Delegation recorded in the audit row (11-29 rank 5) | FRONTIER BET | An IETF draft, not re-read. 1 | A slice was sketched on 2026-12-06; not re-read | An audit field | HOLD |
+| 13 | Rewind a delivered change (11-29 rank 9) | DEMAND | No source re-read | Nothing built (11-29) | Not sized | HOLD |
+
+#### Rank 1: call a model only for a decision. PROPOSE
+
+- **Support.** The owner asked for one such phase on 2026-12-26. Observed in code (part 6): a scheduled pass calls the planner even when nothing changed and `has_work` is false. A reflexion agent adds a critique and a revision. The planner is sent the whole objective and the whole capability catalogue.
+- **The threads support the idle half only, and weakly.** antfarm #32 (empty polls) and openclaw #186683 (heartbeats rewrite the cache) have 0 and 1 reactions. claude-code #95305 has 0. The figures are the users' own. openclaw #2254 is about context growth. codex #14593 (307 reactions) is about quota use in general, not idle calls.
+- **Missing.** No count of idle calls and no context size could be read. So the value is **not known**. The first step has to be the measurement.
+- **Smallest steps that remove the largest part.** The order is **inferred** until step 1 has numbers.
+  1. Record every call in the server: objective, loop, iteration, kind, bytes sent, and input, cache and output tokens. An unreported field is "unknown", not 0. This removes nothing. It decides the order of the rest.
+  2. Start no loop on a scheduled pass when nothing drifted, no environment is blind, an environment reports `has_work` false and none reports true, and nothing waits. Only three environments report `has_work`. The review stream gains nothing until one of its environments does.
+  3. Cut the planner's prompt to the step: first the capability catalogue, then the objective JSON.
+  4. Only if the record shows they matter: critique and revision calls, judge calls, and the coding agent's own usage.
+- **Neighbours to cite, not repeat.** EB-020: the server hands audit rows to agents that have no `krk` session. So the measurement runs in the server or an operator command. EB-016 handles the review criterion, not the call. Phase 53 plans quota and could read the record.
+- **Expected value.** Inferred: the highest here. The owner wants it, the gap is in the code, and step 1 is small.
+- **Wrong if** the record shows that passes with nothing to do are a small share of tokens (say under 5%), and that Karakuri's prompt text is small next to what the CLI adds itself. Then steps 2 and 3 save little.
+
+#### Rank 2: an "unknown" outcome. PROPOSE
+
+- **Support.** #6735 was read in full: check the outcome before retrying a cancelled tool. Observed in code: `ActionResult` has `Success`, `Error` and `Errored`, and no "unknown".
+- **Weak side.** The threads have 0 reactions. Only one org asks for "unknown" by name. The other three show outcomes recorded wrongly. #10756 is AI-assisted and unanswered. No repeated side effect was seen on this deployment.
+- **Expected value.** Inferred: moderate. The slice is small. It guards the claim that the record says what happened, and that a write is not blindly done twice.
+- **First slice.** As part 6 candidate 2. No automatic retry rule.
+- **Wrong if** no write adapter can tell "did not happen" from "do not know", or if every write is safe to repeat.
+
+#### Ranks 3 to 13: what would prove each wrong
+
+- 3: a dead trigger already shows as blind (ADR 026). It is the first HOLD that one code reading could raise.
+- 4: the delegated shell is already bounded.
+- 5: the catch rate does not change with the reviewer's scaffold.
+- 6: no reviewer or buyer ever asks. Insert-only writes could be a backlog entry instead.
+- 7 and 8: the code already behaves.
+- 9: lost cache reads cost more than the tokens removed.
+- 10: no deployment here is ever high-risk under the AI Act. That was not decided.
+- 11: Karakuri's transcripts show no decay.
+- 12: no delegate ever exists (Phase 49 stops them).
+- 13: nobody asks to undo a delivery.
+
+#### DROP
+
+| Candidate | Why |
+|---|---|
+| Re-check an approval when the action runs (part 6 candidate 3); refuse a bare resume | Phase 50 (Planned) covers the first. 11-29 folded the second into it |
+| One deadline on a model call; audit row records the model that answered | Phases 51 and 52 (Planned) |
+| A rule per risky action; stop any run; permissions of subagents | Phases 35, 46, 37 and 49 (Completed) and 50. A second cancel during cleanup (adk-python #8106) is a test to write, not a phase |
+| Count cached tokens apart (part 5 bet 1) | Inside rank 1, step 1 |
+| Tool failure read as success (11-29) | Merged into rank 2. Whether a nonzero exit is recorded as failed is still unchecked |
+| Pin the OTel GenAI version (11-29 rank 8) | Too small for a phase; fold into Phase 52 |
+| Revocation cascades; CIMD for MCP (11-29 ranks 6, 7) | Nothing to build until a delegate holds a credential or a server asks for OAuth |
+| Batch for deferred work; cryptographic agent identity; full trail of prompt sources; approver competence and review quality; which events AI Act 12(2) needs | No measured work, no read source, or no buyer. The last three are questions, not features yet |
+| Fewer approval prompts; per-run money budget; Windows sandbox | One org each (11-29); budget per objective is built (Phase 23); the sandbox is out of scope |
 <!-- p7a:end -->
 
 ## What changed since the last report
