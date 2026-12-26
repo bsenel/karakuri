@@ -82,7 +82,7 @@ export function CheckpointsPage() {
       </p>
 
       {err && <p className="pill red" role="alert">{err}</p>}
-      {err && (!loaded || stale !== null) &&<p><button onClick={retry}>Retry</button></p>}
+      {err && (!loaded || stale !== null) && <p><button onClick={retry}>Retry</button></p>}
       {decided && <p className="muted small" role="status">{decided}</p>}
 
       <div className="col" style={{ marginTop: 16 }}>
