@@ -6,7 +6,9 @@ package loop
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -110,10 +112,13 @@ type recheckRun struct {
 }
 
 // waitingInProcess runs a loop, in this process, up to its checkpoint.
-func waitingInProcess(t *testing.T, maxIter int) *recheckRun {
+func waitingInProcess(t *testing.T, maxIter int, setup ...func(*serviceImpl)) *recheckRun {
 	t.Helper()
 	svc, _, obj := traceLoopFixture(t)
 	svc.tracer = nil
+	for _, f := range setup {
+		f(svc)
+	}
 	provider, env := planProcess(t, svc, shownPlan)
 	svc.domReg = recheckRegistry(t,
 		agentWithID(wideAgentID, wideBounds()),
@@ -363,6 +368,38 @@ func TestApprovedRecheckDoesNotEscalateAgain(t *testing.T) {
 		r.resolve(t, corecheckpoint.ChoiceApprove, "")
 		assertRanOnce(t, r)
 	})
+}
+
+// unreadableStore fails to read objectives once broken is set.
+type unreadableStore struct {
+	storage.StorageAdapter
+	broken atomic.Bool
+}
+
+func (s *unreadableStore) GetObjective(ctx context.Context, id objective.ObjectiveID) (objective.Objective, error) {
+	if s.broken.Load() {
+		return objective.Objective{}, errors.New("store is unreadable")
+	}
+	return s.StorageAdapter.GetObjective(ctx, id)
+}
+
+// Bounds that could not be checked are not acted on.
+func TestApprovedRecheckUnreadableObjectiveStopsTheAct(t *testing.T) {
+	store := &unreadableStore{}
+	r := waitingInProcess(t, 2, func(svc *serviceImpl) {
+		store.StorageAdapter = svc.store
+		svc.store = store
+	})
+	store.broken.Store(true)
+	r.resolve(t, corecheckpoint.ChoiceApprove, "")
+
+	st := r.ended(t)
+	if ran := r.env.actions(); len(ran) != 0 {
+		t.Errorf("%d action(s) ran under bounds that could not be checked, want none", len(ran))
+	}
+	if st.Outcome != coreloop.RunErrored || !strings.Contains(st.Error, "store is unreadable") {
+		t.Errorf("outcome = %q, error = %q, want the run errored with the read's error", st.Outcome, st.Error)
+	}
 }
 
 // The refusal is on the record, and told apart from a refusal at planning time,
