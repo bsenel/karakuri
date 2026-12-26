@@ -59,6 +59,8 @@ const (
 	// It is published separately from the reconcile that caused it because a
 	// change in what Karakuri may do to the world is worth its own line.
 	TypeAutonomyChanged = "autonomy_changed"
+	// TypeQuotaReturned is the provider's quota back for a stream it held.
+	TypeQuotaReturned = "quota_returned"
 )
 
 type Event struct {

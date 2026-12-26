@@ -134,6 +134,13 @@ projected to use at least 1 less `quota_projection_margin` (0.05) of itself
 (`quota_reserved`). A held pass is not a failure, and writes a
 `quota_deferral` audit row. An unknown quota holds nobody.
 
+A held stream continues without anyone reminding it. Its next reconcile is
+stored as the reset time, whether a window held it or the coding agent refused
+a pass for quota (`waiting_for_quota`, which holds every stream). If the
+provider gave no time, one stream probes again after 15 minutes. After a
+refusal the highest-priority waiting stream goes first and the rest follow by
+priority. A `quota_returned` event says which streams are no longer held.
+
 Configure the ceilings in `reconcile:` (see [config/default.yaml](config/default.yaml));
 `reconcile.enabled: false` is the kill switch. Design rationale in
 [ADR 015](docs/adr/015-standing-objectives-and-reconciliation.md).
