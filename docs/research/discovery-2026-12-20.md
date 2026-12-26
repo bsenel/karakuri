@@ -10,7 +10,7 @@
 | 4 | Competitive teardown (depth) | complete (2026-12-26); windows partly covered and many matrix cells unknown, see "Still thin (part 4)" |
 | 5 | Technical frontier | complete (2026-12-26); every page named in items 1 to 3 was read in whole or part, see "Still thin (part 5)" |
 | 6 | Governance, buying criteria, feasibility | complete (2026-12-26); four candidates assessed by reading code, the rest not; no audit or cost record was read; governance still thin (no agent questionnaire with buyer use, Article 26 only in part from a secondary site), see the two "Still thin (part 6, ...)" lists |
-| 7 | Fit, bets, what changed | partial: B (bets) written; A (fit) and C (what changed) missing |
+| 7 | Fit, bets, what changed | complete (2026-12-26) |
 | 8 | Proposed phases and sources | not started |
 
 ## Method
@@ -924,6 +924,36 @@ All read on 2026-12-26 at commit `eaff01f`, by line ranges or by search, not nec
 ## Fit and bets
 
 <!-- p7a:start -->
+### A. Fit
+
+The strong and weak lines are inferred. Each is tied to a source or file. "Would not want it" is our reading. No person in any segment was asked. No file was run.
+
+**(a) A team that ran an agent in an incident or on call. Fit: not shown.**
+
+- Strong: a bound per action and a human checkpoint match what Kiro describes: read-only by default, a rule per action (part 1 (a)). A stop route exists (Phase 37; `internal/api/server.go:451`), which answers PagerDuty's "kill switch from day one".
+- Weak: the 2026-11-22 matrix, as cited on 11-29, showed no incident path and no paging integration. No missed-trigger check was looked for (rank 3).
+- Irrelevant: for a team that only wants read-only triage, the checkpoints and bounds add little.
+- Would not want it: PagerDuty sells the agent inside the incident tool (part 4 (d)). Karakuri would be a second place to look and approve. No responder has been found who describes an agent that acted (nine cycles).
+
+**(b) Product teams and enterprises. Fit: partial.**
+
+- Strong: LaunchDarkly built a standing trigger, a validator, a scope bound and a human on the merge by hand (part 1 (b)). Karakuri has these as parts (`internal/feature/reconcile`, `AuthorityBounds` in `internal/core/agent/agent.go:37`). SSO is documented (`README.md:578`).
+- Weak: LaunchDarkly reports trigger failures, and Karakuri's handling of a dead trigger was not checked. Snowflake's job was adoption of an assistant, gated on usage and accuracy, not on authority.
+- Would not want it: a team can build the parts it needs on tools it already has. Codex and the Agents SDK have permissions and approvals (part 3 (c)). LangGraph has interrupts (part 3 (a)). Idle and context cost is not measured here (part 6).
+
+**(c) Self-hosting operators. Fit: plausible, not shown.**
+
+- Strong: the server is self-hosted (Phase 5, `deploy/Chart.yaml`). An outside check of outcomes is what posters in n8n 313040 ask for, and verify is meant to give it (part 1 (c)).
+- Weak: no poster says they run an unattended agent. Whether reconcile reports a missed pass was not checked. A scheduled pass can call a model with nothing to do (part 6).
+- Would not want it: Temporal has years of open server releases (part 3 (b)). An operator who only wants to know a workflow failed needs monitoring, not an agent platform. An operator paying for their own tokens would not want idle calls.
+
+**(d) Regulated organisations. Fit: parts exist, demand not seen.**
+
+- Strong: stop, approval triggers, a named approver and an export exist (part 6 table; `internal/feature/audit/export.go:122`). These match themes in FSB p.49 to 52 and AI Act 12 and 14.
+- Weak: no tamper evidence was found. The export cannot show who operated an account (`README.md:525`). The log period in Article 26(6) is unread.
+- Irrelevant: most software-operations uses are probably not high-risk, so the AI Act articles read would bind nobody (part 6, inferred).
+- Would not want it: no certification, no real questionnaire was checked against it, and unchanged logs cannot be proved. No regulated organisation's own account exists in these reports (eight cycles).
+
 ### B. Bets and ranking
 
 This ranking reasons over parts 1 to 6. No web page was read for it. Nothing was built or run.
@@ -1003,6 +1033,50 @@ No earlier part is empty. All are complete with thin spots. Three limits matter 
 ## What changed since the last report
 
 <!-- p7b:start -->
+Compared with the findings and "still thin" lists of the eight earlier reports, found by search. They were skimmed, not read in full.
+
+**Confirmed.**
+
+- Outcomes recorded wrongly recur (11-29: two orgs). Now four, all with weak counts (part 2 item 1).
+- Approval and resume trouble recurs. agent-framework #9656 adds expiry (part 2 item 5).
+- The merged phases were built: the nine proposed up to 2026-11-08 are Completed, and Phases 50 to 52 are Planned (part 1).
+- Regulated organisations and first-hand incident accounts remain missing (part 1).
+
+**Contradicted or narrowed.**
+
+- 11-29 said no new phase passes the bar. Two now get PROPOSE. One rests on the owner's request, the other on new threads and a new code reading.
+- 11-29 gave no fit for product teams ("not attempted"). Part 1 (b) now supports a partial one.
+- 11-29 noted 630 and 440 as reactions on codex #14593 and #59060. They are comment counts (part 2).
+- 11-29 said Karakuri is pre-alpha. Phase 47 is now Completed.
+
+**Thin spots now filled.**
+
+- AI Act Article 113 dates: read from the Commission's service desk page, as an extract (part 6). The amending regulation is still unread.
+- NIST: one concept paper read. FSB: the PDF opened, in part (part 6).
+- Self-hosting of n8n posters: now stated by three people (part 1 (c)). Filled for that question only.
+- Product teams and enterprises: partly filled (part 1 (b)).
+- microsoft/agent-framework sweep: done (part 2 item 5).
+
+**Thin spots still open.** Counts are the earlier report's count plus one for this cycle.
+
+| Thin spot | Cycles |
+|---|---|
+| Incident account by the team that ran the agent | 9 |
+| Regulated organisation, agent acting on its own authority | 8 |
+| Self-hoster who runs an unattended agent | 8 |
+| Rewind: no source re-read, no feasibility row | 6 |
+| Durable state across a cancel, second organisation (#6735 helps; adk-python #8106 is about cleanup) | 4 |
+| "Nobody can read all these outputs": not searched | 4 |
+| A talk with a transcript | 4 |
+| Per-run money budget asked by users (codex #62694 unread) | 3 |
+
+**New.**
+
+- The owner's request to call a model only for a decision, and the code reading behind it (part 6).
+- Users complaining of idle wake-ups: antfarm, openclaw, claude-code (parts 2 and 4). Low counts.
+- A request for an explicit "unknown" tool outcome (openai-agents-python #6735).
+- PagerDuty, Auth0 and Claude Code were compared (part 4).
+- Inferred: CLI cached tokens may be missing from Karakuri's totals. No reply was captured (parts 5 and 6).
 <!-- p7b:end -->
 
 ## Proposed phases
