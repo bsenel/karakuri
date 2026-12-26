@@ -146,9 +146,10 @@ func (c *ClaudeCode) Stream(ctx context.Context, in DelegateInput) (<-chan Deleg
 		args = append(args, in.Prompt)
 
 		in.providerEnv = claudeEnv
+		var said strings.Builder
 		exitCode, stderr, err := runStreaming(ctx, in, c.bin, args, func(line string) {
 			c.observeRateLimit(line)
-			parseClaudeStreamLine(line, ch)
+			parseClaudeStreamLine(line, &said, ch)
 		})
 
 		if err != nil {
@@ -242,7 +243,10 @@ func withOutputTail(err error, output string) error {
 	return fmt.Errorf("%w; last output: %s", err, tail)
 }
 
-func parseClaudeStreamLine(line string, ch chan<- DelegateChunk) {
+// said holds the assistant text of the run so far: each block starts on a line
+// of its own, and the closing result, which repeats the last one, is not
+// emitted again.
+func parseClaudeStreamLine(line string, said *strings.Builder, ch chan<- DelegateChunk) {
 	line = strings.TrimSpace(line)
 	if line == "" {
 		return
@@ -263,7 +267,12 @@ func parseClaudeStreamLine(line string, ch chan<- DelegateChunk) {
 			switch block.Type {
 			case "text":
 				if block.Text != "" {
-					ch <- DelegateChunk{Kind: "text", Content: block.Text}
+					text := block.Text
+					if s := said.String(); s != "" && !strings.HasSuffix(s, "\n") {
+						text = "\n" + text
+					}
+					said.WriteString(text)
+					ch <- DelegateChunk{Kind: "text", Content: text}
 				}
 			case "tool_use":
 				ch <- DelegateChunk{Kind: "tool_use", Tool: &ToolUse{
@@ -284,9 +293,9 @@ func parseClaudeStreamLine(line string, ch chan<- DelegateChunk) {
 			}
 		}
 	case "result":
-		// Final summary line — already accumulated via "assistant" text blocks,
-		// but emit explicitly so callers don't depend on internal accumulation.
-		if evt.Result != "" {
+		// The closing line repeats the last assistant text; emitted only when
+		// it says something no assistant block did, as a refusal to run does.
+		if evt.Result != "" && !strings.HasSuffix(strings.TrimSpace(said.String()), strings.TrimSpace(evt.Result)) {
 			ch <- DelegateChunk{Kind: "text", Content: evt.Result}
 		}
 	}

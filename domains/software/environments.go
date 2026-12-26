@@ -973,7 +973,7 @@ const (
 
 func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
 	if a.CapabilityID == CapJudgeDiff {
-		return e.judgeDiff(ctx, a), nil
+		return e.judgeDiff(ctx, a)
 	}
 	if e.cli == nil || !e.cli.Active() {
 		return noopAct(a), nil

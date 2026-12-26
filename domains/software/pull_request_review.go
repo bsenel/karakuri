@@ -50,14 +50,18 @@ func pullRequestReviewAgent() agent.Definition {
 		Domain: "software",
 		Capabilities: []capability.CapabilityID{
 			"software.verify.run_tests", "software.verify.lint", "software.act.shell_exec", CapPostReview,
+			CapJudgeDiff,
 		},
 		ReasoningStrategy: agent.ReasoningReflexion,
 		Authority: agent.AuthorityBounds{
 			MaxAutonomousActions: 10,
-			CanDelegate:          false,
-			CanModifyObjective:   false,
-			ConfidenceThreshold:  0.8,
-			ActionLimits:         reviewActionLimits(),
+			// The owner's decision of 2026-12-25 (EB-018): the reviewer may hand a
+			// diff to one read-only agent through judge_diff, and nothing else;
+			// the coding capabilities stay refused below.
+			CanDelegate:         true,
+			CanModifyObjective:  false,
+			ConfidenceThreshold: 0.8,
+			ActionLimits:        reviewActionLimits(),
 		},
 		Memory: agent.MemoryConfig{SemanticEnabled: true},
 	}
