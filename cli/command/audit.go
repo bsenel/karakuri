@@ -32,9 +32,10 @@ func auditCmd() *cobra.Command {
 		Long: `Reads tool_events filtered by kind, objective, agent, or
 bounds-violation status, or by what produced the decision: the provider
 and model that drafted the plan, and the template the objective was
-created from. Each row lists its provider, model, template_id and
-autonomy_rung where one was recorded. Default is the 50 most recent
-entries across all kinds.
+created from. Each row lists its provider, model, answered_model,
+template_id and autonomy_rung where one was recorded. model is the id
+that was requested and answered_model the id the response named.
+Default is the 50 most recent entries across all kinds.
 
 Kinds: execute, escalation, approval, modification, rejection,
 authz_denied, promotion, demotion, stop, baseline, target, measurement,

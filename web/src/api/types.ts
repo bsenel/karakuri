@@ -296,6 +296,11 @@ export interface AuditEvent {
   approver?: string;
   bounds_violation?: boolean;
   payload_json?: string;
+  provider?: string;
+  // The model id that was requested, and the one the provider's response
+  // named; either is absent when unknown.
+  model?: string;
+  answered_model?: string;
   created_at: string;
 }
 

@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"regexp"
@@ -21,8 +22,9 @@ import (
 // env-var API key, apiKeyHelper). When neither path is wired, Available()
 // returns false and Complete() returns a clear error.
 type ClaudeProvider struct {
-	model llms.Model
-	cli   *claudeCLI // non-nil when the CLI fallback is wired
+	model   llms.Model
+	modelID string     // the id the API path requests
+	cli     *claudeCLI // non-nil when the CLI fallback is wired
 }
 
 // ClaudeOption configures NewClaudeProvider.
@@ -65,16 +67,18 @@ func NewClaudeProvider(opts ...ClaudeOption) (*ClaudeProvider, error) {
 		// so pointing both at one gateway takes a single setting. The client
 		// stamps the customer header per call, which is how the gateway
 		// attributes spend to a twin without anything being provisioned.
+		client := &http.Client{}
 		if base := os.Getenv("ANTHROPIC_BASE_URL"); base != "" {
-			opts = append(opts,
-				anthropic.WithBaseURL(base),
-				anthropic.WithHTTPClient(WithCustomerAttribution(nil, customerPrefix)))
+			opts = append(opts, anthropic.WithBaseURL(base))
+			client = WithCustomerAttribution(client, customerPrefix)
 		}
+		client.Transport = newAnsweredModelTransport(client.Transport, "model")
+		opts = append(opts, anthropic.WithHTTPClient(client))
 		model, err := anthropic.New(opts...)
 		if err != nil {
 			return nil, err
 		}
-		return &ClaudeProvider{model: model}, nil
+		return &ClaudeProvider{model: model, modelID: o.model}, nil
 	}
 	// No API key — try the CLI fallback.
 	if path, err := exec.LookPath("claude"); err == nil {
@@ -85,6 +89,10 @@ func NewClaudeProvider(opts ...ClaudeOption) (*ClaudeProvider, error) {
 }
 
 func (c *ClaudeProvider) Name() string { return "claude" }
+
+// Model is the model id a call requests. It is empty on the CLI fallback,
+// which is not told which model to use.
+func (c *ClaudeProvider) Model() string { return c.modelID }
 
 func (c *ClaudeProvider) Available(_ context.Context) bool {
 	return c.model != nil || c.cli != nil
@@ -107,6 +115,7 @@ func (c *ClaudeProvider) AsLLM() llms.Model { return c.model }
 func (c *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (CompletionResponse, error) {
 	if c.model != nil {
 		prompt := req.SystemPrompt + "\n\n" + lastUserMessage(req.Messages)
+		ctx, answered := captureAnsweredModel(ctx)
 		resp, err := llms.GenerateFromSinglePrompt(ctx, c.model, prompt,
 			llms.WithTemperature(req.Temperature),
 			llms.WithMaxTokens(req.MaxTokens),
@@ -114,7 +123,7 @@ func (c *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (C
 		if err != nil {
 			return CompletionResponse{}, classifyClaudeError(err)
 		}
-		return CompletionResponse{Content: resp, TokensUsed: len(resp) / 4}, nil
+		return CompletionResponse{Content: resp, TokensUsed: len(resp) / 4, AnsweredModel: *answered}, nil
 	}
 	if c.cli != nil {
 		return c.cli.complete(ctx, req)

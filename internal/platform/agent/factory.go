@@ -107,8 +107,9 @@ func (a *karakuriAgent) Run(ctx context.Context, input coreagent.Input) (coreage
 		// Who served it, so the spend can be attributed. The model name is the
 		// adapter's own — a provider that serves several reports which one it
 		// used, and one that serves a single model reports that.
-		Provider: a.provider.Name(),
-		Model:    modelOf(a.provider),
+		Provider:      a.provider.Name(),
+		Model:         model,
+		AnsweredModel: resp.AnsweredModel,
 	}, nil
 }
 

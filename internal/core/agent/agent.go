@@ -88,6 +88,9 @@ type Output struct {
 	// a model.
 	Provider string
 	Model    string
+	// AnsweredModel is the model id the provider's response named, empty when
+	// it named none; Model is the one that was requested.
+	AnsweredModel string
 }
 
 type OutputChunk struct {

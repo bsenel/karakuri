@@ -134,6 +134,7 @@ type ExportRow struct {
 	BoundsViolation   bool            `json:"bounds_violation"`
 	Provider          string          `json:"provider"`
 	Model             string          `json:"model"`
+	AnsweredModel     string          `json:"answered_model"`
 	TemplateID        string          `json:"template_id"`
 	AutonomyRung      string          `json:"autonomy_rung"`
 	AgentDefinitionID string          `json:"agent_definition_id"`
@@ -406,7 +407,8 @@ func exportRow(ev storage.ToolEvent) ExportRow {
 		AgentID: ev.AgentID, Capability: ev.Capability, Adapter: ev.Adapter, Success: ev.Success,
 		Confidence: ev.Confidence, EscalationReason: ev.EscalationReason, Approver: ev.Approver,
 		BoundsViolation: ev.BoundsViolation, Provider: ev.Provider, Model: ev.Model,
-		TemplateID: ev.TemplateID, AutonomyRung: ev.AutonomyRung,
+		AnsweredModel: ev.AnsweredModel,
+		TemplateID:    ev.TemplateID, AutonomyRung: ev.AutonomyRung,
 		Payload: canonicalJSON(ev.PayloadJSON),
 	}
 	var p struct {
