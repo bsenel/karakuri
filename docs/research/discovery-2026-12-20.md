@@ -6,7 +6,7 @@
 |------|-------|--------|
 | 1 | Users and jobs, state of earlier reports | complete (2026-12-20); all four items still partly thin |
 | 2 | What users ask for and complain about | complete (2026-12-26); several threads read only in part, see "Still thin (part 2)" |
-| 3 | Competitive teardown (breadth) | not started |
+| 3 | Competitive teardown (breadth) | partial: LangGraph with LangSmith written; Temporal, Codex and Agents SDK missing |
 | 4 | Competitive teardown (depth) | not started |
 | 5 | Technical frontier | not started |
 | 6 | Governance, buying criteria, feasibility | not started |
@@ -340,6 +340,28 @@ The rank is a judgement from the number of independent organisations or projects
 ## Competitive teardown
 
 <!-- p3:start -->
+Third pass on these products. Part 3 of the report of 2026-11-29 is not repeated here. Grades as in Method. All web pages were read through a web-fetch subagent, which returns extracts. A quote marked [Q] is one it gave as the page's own words. Nothing was tested.
+
+### (a) LangGraph with LangSmith
+
+**Covered.** Releases: 2026-10-12 to 11-12 and 12-12 to 12-22. NOT read: 2026-06-26 to 10-11 and 11-13 to 12-11 (the last report had a few bullets from 11-14 to 12-01). LangSmith changelog: 2026-11-30 to 12-14 in the page's words (11-30 to 12-07 in part), 11-09 to 11-29 as headings only; nothing before 11-09.
+
+**Shipped.** Observed:
+
+- 10-12 to 10-23: thread priority in the SDK; a `prune` call on the Postgres checkpoint saver. [E]
+- 10-26, langgraph 1.2.18: delta snapshots every 100 updates instead of 1000. A behaviour change. [E]
+- 11-05, langgraph 1.2.20: "add a strict resume mode that refuses stale interrupt answers" and "give each interrupt() in a task its own id"; sdk 0.4.13 "add cancel_reason to Run"; 11-06 `strict_resume` on runs. [Q]
+- 12-14, checkpoint 4.4.0: "add transcript storage to the saver interface". [Q]
+- 12-16, langgraph 1.3.4: "deprecate `step_timeout` on `invoke()` and `stream()`". [Q]
+- LangSmith, 11-30 to 12-14: env vars marked secret or plain; custom hostnames on Azure and GCP; older stream endpoints deprecated; v1 API removal moved to 2027-02-15; sandbox callback keys on their own JWKS. [E]
+
+**Does that Karakuri does not.** Observed: it refuses a stale answer to an interrupt (1.2.20). Karakuri has the same ground as Phase 50 in `docs/roadmap.md`, planned. It records why a run was cancelled (`cancel_reason`); Phase 37 (completed) covers stopping a run, and whether it stores a reason was not checked. A hosted deployment service with custom hostnames: nothing read about an equal in Karakuri's README.
+
+**Does that it does not.** Inferred, from absence in what was read: nothing read about authority bounds written into the request, provenance on observations, or standing objectives with success criteria. It has cron jobs, which are schedules, not objectives.
+
+**Complaints.** Observed: langchain-ai/langgraph #3716, "SSL error: bad length" on Postgres checkpoint writes. Open, opened 2025-03-06, updated 2026-08-17, 53 comments, 12 thumbs-up. PARTIAL read: about 20 comments verbatim (March to May 2025), then a summary; the summary counted 34 comments against 53 in the metadata, and that was not reconciled. One user: "making it almost impossible to build prod systems as connections fail seemingly at random" [Q] (2025-07-02, from the summarised part, as the relay quoted it). Another says the cause "is unrelated to LangGraph" [Q]. No maintainer answer was seen. Inferred: a durable store that fails at random removes the reason to have one. It is one old thread and weak evidence of demand today.
+
+**When nothing has happened.** Observed, interrupts page: "Graph waits indefinitely until you resume execution with a response." [Q] Nothing read says a model is called while it waits. On resume, the node runs again from its start, "so any code before the [interrupt] runs again" [Q]; a model call placed there is paid twice. Observed, cron page: each firing sends "the same input" [Q] to a thread, and the page warns "Otherwise you could rack up unwanted API charges to the LLM!" [Q] (the relay gave the warning without the sentence before it). Inferred: a schedule runs the graph whether or not anything changed, so any model call in the graph happens every time. Nothing read describes a check for change first. Karakuri's Phase 20 makes no model call when nothing changed (per the item 2 table of part 2).
 <!-- p3:end -->
 <!-- p4:start -->
 <!-- p4:end -->
