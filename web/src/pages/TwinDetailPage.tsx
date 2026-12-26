@@ -8,6 +8,12 @@ import type { HealthAdapter, HealthResponse, Twin } from '@/api/types';
 // editor for adapter bindings (slot → instance) that PUTs to /twins/:id/bindings.
 export function TwinDetailPage() {
   const { id = '' } = useParams();
+  // Keyed by id, so another twin starts from clean state and is never shown, or
+  // saved over, with this one's data.
+  return <TwinDetail key={id} id={id} />;
+}
+
+function TwinDetail({ id }: { id: string }) {
   const [twin, setTwin] = useState<Twin | null>(null);
   const [adapters, setAdapters] = useState<HealthAdapter[]>([]);
   const [err, setErr] = useState<string | null>(null);
