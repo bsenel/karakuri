@@ -72,7 +72,7 @@ var reviewedLoopCapabilities = []string{
 	"software.verify.alerts_resolved", "software.verify.ci_green", "software.verify.cli_startup_ms",
 	"software.verify.cost_per_pass", "software.verify.coverage", "software.verify.error_rate",
 	"software.verify.escalation_approval_rate", "software.verify.flaky_tests", "software.verify.lint",
-	"software.verify.p95_latency_ms", "software.verify.paths_declared", "software.verify.review",
+	"software.verify.p95_latency_ms", "software.verify.paths_declared", "software.verify.prs_reviewed", "software.verify.review",
 	"software.verify.run_tests", "software.verify.stream_pr", "software.verify.tech_lead_review",
 	"software.verify.web_bundle_bytes",
 }
