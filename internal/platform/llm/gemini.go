@@ -22,6 +22,9 @@ type GeminiProvider struct {
 	cli   *geminiCLI // non-nil when the CLI fallback is wired
 }
 
+// geminiModel is the model the API path requests.
+const geminiModel = "gemini-1.5-pro"
+
 // geminiBaseTransport carries the Gemini API traffic under the thought-signature
 // transport. nil means http.DefaultTransport; tests point it at a local server.
 var geminiBaseTransport http.RoundTripper
@@ -34,8 +37,9 @@ func NewGeminiProvider() *GeminiProvider {
 	if apiKey != "" {
 		model, err := googleai.New(context.Background(),
 			googleai.WithAPIKey(apiKey),
-			googleai.WithDefaultModel("gemini-1.5-pro"),
-			googleai.WithHTTPClient(&http.Client{Transport: newThoughtSignatureTransport(geminiBaseTransport)}),
+			googleai.WithDefaultModel(geminiModel),
+			googleai.WithHTTPClient(&http.Client{Transport: newAnsweredModelTransport(
+				newThoughtSignatureTransport(geminiBaseTransport), "modelVersion")}),
 		)
 		if err == nil {
 			return &GeminiProvider{model: model}
@@ -50,8 +54,14 @@ func NewGeminiProvider() *GeminiProvider {
 
 func (g *GeminiProvider) Name() string { return "gemini" }
 
-// Model is the model id a call requests.
-func (g *GeminiProvider) Model() string { return "" }
+// Model is the model id a call requests. It is empty on the CLI fallback,
+// which is not told which model to use.
+func (g *GeminiProvider) Model() string {
+	if g.model == nil {
+		return ""
+	}
+	return geminiModel
+}
 
 func (g *GeminiProvider) Available(_ context.Context) bool {
 	return g.model != nil || g.cli != nil
@@ -73,11 +83,12 @@ func (g *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (C
 		if req.MaxTokens > 0 {
 			opts = append(opts, llms.WithMaxTokens(req.MaxTokens))
 		}
+		ctx, answered := captureAnsweredModel(ctx)
 		resp, err := llms.GenerateFromSinglePrompt(ctx, g.model, prompt, opts...)
 		if err != nil {
 			return CompletionResponse{}, classifyRateLimit("gemini", err)
 		}
-		return CompletionResponse{Content: resp, TokensUsed: len(resp) / 4}, nil
+		return CompletionResponse{Content: resp, TokensUsed: len(resp) / 4, AnsweredModel: *answered}, nil
 	}
 	if g.cli != nil {
 		return g.cli.complete(ctx, req)

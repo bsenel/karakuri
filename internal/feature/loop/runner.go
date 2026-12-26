@@ -85,6 +85,7 @@ func (sc *stepContext) stampProvenance(e *storage.ToolEvent, p plan, payload map
 
 	e.Provider = p.provider
 	e.Model = p.model
+	e.AnsweredModel = p.answeredModel
 	e.TemplateID = sc.obj.TemplateID
 	e.AutonomyRung = string(sc.rung)
 }

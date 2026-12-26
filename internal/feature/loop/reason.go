@@ -231,7 +231,7 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 				Reasoning:  output.Content,
 			}
 		}
-		p.provider, p.model = output.Provider, output.Model
+		p.provider, p.model, p.answeredModel = output.Provider, output.Model, output.AnsweredModel
 	} else if p.endReason == "" {
 		// On error create a minimal plan
 		p = plan{
@@ -369,7 +369,7 @@ func reflexionPass(ctx context.Context, sc *stepContext, draft plan) (plan, stri
 	if revised.Confidence == 0 {
 		revised.Confidence = revOut.Confidence
 	}
-	revised.provider, revised.model = revOut.Provider, revOut.Model
+	revised.provider, revised.model, revised.answeredModel = revOut.Provider, revOut.Model, revOut.AnsweredModel
 	return revised, critOut.Content, true
 }
 
@@ -460,7 +460,7 @@ func stepReasonRevise(ctx context.Context, sc *stepContext, draft plan, dec core
 	if revised.Confidence == 0 {
 		revised.Confidence = revOut.Confidence
 	}
-	revised.provider, revised.model = revOut.Provider, revOut.Model
+	revised.provider, revised.model, revised.answeredModel = revOut.Provider, revOut.Model, revOut.AnsweredModel
 	return revised, true
 }
 

@@ -407,7 +407,8 @@ func exportRow(ev storage.ToolEvent) ExportRow {
 		AgentID: ev.AgentID, Capability: ev.Capability, Adapter: ev.Adapter, Success: ev.Success,
 		Confidence: ev.Confidence, EscalationReason: ev.EscalationReason, Approver: ev.Approver,
 		BoundsViolation: ev.BoundsViolation, Provider: ev.Provider, Model: ev.Model,
-		TemplateID: ev.TemplateID, AutonomyRung: ev.AutonomyRung,
+		AnsweredModel: ev.AnsweredModel,
+		TemplateID:    ev.TemplateID, AutonomyRung: ev.AutonomyRung,
 		Payload: canonicalJSON(ev.PayloadJSON),
 	}
 	var p struct {
