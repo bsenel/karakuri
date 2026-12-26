@@ -31,6 +31,6 @@ describe('ArtifactsPage accessibility', () => {
     fireEvent.submit(field.closest('form') as HTMLFormElement);
 
     await screen.findByText(/No artifacts for objective obj-2/);
-    expect(get).toHaveBeenLastCalledWith('/artifacts?objective=obj-2');
+    expect(get).toHaveBeenLastCalledWith('/artifacts?objective_id=obj-2');
   });
 });

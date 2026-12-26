@@ -43,6 +43,11 @@ func memoryRecallCmd() *cobra.Command {
 				}
 				tiers = []string{tier}
 			}
+			// The server reads 0 as its own default and a negative value as no
+			// limit, so neither is what the operator asked for.
+			if c.Flags().Changed("top-k") && topK < 1 {
+				return fmt.Errorf("invalid --top-k %d: give 1 or more, e.g. --top-k 10, or leave it out for 5", topK)
+			}
 			data, status, err := api.Post("/memory/recall", map[string]any{
 				"agent_id": agentID,
 				"query":    query,

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"text/tabwriter"
 
@@ -36,7 +37,7 @@ func verifierListCmd() *cobra.Command {
 		RunE: func(c *cobra.Command, _ []string) error {
 			path := "/domains/capabilities"
 			if domain != "" {
-				path += "?domain=" + domain
+				path += "?domain=" + url.QueryEscape(domain)
 			}
 			data, status, err := api.Get(path)
 			if err != nil {

@@ -61,7 +61,14 @@ export function QuotaSettings() {
   const config = useFetch<Config>('/quota');
   const tiers = useFetch<{ stored: StoredTier[]; editable: boolean }>('/quota/tiers');
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+
+  // A new action replaces whatever the last one said, good or bad.
+  const report = (failure: string | null) => {
+    setDone(null);
+    setError(failure);
+  };
 
   const mayEdit = can(Actions.quotaAdmin);
   const stored = new Map((tiers.data?.stored ?? []).map((t) => [t.name, t]));
@@ -71,14 +78,21 @@ export function QuotaSettings() {
     tiers.reload();
   };
 
-  const reset = async (name: string) => {
-    setError(null);
+  const reset = async (name: string, label: string) => {
+    report(null);
     try {
       await api.del(`/quota/tiers/${encodeURIComponent(name)}`);
+      setDone(`Reset the ${label} limit to configured.`);
       reload();
     } catch (e) {
-      setError(describe(e));
+      setError(`Could not reset the ${label} limit: ${describe(e)}`);
     }
+  };
+
+  const saved = (label: string) => {
+    setDone(`Saved the ${label} limit.`);
+    setEditing(null);
+    reload();
   };
 
   // Live regions: text that appears on its own is silent to a screen reader.
@@ -108,6 +122,7 @@ export function QuotaSettings() {
         </p>
       )}
       {error && <p className="error" role="alert">{error}</p>}
+      {done && <p className="muted small" role="status">{done}</p>}
       {/* Without the stored tiers the page still reads as complete, but who
           changed a limit and the reset button are silently missing. */}
       {tiers.error && (
@@ -149,7 +164,7 @@ export function QuotaSettings() {
                     <button
                       className="linklike small"
                       aria-label={`reset to configured: ${tier.label} limit`}
-                      onClick={() => void reset(tier.name)}
+                      onClick={() => void reset(tier.name, tier.label)}
                     >
                       reset to configured
                     </button>
@@ -167,12 +182,9 @@ export function QuotaSettings() {
                 name={tier.name}
                 label={tier.label}
                 current={inForce}
-                onDone={() => {
-                  setEditing(null);
-                  reload();
-                }}
+                onDone={() => saved(tier.label)}
                 onCancel={() => setEditing(null)}
-                onError={setError}
+                onError={report}
               />
             )}
           </div>
@@ -207,7 +219,7 @@ export function QuotaSettings() {
                 <button
                   className="linklike small"
                   aria-label="reset to configured: Request rate limit"
-                  onClick={() => void reset('request')}
+                  onClick={() => void reset('request', 'Request rate')}
                 >
                   reset to configured
                 </button>
@@ -224,12 +236,9 @@ export function QuotaSettings() {
           <RateForm
             perMinute={Math.round(c.request.per_second * 60)}
             burst={c.request.limit}
-            onDone={() => {
-              setEditing(null);
-              reload();
-            }}
+            onDone={() => saved('Request rate')}
             onCancel={() => setEditing(null)}
-            onError={setError}
+            onError={report}
           />
         )}
       </div>
@@ -261,10 +270,19 @@ function EditForm({
   const [cap, setCap] = useState(String(current));
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
+
+  // Only what the server refuses. Shown after a first Save, gone once right.
+  const badCap = !Number.isInteger(Number(cap)) || Number(cap) <= 0;
+  const badReason = !reason.trim();
+  const capError = tried && badCap;
+  const reasonError = tried && badReason;
 
   const submit = async () => {
-    setBusy(true);
+    setTried(true);
     onError(null);
+    if (badCap || badReason) return;
+    setBusy(true);
     try {
       await api.put(`/quota/tiers/${encodeURIComponent(name)}`, {
         cap: Number(cap),
@@ -272,7 +290,7 @@ function EditForm({
       });
       onDone();
     } catch (e) {
-      onError(describe(e));
+      onError(`Could not save the ${label} limit: ${describe(e)}`);
     } finally {
       setBusy(false);
     }
@@ -290,18 +308,32 @@ function EditForm({
         value={cap}
         onChange={(e) => setCap(e.target.value)}
         aria-label="New cap"
+        aria-invalid={capError}
+        aria-describedby={capError ? 'quota-edit-cap-error' : undefined}
       />
       <input
         placeholder="why — this changes the limit for everybody"
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         aria-label="Reason"
+        aria-invalid={reasonError}
+        aria-describedby={reasonError ? 'quota-edit-reason-error' : undefined}
         style={{ minWidth: 300 }}
       />
       <button className="primary" disabled={busy || !cap || !reason} onClick={() => void submit()}>
         Save
       </button>
       <button onClick={onCancel}>Cancel</button>
+      {capError && (
+        <p id="quota-edit-cap-error" className="error small" role="alert">
+          Cap must be a whole number above 0.
+        </p>
+      )}
+      {reasonError && (
+        <p id="quota-edit-reason-error" className="error small" role="alert">
+          Give a reason; spaces alone do not count.
+        </p>
+      )}
     </div>
   );
 }
@@ -323,10 +355,22 @@ function RateForm({
   const [cap, setCap] = useState(String(burst));
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
+
+  // A rate of 0 means something to the server (refill the burst once a window),
+  // so only an empty or negative one is stopped. An empty field would read as 0.
+  const badRate = rate.trim() === '' || Number(rate) < 0;
+  const badBurst = !Number.isInteger(Number(cap)) || Number(cap) <= 0;
+  const badReason = !reason.trim();
+  const rateError = tried && badRate;
+  const burstError = tried && badBurst;
+  const reasonError = tried && badReason;
 
   const submit = async () => {
-    setBusy(true);
+    setTried(true);
     onError(null);
+    if (badRate || badBurst || badReason) return;
+    setBusy(true);
     try {
       await api.put('/quota/tiers/request', {
         cap: Number(cap),
@@ -338,7 +382,7 @@ function RateForm({
       });
       onDone();
     } catch (e) {
-      onError(describe(e));
+      onError(`Could not save the Request rate limit: ${describe(e)}`);
     } finally {
       setBusy(false);
     }
@@ -358,6 +402,8 @@ function RateForm({
           value={rate}
           onChange={(e) => setRate(e.target.value)}
           aria-label="Requests per minute"
+          aria-invalid={rateError}
+          aria-describedby={rateError ? 'quota-rate-error' : undefined}
         />
       </label>
       <label className="small muted">
@@ -367,6 +413,8 @@ function RateForm({
           value={cap}
           onChange={(e) => setCap(e.target.value)}
           aria-label="Burst"
+          aria-invalid={burstError}
+          aria-describedby={burstError ? 'quota-burst-error' : undefined}
         />
       </label>
       <input
@@ -374,12 +422,29 @@ function RateForm({
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         aria-label="Reason"
+        aria-invalid={reasonError}
+        aria-describedby={reasonError ? 'quota-rate-reason-error' : undefined}
         style={{ minWidth: 260 }}
       />
       <button className="primary" disabled={busy || !reason} onClick={() => void submit()}>
         Save
       </button>
       <button onClick={onCancel}>Cancel</button>
+      {rateError && (
+        <p id="quota-rate-error" className="error small" role="alert">
+          Requests per minute must be 0 or more. 0 refills the burst once a minute.
+        </p>
+      )}
+      {burstError && (
+        <p id="quota-burst-error" className="error small" role="alert">
+          Burst must be a whole number above 0.
+        </p>
+      )}
+      {reasonError && (
+        <p id="quota-rate-reason-error" className="error small" role="alert">
+          Give a reason; spaces alone do not count.
+        </p>
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -37,7 +38,7 @@ entries across all kinds.
 
 Kinds: execute, escalation, approval, modification, rejection,
 authz_denied, promotion, demotion, stop, baseline, target, measurement,
-run_end, plan, refusal, supersession.`,
+run_end, plan, refusal, supersession, quota_deferral.`,
 		Example: `  krk audit
   krk audit --violations-only --limit 20
   krk audit --kind escalation --since 2026-10-01T00:00:00Z
@@ -49,6 +50,9 @@ run_end, plan, refusal, supersession.`,
 				if _, err := time.Parse(time.RFC3339, since); err != nil {
 					return fmt.Errorf("--since %q is not an RFC3339 timestamp; give a date, a time and a zone, e.g. `krk audit --since 2026-10-01T00:00:00Z`", since)
 				}
+			}
+			if err := refuseNegative("--limit", limit, "give 0 for the server's default of 100, or a count above it, e.g. --limit 20"); err != nil {
+				return err
 			}
 			q := url.Values{}
 			if objectiveID != "" {
@@ -95,13 +99,17 @@ run_end, plan, refusal, supersession.`,
 			if status >= http.StatusBadRequest {
 				return fmt.Errorf("list audit entries: %s", refusal(data, status))
 			}
-			printList(c, data, "audit entries", "")
+			if filters := auditFilters(c); filters != "" {
+				printList(c, data, "audit entries match "+filters, "Drop a filter to see more, or all of them: krk audit")
+			} else {
+				printList(c, data, "audit entries", "")
+			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&objectiveID, "objective", "", "Show only this objective's entries, by objective ID from 'krk objective list'")
 	cmd.Flags().StringVar(&agentID, "agent", "", "Show only entries recorded by this agent, by the agent_id field of 'krk audit --output json'")
-	cmd.Flags().StringVar(&kind, "kind", "", "Filter by one event kind: execute|escalation|approval|modification|rejection|authz_denied|promotion|demotion|stop|baseline|target|measurement|run_end|plan|refusal|supersession")
+	cmd.Flags().StringVar(&kind, "kind", "", "Filter by one event kind: execute|escalation|approval|modification|rejection|authz_denied|promotion|demotion|stop|baseline|target|measurement|run_end|plan|refusal|supersession|quota_deferral")
 	cmd.Flags().StringVar(&provider, "provider", "", "Filter by the provider that drafted the plan")
 	cmd.Flags().StringVar(&model, "model", "", "Filter by the model that drafted the plan")
 	cmd.Flags().StringVar(&template, "template", "", "Filter by the template the objective was created from")
@@ -111,6 +119,30 @@ run_end, plan, refusal, supersession.`,
 	cmd.Flags().BoolVar(&violationOnly, "violations-only", false, "Shorthand for --bounds-violation=true")
 	cmd.AddCommand(auditExportCmd())
 	return cmd
+}
+
+// auditFilters spells the filters the query was narrowed by, as they would be
+// typed, or "" when there were none.
+func auditFilters(c *cobra.Command) string {
+	var given []string
+	for _, name := range []string{"objective", "agent", "kind", "provider", "model", "template", "since"} {
+		if value := c.Flag(name).Value.String(); value != "" {
+			given = append(given, "--"+name+" "+shellWord(value))
+		}
+	}
+	// --bounds-violation wins over --violations-only when both are given, and
+	// --violations-only=false filters nothing.
+	switch {
+	case c.Flags().Changed("bounds-violation"):
+		if c.Flag("bounds-violation").Value.String() == "true" {
+			given = append(given, "--bounds-violation")
+		} else {
+			given = append(given, "--bounds-violation=false")
+		}
+	case c.Flag("violations-only").Value.String() == "true":
+		given = append(given, "--violations-only")
+	}
+	return strings.Join(given, " ")
 }
 
 func auditExportCmd() *cobra.Command {
@@ -142,8 +174,9 @@ window can be compared. The global --output format does not apply.`,
 			}
 			if out != "" {
 				if err := os.WriteFile(out, data, 0o600); err != nil {
-					return err
+					return fmt.Errorf("audit export: %w\nCheck that the directory of --out exists, that you may write there, and that the disk has room", err)
 				}
+				saySucceeded(c, status, "audit export written to %s", out)
 			} else if _, err := c.OutOrStdout().Write(data); err != nil {
 				return err
 			}

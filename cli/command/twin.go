@@ -2,6 +2,8 @@ package command
 
 import (
 	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/bsenel/karakuri/cli/client"
@@ -34,16 +36,21 @@ func twinBindingsCmd() *cobra.Command {
 		Short: "Get or set a twin's adapter bindings (slot=instance pairs)",
 		Long: `Get or set a twin's adapter bindings (slot=instance pairs).
 
-Without --set, prints the twin with its current bindings. With --set, applies
-the given slot=instance pairs. <twin-id> is an ID shown by 'krk twin list'.`,
+Without --set, prints the twin with its current bindings. With --set, the
+given slot=instance pairs replace every binding the twin has: a slot left out
+loses its binding, so list all the slots to keep. <twin-id> is an ID shown by
+'krk twin list'.`,
 		Example: `  krk twin bindings t_7f2a
   krk twin bindings t_7f2a --set versioncontrol=acme_github --set email=acme_outlook`,
 		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
 			if len(set) == 0 {
-				data, _, err := api.Get("/twins/" + args[0])
+				data, status, err := api.Get("/twins/" + args[0])
 				if err != nil {
 					return err
+				}
+				if status >= http.StatusBadRequest {
+					return fmt.Errorf("get bindings of twin %s: %s", args[0], refusal(data, status))
 				}
 				client.PrintOutput(data, output)
 				return nil
@@ -65,10 +72,11 @@ the given slot=instance pairs. <twin-id> is an ID shown by 'krk twin list'.`,
 				return err
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "bindings of twin %s replaced with the pairs given", args[0])
 			return nil
 		},
 	}
-	cmd.Flags().StringSliceVar(&set, "set", nil, "Bindings to apply, e.g. --set versioncontrol=acme_github --set email=acme_outlook")
+	cmd.Flags().StringSliceVar(&set, "set", nil, "Bindings that replace all the twin has (list every slot to keep), e.g. --set versioncontrol=acme_github --set email=acme_outlook")
 	return cmd
 }
 
@@ -81,7 +89,7 @@ func twinCreateCmd() *cobra.Command {
 			"krk objective create --twin to give the twin something to achieve.",
 		Example: `  krk twin create --name "Platform team"
   krk twin create --name "Ada" --kind person`,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(c *cobra.Command, _ []string) error {
 			if strings.TrimSpace(name) == "" {
 				return fmt.Errorf(`--name is empty; give the twin a name, e.g. --name "Platform team"`)
 			}
@@ -100,6 +108,14 @@ func twinCreateCmd() *cobra.Command {
 				return err
 			}
 			client.PrintOutput(data, output)
+			if r := created(data); r.ID != "" {
+				// objective create defaults to software, so name any other domain.
+				inDomain := ""
+				if r.Domain != "" && r.Domain != "software" {
+					inDomain = " --domain " + r.Domain
+				}
+				saySucceeded(c, status, "twin %s created; give it an objective with: krk objective create --twin %s%s --title \"<what to achieve>\"", r.ID, r.ID, inDomain)
+			}
 			return nil
 		},
 	}
@@ -118,9 +134,12 @@ func twinGetCmd() *cobra.Command {
 		Example: `  krk twin get t_7f2a`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			data, _, err := api.Get("/twins/" + args[0])
+			data, status, err := api.Get("/twins/" + args[0])
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("get twin %s: %s", args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil
@@ -140,17 +159,20 @@ func twinListCmd() *cobra.Command {
 			path := "/twins"
 			sep := "?"
 			if kind != "" {
-				path += sep + "kind=" + kind
+				path += sep + "kind=" + url.QueryEscape(kind)
 				sep = "&"
 			}
 			if domain != "" {
-				path += sep + "domain=" + domain
+				path += sep + "domain=" + url.QueryEscape(domain)
 			}
-			data, _, err := api.Get(path)
+			data, status, err := api.Get(path)
 			if err != nil {
 				return err
 			}
-			printList(c, data, "twins", createWith("krk twin create"))
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list twins: %s", refusal(data, status))
+			}
+			printFilteredList(c, data, "twins", createWith("krk twin create"))
 			return nil
 		},
 	}

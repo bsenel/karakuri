@@ -9,6 +9,7 @@ import (
 
 	"github.com/bsenel/karakuri/internal/core/digest"
 	"github.com/bsenel/karakuri/internal/core/providerquota"
+	"github.com/bsenel/karakuri/internal/core/reconcile"
 	karakuriquota "github.com/bsenel/karakuri/internal/quota"
 )
 
@@ -150,6 +151,35 @@ func TestPlainShowsAZeroQuotaAsUnknown(t *testing.T) {
 	section := quotaSection(t, Plain(digest.Digest{}))
 	if !strings.Contains(section, "unknown") || strings.Contains(section, "%") {
 		t.Errorf("section = %q, want unknown and no percentage", section)
+	}
+}
+
+// Phase 53 step 4: a pass the quota held reads as waiting for quota, with why
+// and until when, and never as a failure.
+func TestDigestShowsAHeldPassAsWaitingForQuota(t *testing.T) {
+	for _, reason := range []string{reconcile.DeferredQuotaReserved, reconcile.DeferredQuotaWindowFull} {
+		t.Run(reason, func(t *testing.T) {
+			svc, store, clock := newService(t)
+			seedTwin(t, store, "twin-1", "CTO twin")
+			seedStanding(t, store, "twin-1", "obj-a", "stream a")
+			until := clock.Add(time.Hour)
+			if err := store.SaveReconcileOutcome(context.Background(), reconcile.Outcome{
+				ID: "held", ObjectiveID: "obj-a", TwinID: "twin-1",
+				Deferred: reason, DeferredUntil: until,
+				StartedAt: clock.Add(-time.Hour), EndedAt: clock.Add(-time.Hour),
+			}); err != nil {
+				t.Fatalf("save outcome: %v", err)
+			}
+
+			got := assembleDay(t, svc, *clock).Objectives[0]
+			if got.Failures != 0 || len(got.Endings) != 0 {
+				t.Errorf("failures %d, endings %v; want neither", got.Failures, got.Endings)
+			}
+			if len(got.Blocks) != 1 || got.Blocks[0].Kind != digest.BlockQuota ||
+				got.Blocks[0].Reason != reason || !got.Blocks[0].Until.Equal(until) {
+				t.Errorf("blocks = %+v, want one waiting for quota, %s until %v", got.Blocks, reason, until)
+			}
+		})
 	}
 }
 

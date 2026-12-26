@@ -81,6 +81,20 @@ function Cost() {
   const total = (byDay.data ?? []).reduce((sum, b) => sum + b.cost, 0);
   const units = (byDay.data ?? []).reduce((sum, b) => sum + b.units, 0);
 
+  // useFetch keeps the previous rows while a changed filter is in flight, so
+  // remember which request the rows in hand answered. A live refresh asks the
+  // same one again, and its total stays up.
+  const dayQuery = query('day');
+  const [answeredQuery, setAnsweredQuery] = useState<string | null>(null);
+  useEffect(() => {
+    if (byDay.data) setAnsweredQuery(dayQuery);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [byDay.data]);
+  // No sum of nothing: "0" would claim no spend when none is known.
+  let totalText = 'Total: loading…';
+  if (byDay.error) totalText = 'Total unavailable';
+  else if (answeredQuery === dayQuery) totalText = `${formatMoney(total)} · ${units.toLocaleString()} units`;
+
   const dayRows = useMemo(
     () =>
       [...(byDay.data ?? [])]
@@ -135,9 +149,7 @@ function Cost() {
           ))}
         </select>
         <div className="grow" />
-        <span className="small muted">
-          {formatMoney(total)} · {units.toLocaleString()} units
-        </span>
+        <span className="small muted">{totalText}</span>
       </div>
 
       <div className="card">
@@ -207,6 +219,7 @@ function Cost() {
 
       <h2>Per model</h2>
       <DataTable
+        label="Spend per model"
         loading={byModel.loading}
         error={byModel.error}
         onRetry={byModel.reload}

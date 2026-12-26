@@ -99,6 +99,23 @@ describe('StopAllControl', () => {
     expect(screen.queryByRole('list', { name: 'Not reached' })).not.toBeInTheDocument();
   });
 
+  it('gives no all-clear when nothing was stopped and something was not reached', async () => {
+    post.mockResolvedValue({
+      loops_stopped: [],
+      objectives_paused: [],
+      not_reached: [{ kind: 'objective', id: 'obj-d', reason: 'not permitted' }],
+    });
+
+    render(<StopAllControl />);
+    stopAll('something is wrong everywhere');
+
+    await waitFor(() =>
+      expect(screen.getByText(/the items listed below were not reached and may still be running/i)).toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/no loop was running/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Not reached' })).toHaveTextContent('obj-d');
+  });
+
   it('announces the summary in a status region once the dialog has closed', async () => {
     post.mockResolvedValue({ loops_stopped: [{ loop_id: 'loop-a', found: 'running' }], objectives_paused: [], not_reached: [] });
 

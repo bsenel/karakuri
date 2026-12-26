@@ -8,26 +8,26 @@ import (
 
 // The test doubles of the version control adapter that do not post reviews.
 
-func (s *vcStub) PostReview(context.Context, string, string, string, []versioncontrol.ReviewComment) error {
+func (s *vcStub) PostReview(context.Context, string, string, string, string, []versioncontrol.ReviewComment) error {
 	return versioncontrol.ErrUnsupported
 }
 
-func (f *branchForge) PostReview(context.Context, string, string, string, []versioncontrol.ReviewComment) error {
+func (f *branchForge) PostReview(context.Context, string, string, string, string, []versioncontrol.ReviewComment) error {
 	return versioncontrol.ErrUnsupported
 }
 
-func (w *windowVC) PostReview(context.Context, string, string, string, []versioncontrol.ReviewComment) error {
+func (w *windowVC) PostReview(context.Context, string, string, string, string, []versioncontrol.ReviewComment) error {
 	return versioncontrol.ErrUnsupported
 }
 
 // postedReview is one PostReview call.
 type postedReview struct {
-	repo, prID, body string
-	comments         []versioncontrol.ReviewComment
+	repo, prID, commitID, body string
+	comments                   []versioncontrol.ReviewComment
 }
 
-func (f *fakeForge) PostReview(_ context.Context, repo, prID, body string, comments []versioncontrol.ReviewComment) error {
-	f.reviews = append(f.reviews, postedReview{repo, prID, body, comments})
+func (f *fakeForge) PostReview(_ context.Context, repo, prID, commitID, body string, comments []versioncontrol.ReviewComment) error {
+	f.reviews = append(f.reviews, postedReview{repo, prID, commitID, body, comments})
 	return f.postReviewErr
 }
 

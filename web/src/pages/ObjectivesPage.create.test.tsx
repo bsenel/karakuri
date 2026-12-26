@@ -56,4 +56,43 @@ describe('ObjectivesPage create', () => {
     );
     expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled();
   });
+
+  it('refuses a blank title, and sends the create once a real one is typed', async () => {
+    post.mockResolvedValue({});
+    await renderPage();
+    const field = screen.getByLabelText('Title');
+    const message = 'Title is blank; give the objective a name, e.g. Ship the export endpoint.';
+    fireEvent.change(field, { target: { value: '   ' } });
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(post).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription(message);
+
+    fireEvent.change(field, { target: { value: 'Ship the export endpoint' } });
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await screen.findByText('Created objective “Ship the export endpoint”.');
+    expect(post).toHaveBeenCalledWith('/objectives/', {
+      title: 'Ship the export endpoint',
+      domain: 'software',
+      max_iterations: 20,
+    });
+  });
+
+  it('keeps a cleared Max iterations empty and refuses it', async () => {
+    await renderPage();
+    const field = screen.getByLabelText('Max iterations');
+    fireEvent.change(field, { target: { value: '' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(post).not.toHaveBeenCalled();
+    expect(field).toHaveValue(null);
+    expect(field).toHaveAccessibleDescription('Enter a whole number of 1 or more for Max iterations.');
+  });
 });

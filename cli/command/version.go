@@ -30,6 +30,10 @@ func versionCmd() *cobra.Command {
 }
 
 func serverVersion() string {
+	// version skips the check before it runs, so a bad address is named here.
+	if err := checkAPIScheme(apiURL); err != nil {
+		return fmt.Sprintf("unknown (%v)", err)
+	}
 	data, status, err := api.Get("/health/details")
 	if errors.Is(err, client.ErrNotLoggedIn) {
 		return "unknown (not logged in; run `krk auth login`)"

@@ -15,7 +15,7 @@ func TestStreamSSEErrorShowsReasonAndNextStep(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	err := streamSSE(srv.URL+"/objectives/obj-1/events", "")
+	err := streamSSE(srv.URL+"/objectives/obj-1/events", "", "obj-1")
 	if err == nil {
 		t.Fatal("expected an error for a 404 event stream")
 	}
@@ -53,7 +53,7 @@ func TestStreamSSEUnreachableNamesFlag(t *testing.T) {
 	url := srv.URL
 	srv.Close()
 
-	err := streamSSE(url+"/objectives/obj-1/events", "")
+	err := streamSSE(url+"/objectives/obj-1/events", "", "obj-1")
 	if err == nil {
 		t.Fatal("expected an error for a closed server")
 	}
@@ -61,5 +61,40 @@ func TestStreamSSEUnreachableNamesFlag(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not contain %q", err, want)
 		}
+	}
+}
+
+// The end of the stream is not the end of watching, and a stream that broke is
+// an error rather than a close.
+func TestStreamSSEEndSaysWatchingGoesOn(t *testing.T) {
+	const stop = "krk objective pause obj-1"
+	if got := streamEndMessage("Interrupted.", "obj-1"); !strings.Contains(got, "stays") || !strings.Contains(got, stop) {
+		t.Errorf("interrupt message %q does not say the objective stays and how to stop", got)
+	}
+
+	for name, tc := range map[string]struct {
+		line   string
+		broken bool
+	}{
+		"closed": {line: "data: hi\n"},
+		"broken": {line: "data: " + strings.Repeat("x", 70000), broken: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(tc.line))
+			}))
+			defer srv.Close()
+
+			err := streamSSE(srv.URL, "", "obj-1")
+			if !tc.broken {
+				if err != nil {
+					t.Errorf("a closed stream returned %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "event stream broke") || !strings.Contains(err.Error(), stop) {
+				t.Errorf("error = %v, want a broken stream naming %q", err, stop)
+			}
+		})
 	}
 }

@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-func (n *NoOp) PostReview(_ context.Context, _, _, _ string, _ []ReviewComment) error {
+func (n *NoOp) PostReview(_ context.Context, _, _, _, _ string, _ []ReviewComment) error {
 	return fmt.Errorf("noop: post review: %w", ErrUnsupported)
 }
 

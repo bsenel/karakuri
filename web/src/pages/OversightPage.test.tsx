@@ -383,6 +383,9 @@ describe('OversightPage', () => {
     await pickTwin('twin-1');
 
     expect(await screen.findByText(/no standing objectives/i)).toBeInTheDocument();
+    expect(screen.getByText('krk objective standing <id>')).toBeInTheDocument();
+    // The default already covers 24 hours, so there is no second entry for it.
+    expect(screen.queryByRole('option', { name: '24 hours' })).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 

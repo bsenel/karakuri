@@ -53,7 +53,14 @@ function StopAllSummary({ result, onClose }: { result: StopAllResult; onClose: (
 
   return (
     <div className="card small" style={{ position: 'absolute', right: 16, top: 48, zIndex: 10, maxWidth: 420 }}>
-      {nothing && <p>Nothing was stopped or paused: no loop was running.</p>}
+      {/* An empty answer is an all-clear only when everything was reached. */}
+      {nothing && (
+        <p>
+          {notReached.length === 0
+            ? 'Nothing was stopped or paused: no loop was running.'
+            : 'Nothing was stopped or paused. The items listed below were not reached and may still be running.'}
+        </p>
+      )}
       {loops.length > 0 && (
         <>
           <h4>Loops stopped</h4>

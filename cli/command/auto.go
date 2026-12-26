@@ -24,7 +24,8 @@ func autoCmd() *cobra.Command {
 Each run creates a new twin named "watcher" and a new objective titled
 "Autonomous watch", starts a loop for them in watch mode, then prints the
 objective's events until Ctrl+C. Ctrl+C ends the stream; the twin and the
-objective stay and are shown by 'krk twin list' and 'krk objective list'.`,
+objective stay and are shown by 'krk twin list' and 'krk objective list'.
+Watching goes on until 'krk objective pause <objective-id>'.`,
 		Example: `  krk auto
   krk auto --domain software --kind person`,
 		RunE: func(_ *cobra.Command, _ []string) error {
@@ -97,7 +98,7 @@ objective stay and are shown by 'krk twin list' and 'krk objective list'.`,
 			if err != nil {
 				return err
 			}
-			return streamSSE(api.BaseURL+"/objectives/"+objResp.ID+"/events", token)
+			return streamSSE(api.BaseURL+"/objectives/"+objResp.ID+"/events", token, objResp.ID)
 		},
 	}
 	cmd.Flags().StringVar(&domain, "domain", "software", "Domain ID for the watcher twin and its objective (see: krk domain list)")
@@ -107,7 +108,7 @@ objective stay and are shown by 'krk twin list' and 'krk objective list'.`,
 
 // streamSSE connects to an SSE endpoint and prints each event to stdout
 // until the context is cancelled (Ctrl+C).
-func streamSSE(url, token string) error {
+func streamSSE(url, token, objectiveID string) error {
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return fmt.Errorf("build SSE request: %w", err)
@@ -136,6 +137,7 @@ func streamSSE(url, token string) error {
 	}
 
 	done := make(chan struct{})
+	var scanErr error // read only after done is closed
 	go func() {
 		defer close(done)
 		scanner := bufio.NewScanner(resp.Body)
@@ -155,13 +157,27 @@ func streamSSE(url, token string) error {
 				}
 			}
 		}
+		scanErr = scanner.Err()
 	}()
 
 	select {
 	case <-sigCh:
-		fmt.Println("\nInterrupted. Watch mode stopped.")
+		fmt.Println("\n" + streamEndMessage("Interrupted.", objectiveID))
 	case <-done:
-		fmt.Println("Event stream closed.")
+		if scanErr != nil {
+			return fmt.Errorf("event stream broke: %w\n%s", scanErr, streamEndMessage("", objectiveID))
+		}
+		fmt.Println(streamEndMessage("Event stream closed.", objectiveID))
 	}
 	return nil
+}
+
+// streamEndMessage says what the end of the stream leaves behind: only the
+// printing stops, and the objective is watched until it is paused.
+func streamEndMessage(cause, objectiveID string) string {
+	left := fmt.Sprintf("The stream ended; objective %s stays and is still watched.\nStop watching with: krk objective pause %s", objectiveID, objectiveID)
+	if cause == "" {
+		return left
+	}
+	return cause + " " + left
 }

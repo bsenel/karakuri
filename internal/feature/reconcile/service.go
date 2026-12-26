@@ -87,6 +87,12 @@ type Config struct {
 	// quota again when a probe found it still out and the provider gave no
 	// return time (Phase 40 step 9).
 	QuotaProbeBackoff time.Duration
+
+	// The quota reserve settings (Phase 53 step 4), as in
+	// config.ReconcileConfig.
+	QuotaReservePriority     int
+	QuotaProjectionMargin    float64
+	QuotaShortWindowMaxShare float64
 }
 
 func (c Config) withDefaults() Config {

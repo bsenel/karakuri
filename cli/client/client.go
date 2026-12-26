@@ -200,10 +200,15 @@ func PrintOutput(data []byte, format string) {
 		_, _ = os.Stdout.Write(data)
 		_, _ = os.Stdout.Write([]byte("\n"))
 	default:
-		var v any
-		_ = json.Unmarshal(data, &v)
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		_ = enc.Encode(v)
+		WritePretty(os.Stdout, data)
 	}
+}
+
+// WritePretty writes data to w as indented JSON, the pretty format.
+func WritePretty(w io.Writer, data []byte) {
+	var v any
+	_ = json.Unmarshal(data, &v)
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(v)
 }
