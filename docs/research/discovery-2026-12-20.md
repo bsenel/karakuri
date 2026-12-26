@@ -7,7 +7,7 @@
 | 1 | Users and jobs, state of earlier reports | complete (2026-12-20); all four items still partly thin |
 | 2 | What users ask for and complain about | complete (2026-12-26); several threads read only in part, see "Still thin (part 2)" |
 | 3 | Competitive teardown (breadth) | complete (2026-12-26); release windows only partly covered, see "Still thin (part 3)" |
-| 4 | Competitive teardown (depth) | not started |
+| 4 | Competitive teardown (depth) | partial: PagerDuty agents, a governance platform, Claude Code and the matrix all missing |
 | 5 | Technical frontier | not started |
 | 6 | Governance, buying criteria, feasibility | not started |
 | 7 | Fit, bets, what changed | not started |
