@@ -192,6 +192,10 @@ type ReconcileConfig struct {
 	// QuotaShortWindowMaxShare is the used share of a window of a day or less
 	// above which no stream starts a pass. 0 is off.
 	QuotaShortWindowMaxShare float64 `yaml:"quota_short_window_max_share"`
+
+	// QuotaCheckpointAfter is how long a quota_reserved hold may be expected
+	// to last before the owner is asked about it through a checkpoint.
+	QuotaCheckpointAfter string `yaml:"quota_checkpoint_after"`
 }
 
 // IsEnabled reports whether the supervisor should run. Nil means yes: the

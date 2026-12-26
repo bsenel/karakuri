@@ -94,6 +94,8 @@ type Config struct {
 	QuotaReservePriority     int
 	QuotaProjectionMargin    float64
 	QuotaShortWindowMaxShare float64
+	// QuotaCheckpointAfter is as in config.ReconcileConfig (step 6).
+	QuotaCheckpointAfter time.Duration
 }
 
 func (c Config) withDefaults() Config {
