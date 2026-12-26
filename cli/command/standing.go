@@ -1,6 +1,7 @@
 package command
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -101,6 +102,13 @@ standing objective claims.`,
 				return err
 			}
 			if err := checkAutonomyLevel("--ceiling", ceiling, args[0]); err != nil {
+				return err
+			}
+			if err := cmp.Or(
+				refuseNegative("--budget-daily", budgetDaily, "give 0 for no daily ceiling, or an amount above it, e.g. --budget-daily 5.00"),
+				refuseNegative("--budget-per-reconcile", budgetPerReconcile, "give 0 for no cap on a pass, or an amount above it, e.g. --budget-per-reconcile 1.00"),
+				refuseNegative("--promote-after", promoteAfter, "give 0 to never promote, or a count above it, e.g. --promote-after 5"),
+			); err != nil {
 				return err
 			}
 			cadence := map[string]any{}
