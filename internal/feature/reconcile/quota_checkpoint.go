@@ -17,14 +17,36 @@ import (
 	"github.com/bsenel/karakuri/internal/platform/storage"
 )
 
+const (
+	// quotaResetTolerance is how far a provider's reported reset may move
+	// between reads and still count as the same reset.
+	quotaResetTolerance = time.Minute
+	// quotaLookback bounds the search for answered checkpoints. One whose
+	// reset is still ahead was answered within one window of now, and no
+	// window is taken to be longer than a month.
+	quotaLookback = 32 * 24 * time.Hour
+)
+
+// reaches says whether a checkpoint that expires at until covers reset.
+func reaches(until, reset time.Time) bool {
+	return !until.Add(quotaResetTolerance).Before(reset)
+}
+
+// asksAbout says whether one of the checkpoints already asks about reset.
+func asksAbout(cps []corecheckpoint.Checkpoint, reset time.Time) bool {
+	return slices.ContainsFunc(cps, func(cp corecheckpoint.Checkpoint) bool {
+		return reaches(*cp.ExpiresAt, reset)
+	})
+}
+
 // quotaAsk is the window the owner is asked about, and why.
 type quotaAsk struct {
 	window providerquota.Window
 	why    string
 }
 
-// askAboutQuota raises the one quota_tradeoff checkpoint of the deployment
-// (Phase 53 step 6), when this pass's quota_reserved hold would last longer
+// askAboutQuota raises a quota_tradeoff checkpoint of the deployment, one for
+// each reset (Phase 53 step 6), when this pass's quota_reserved hold would last longer
 // than the bound, or the streams at or above the reserve priority are projected
 // to run out before a reset. The pass does not wait for the answer, and the
 // hold stands without one.
@@ -53,6 +75,17 @@ func (s *Service) askAboutQuota(ctx context.Context, obj objective.Objective, he
 		}
 	}
 
+	// The latest reset this pass could ask about.
+	var horizon time.Time
+	if long {
+		horizon = *held.window.ResetsAt
+	}
+	for _, w := range running {
+		if w.ResetsAt.After(horizon) {
+			horizon = *w.ResetsAt
+		}
+	}
+
 	// Passes run at the same time: one of them looks and creates at a time.
 	s.quotaAskMu.Lock()
 	defer s.quotaAskMu.Unlock()
@@ -60,13 +93,17 @@ func (s *Service) askAboutQuota(ctx context.Context, obj objective.Objective, he
 	warn := func(msg string, err error) {
 		slog.Warn(msg, "objective", string(obj.ID), "error", err)
 	}
-	earlier, err := s.currentQuotaCheckpoint(ctx, now)
+	// The remembered rows first; the store is searched, for one another
+	// replica raised, only if none of them asks.
+	earlier, err := s.knownQuotaCheckpoints(ctx, now)
+	if err == nil && !asksAbout(earlier, horizon) {
+		earlier, err = s.searchQuotaCheckpoints(ctx, now)
+	}
 	if err != nil {
 		warn("could not look for an earlier quota checkpoint; raising none", err)
 		return
 	}
-	if earlier != "" {
-		s.rememberQuotaCheckpoint(earlier)
+	if asksAbout(earlier, horizon) {
 		return
 	}
 	streams, err := s.standingObjectives(ctx)
@@ -84,6 +121,9 @@ func (s *Service) askAboutQuota(ctx context.Context, obj objective.Objective, he
 			return
 		}
 	}
+	if asksAbout(earlier, *ask.window.ResetsAt) {
+		return
+	}
 	cp, err := s.cpSvc.Create(ctx, obj.ID, obj.TwinID, corecheckpoint.ReasonQuotaTradeoff,
 		s.quotaSummary(obj, ask, streams),
 		[]string{corecheckpoint.ChoiceApprove, corecheckpoint.ChoiceModify, corecheckpoint.ChoiceReject},
@@ -94,6 +134,16 @@ func (s *Service) askAboutQuota(ctx context.Context, obj objective.Objective, he
 		return
 	}
 	s.rememberQuotaCheckpoint(cp.ID)
+	// None of the earlier ones reaches this reset, so a pending one asks
+	// about a shorter window: one question stays open.
+	for _, old := range earlier {
+		if old.Status != corecheckpoint.StatusPending {
+			continue
+		}
+		if err := s.cpSvc.Supersede(ctx, old.ID, cp.ID); err != nil {
+			warn("could not close the shorter quota checkpoint", err)
+		}
+	}
 }
 
 // runsOut says whether a projected share counts as running out.
@@ -101,24 +151,73 @@ func (s *Service) runsOut(share float64) bool {
 	return share >= 1-s.cfg.QuotaProjectionMargin
 }
 
-// currentQuotaCheckpoint is the ID of the quota checkpoint, answered or not,
-// that is stored for a reset still ahead, or empty. It reads the store so a
-// restart does not ask again and keeps the answer.
-func (s *Service) currentQuotaCheckpoint(ctx context.Context, now time.Time) (string, error) {
+// searchQuotaCheckpoints reads from the store the quota checkpoints, answered
+// or not, whose reset is still ahead, and remembers them. It reads the store so
+// a restart does not ask again and keeps the answers.
+func (s *Service) searchQuotaCheckpoints(ctx context.Context, now time.Time) ([]corecheckpoint.Checkpoint, error) {
 	pending, err := s.store.ListPendingCheckpoints(ctx, "")
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	resolved, err := s.store.ListResolvedCheckpoints(ctx, storage.ResolvedCheckpointFilter{})
+	resolved, err := s.store.ListResolvedCheckpoints(ctx,
+		storage.ResolvedCheckpointFilter{Since: now.Add(-quotaLookback)})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
+	var ahead []corecheckpoint.Checkpoint
 	for _, cp := range append(pending, resolved...) {
-		if cp.Reason == corecheckpoint.ReasonQuotaTradeoff && cp.ExpiresAt != nil && cp.ExpiresAt.After(now) {
-			return cp.ID, nil
+		if quotaAhead(cp, now) {
+			ahead = append(ahead, cp)
+			s.rememberQuotaCheckpoint(cp.ID)
 		}
 	}
-	return "", nil
+	s.mu.Lock()
+	s.quotaLooked = true
+	s.mu.Unlock()
+	return ahead, nil
+}
+
+// knownQuotaCheckpoints reads the rows of the remembered checkpoints, after one
+// search of the store since the start. It forgets those whose reset has passed.
+func (s *Service) knownQuotaCheckpoints(ctx context.Context, now time.Time) ([]corecheckpoint.Checkpoint, error) {
+	s.mu.Lock()
+	ids, looked := slices.Clone(s.quotaCheckpoints), s.quotaLooked
+	s.mu.Unlock()
+	if !looked {
+		return s.searchQuotaCheckpoints(ctx, now)
+	}
+	var ahead []corecheckpoint.Checkpoint
+	for _, id := range ids {
+		cp, err := s.store.GetCheckpoint(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if quotaAhead(cp, now) {
+			ahead = append(ahead, cp)
+			continue
+		}
+		s.mu.Lock()
+		s.quotaCheckpoints = slices.DeleteFunc(s.quotaCheckpoints, func(known string) bool { return known == id })
+		s.mu.Unlock()
+	}
+	return ahead, nil
+}
+
+// quotaAhead says whether cp is a quota checkpoint, pending or resolved, whose
+// reset has not passed.
+func quotaAhead(cp corecheckpoint.Checkpoint, now time.Time) bool {
+	return cp.Reason == corecheckpoint.ReasonQuotaTradeoff &&
+		(cp.Status == corecheckpoint.StatusPending || cp.Status == corecheckpoint.StatusResolved) &&
+		cp.ExpiresAt != nil && cp.ExpiresAt.Add(quotaResetTolerance).After(now)
+}
+
+// rememberQuotaCheckpoint records a checkpoint found or raised.
+func (s *Service) rememberQuotaCheckpoint(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !slices.Contains(s.quotaCheckpoints, id) {
+		s.quotaCheckpoints = append(s.quotaCheckpoints, id)
+	}
 }
 
 // standingObjectives is every objective under the control loop.

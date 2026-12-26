@@ -179,9 +179,10 @@ func NewApp(
 		QuotaShortWindowMaxShare: cfg.Reconcile.QuotaShortWindowMaxShare,
 		QuotaCheckpointAfter:     cfg.Reconcile.QuotaCheckpointAfterDuration(),
 	})
-	// Only with a duration configured: without one no checkpoint carries an
-	// expiry, and the tick stays exactly the tick it was.
-	if cfg.Reconcile.CheckpointTTLDuration() > 0 {
+	// A checkpoint carries an expiry with checkpoint_ttl set, and a quota
+	// checkpoint always does. With neither, the tick stays exactly the tick it
+	// was.
+	if cfg.Reconcile.CheckpointTTLDuration() > 0 || cfg.Reconcile.QuotaCheckpointAfterDuration() > 0 {
 		reconcileSvc.WithCheckpointSweeper(cpSvc)
 	}
 	// A resumed pass reads its stream's line of work from the forge bound to the twin.

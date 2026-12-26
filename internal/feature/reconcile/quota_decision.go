@@ -14,8 +14,8 @@ import (
 	"github.com/bsenel/karakuri/internal/core/reconcile"
 )
 
-// quotaRule is the reserve rule in force: the configured one, or what the owner
-// decided at the quota checkpoint until the reset it names (Phase 53 step 6).
+// quotaRule is the reserve rule: the configured one, or what the owner decided
+// at a quota checkpoint for the windows that checkpoint covers (Phase 53 step 6).
 type quotaRule struct {
 	// checkpointID names the decision, empty while the configured rule applies.
 	checkpointID string
@@ -23,6 +23,10 @@ type quotaRule struct {
 	reserve int
 	// order is the streams that run first and that the reserve does not hold.
 	order []string
+	// until is the reset the decision was made for.
+	until time.Time
+	// configured is the reserve where the decision does not apply.
+	configured int
 }
 
 // holds says whether the reserve holds the stream.
@@ -30,64 +34,49 @@ func (r quotaRule) holds(obj objective.Objective) bool {
 	return r.reserve > 0 && obj.Priority < r.reserve && !slices.Contains(r.order, string(obj.ID))
 }
 
-// quotaRuleInForce reads the decision from the store, so that a restart keeps
-// it. The store is searched for the checkpoint once after a start; after that
-// its one row is read. A store that cannot be read leaves the configured rule.
-func (s *Service) quotaRuleInForce(ctx context.Context, now time.Time) quotaRule {
-	rule := quotaRule{reserve: s.cfg.QuotaReservePriority}
-	if rule.reserve <= 0 || s.quotaReader == nil {
-		return rule
+// at is the rule for a window that resets at reset.
+func (r quotaRule) at(reset time.Time) quotaRule {
+	if r.checkpointID == "" || reaches(r.until, reset) {
+		return r
 	}
-	warn := func(err error) {
-		slog.Warn("could not read the quota decision; keeping the configured reserve", "error", err)
-	}
-
-	s.mu.Lock()
-	id, looked := s.quotaCheckpoint, s.quotaLooked
-	s.mu.Unlock()
-	if !looked {
-		found, err := s.currentQuotaCheckpoint(ctx, now)
-		if err != nil {
-			warn(err)
-			return rule
-		}
-		id = s.rememberQuotaCheckpoint(found)
-	}
-	if id == "" {
-		return rule
-	}
-	cp, err := s.store.GetCheckpoint(ctx, id)
-	if err != nil {
-		warn(err)
-		return rule
-	}
-	if cp.Status != corecheckpoint.StatusResolved || cp.Decision == nil ||
-		cp.ExpiresAt == nil || !cp.ExpiresAt.After(now) {
-		return rule
-	}
-	switch d := cp.Decision; {
-	case d.Choice == corecheckpoint.ChoiceReject:
-		rule.checkpointID, rule.reserve = cp.ID, 0
-	case d.Choice == corecheckpoint.ChoiceModify && d.Modifications != nil:
-		rule.checkpointID, rule.order = cp.ID, d.Modifications.QuotaOrder
-		if p := d.Modifications.QuotaReservePriority; p != nil {
-			rule.reserve = *p
-		}
-	}
-	return rule
+	return quotaRule{reserve: r.configured, configured: r.configured}
 }
 
-// rememberQuotaCheckpoint records the outcome of a search or a new checkpoint
-// and returns the one now known. An empty id, a search that found none, does
-// not forget one a pass raised meanwhile.
-func (s *Service) rememberQuotaCheckpoint(id string) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if id != "" {
-		s.quotaCheckpoint = id
+// quotaRuleInForce reads the decisions from the store, so that a restart keeps
+// them. Of several that reject or modify, the one for the latest reset is in
+// force: it covers every window the others do. A store that cannot be read
+// leaves the configured rule.
+func (s *Service) quotaRuleInForce(ctx context.Context, now time.Time) quotaRule {
+	configured := s.cfg.QuotaReservePriority
+	rule := quotaRule{reserve: configured, configured: configured}
+	if configured <= 0 || s.quotaReader == nil {
+		return rule
 	}
-	s.quotaLooked = true
-	return s.quotaCheckpoint
+	cps, err := s.knownQuotaCheckpoints(ctx, now)
+	if err != nil {
+		slog.Warn("could not read the quota decision; keeping the configured reserve", "error", err)
+		return rule
+	}
+	for _, cp := range cps {
+		if cp.Status != corecheckpoint.StatusResolved || cp.Decision == nil ||
+			!cp.ExpiresAt.After(now) || !cp.ExpiresAt.After(rule.until) {
+			continue
+		}
+		decided := quotaRule{checkpointID: cp.ID, reserve: configured, until: *cp.ExpiresAt, configured: configured}
+		switch d := cp.Decision; {
+		case d.Choice == corecheckpoint.ChoiceReject:
+			decided.reserve = 0
+		case d.Choice == corecheckpoint.ChoiceModify && d.Modifications != nil:
+			decided.order = d.Modifications.QuotaOrder
+			if p := d.Modifications.QuotaReservePriority; p != nil {
+				decided.reserve = *p
+			}
+		default:
+			continue
+		}
+		rule = decided
+	}
+	return rule
 }
 
 // wakeReleased makes due now, once for each decision, the streams the reserve
@@ -124,7 +113,8 @@ func (s *Service) wakeReleased(ctx context.Context, now time.Time, rule quotaRul
 }
 
 // wakeIfReleased makes one stream due now if its latest pass was held by the
-// reserve until a time still ahead, it is not paused, and rule does not hold it.
+// reserve until a time still ahead that the decision covers, it is not paused,
+// and rule does not hold it.
 func (s *Service) wakeIfReleased(ctx context.Context, id objective.ObjectiveID, now time.Time, rule quotaRule) error {
 	latest, err := s.store.ListReconcileOutcomes(ctx, id, 1)
 	if err != nil {
@@ -137,7 +127,7 @@ func (s *Service) wakeIfReleased(ctx context.Context, id objective.ObjectiveID, 
 	if err != nil {
 		return fmt.Errorf("objective: %w", err)
 	}
-	if rule.holds(obj) {
+	if !reaches(rule.until, latest[0].DeferredUntil) || rule.holds(obj) {
 		return nil
 	}
 	st, err := s.store.GetReconcileState(ctx, id)

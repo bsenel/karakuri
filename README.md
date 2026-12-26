@@ -145,13 +145,17 @@ when, and what had been due.
 
 When a `quota_reserved` hold would last longer than `quota_checkpoint_after`, or
 the streams at or above the reserve priority are projected to run out on their
-own, one `quota_tradeoff` checkpoint asks the owner; no answer is needed.
-`approve` keeps the hold. `modify` sets another reserve priority
+own, one `quota_tradeoff` checkpoint asks the owner; no answer is needed. There
+is one for each reset: when a longer window needs asking about, its checkpoint
+replaces a pending one for a shorter window. An unanswered one is closed after
+its reset, as rejected by `system:timeout`, which changes nothing; this does not
+need `checkpoint_ttl`. `approve` keeps the hold. `modify` sets another reserve priority
 (`quota_reserve_priority`) or the objectives that run first and are not held by
 the reserve (`quota_order`). `reject` releases the streams the reserve holds. An
-answer applies to the whole deployment until the reset, and does not lift the
-`quota_window_full` rule. From the CLI, `modify` takes `--quota-priority` and
-`--quota-first` (repeatable, in order):
+answer applies to the whole deployment, to the windows that reset no later than
+the one asked about, and does not lift the `quota_window_full` rule. From the
+CLI, `modify` takes `--quota-priority` and `--quota-first` (repeatable, in
+order):
 
 ```bash
 krk checkpoint resolve <id> --decision modify --quota-priority 20 --quota-first <objective-id>

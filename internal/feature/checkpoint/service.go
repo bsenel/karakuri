@@ -271,8 +271,9 @@ func (s *Service) validateQuota(ctx context.Context, reason string, d corecheckp
 	return nil
 }
 
-// Supersede closes the pending checkpoint id because newer was raised for the
-// same objective while it was open (Phase 40 step 5). It stores id as
+// Supersede closes the pending checkpoint id because newer replaces it: it was
+// raised for the same objective while id was open (Phase 40 step 5), or it asks
+// about a longer quota window (Phase 53 step 6). It stores id as
 // superseded with the time it was closed, and writes one supersession audit
 // row naming both checkpoints. A checkpoint that is no longer pending is left
 // as it is: it was decided, or superseded already.

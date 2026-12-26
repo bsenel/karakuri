@@ -189,13 +189,13 @@ type Service struct {
 	// pass since, under the same lock (Phase 53 step 5). Held in memory only,
 	// like quotaOut.
 	quotaHeld map[objective.ObjectiveID]heldStream
-	// quotaCheckpoint is the ID of the latest quota checkpoint this replica
-	// knows of, quotaLooked says the store has been searched for one since the
-	// start, and quotaWoken is the decision whose released streams have been
-	// woken (Phase 53 step 6). Under the same lock.
-	quotaCheckpoint string
-	quotaLooked     bool
-	quotaWoken      string
+	// quotaCheckpoints is the IDs of the quota checkpoints this replica knows
+	// of whose reset is ahead, quotaLooked says the store has been searched for
+	// them since the start, and quotaWoken is the decision whose released
+	// streams have been woken (Phase 53 step 6). Under the same lock.
+	quotaCheckpoints []string
+	quotaLooked      bool
+	quotaWoken       string
 
 	// quotaAskMu makes looking for the quota checkpoint and creating it one
 	// step (Phase 53 step 6). It is apart from mu, which is never held over a
