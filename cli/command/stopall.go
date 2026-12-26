@@ -1,6 +1,7 @@
 package command
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -26,7 +27,7 @@ resumes it, one objective at a time, with krk objective resume <objective-id>.`,
   # Record why everything was stopped
   krk stop-all --reason "pushing to the wrong remote"`,
 		Args: cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(c *cobra.Command, _ []string) error {
 			data, status, err := api.Post("/stop-all", map[string]any{"reason": reason})
 			if err != nil {
 				return err
@@ -36,9 +37,33 @@ resumes it, one objective at a time, with krk objective resume <objective-id>.`,
 				return fmt.Errorf("stop-all did not finish: %s\nSome runs may already be stopped; run `krk stop-all` again to reach the rest, and check a loop with `krk loop status <loop-id>`", refusal(data, status))
 			}
 			client.PrintOutput(data, output)
+			if line := stoppedLine(data); line != "" {
+				saySucceeded(c, status, "%s", line)
+			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "Why everything is stopped, kept on the record of each run (default: stopped by <you>)")
 	return cmd
+}
+
+// stoppedLine counts what a stop-all answer lists, or says nothing when the
+// answer lacks a list: a missing list must not read as "none were running".
+func stoppedLine(data []byte) string {
+	var res struct {
+		LoopsStopped     []json.RawMessage `json:"loops_stopped"`
+		ObjectivesPaused []json.RawMessage `json:"objectives_paused"`
+		NotReached       []json.RawMessage `json:"not_reached"`
+	}
+	if json.Unmarshal(data, &res) != nil || res.LoopsStopped == nil || res.ObjectivesPaused == nil || res.NotReached == nil {
+		return ""
+	}
+	line := fmt.Sprintf("stopped %d loop(s), paused %d standing objective(s)", len(res.LoopsStopped), len(res.ObjectivesPaused))
+	if len(res.NotReached) > 0 {
+		line += fmt.Sprintf(", did not reach %d run(s); not_reached above says why", len(res.NotReached))
+	}
+	if len(res.ObjectivesPaused) > 0 {
+		line += "\nresume a paused objective with: krk objective resume <objective-id>"
+	}
+	return line
 }

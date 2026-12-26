@@ -16,7 +16,7 @@ func TestLaterEmptyListsSaySo(t *testing.T) {
 		{[]string{"quota", "requests", "list"}, "No quota requests. Create one with: krk quota request\n"},
 		{[]string{"domain", "list"}, "No domain packs.\n"},
 		{[]string{"audit"}, "No audit entries.\n"},
-		{[]string{"audit", "--violations-only"}, "No audit entries.\n"},
+		{[]string{"audit", "--violations-only"}, "No audit entries match --violations-only. Drop a filter to see more, or all of them: krk audit\n"},
 	} {
 		for _, body := range []string{"null", "[]\n"} {
 			apiURL := startListServer(t, body)

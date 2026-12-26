@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -166,5 +166,84 @@ describe('CheckpointsPage', () => {
     expect(
       screen.queryByRole('group', { name: 'Checkpoint: Deploy to production' }),
     ).not.toBeInTheDocument();
+  });
+
+  const pending = {
+    id: 'cp-1',
+    objective_id: 'obj-1',
+    audit_event_id: 'ev-1',
+    reason: 'Deploy to production',
+    status: 'pending',
+    created_at: '2026-11-01T10:00:00Z',
+  };
+
+  it('removes a decided card when the list cannot be refreshed, and offers a retry', async () => {
+    get.mockResolvedValueOnce([pending]);
+    get.mockRejectedValueOnce(new APIError(503, '{"message":"store unavailable"}'));
+    get.mockResolvedValueOnce([]);
+    post.mockResolvedValue({});
+
+    render(
+      <MemoryRouter>
+        <CheckpointsPage />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'The decision on checkpoint cp-1 was recorded, but the list could not be refreshed: store unavailable',
+      ),
+    );
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/No pending checkpoints/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByText(/No pending checkpoints/)).toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the recorded decision after a later one fails', async () => {
+    const second = { ...pending, id: 'cp-2', audit_event_id: 'ev-2', reason: 'Rotate the signing key' };
+    const unavailable = () => new APIError(503, '{"message":"store unavailable"}');
+    const recorded =
+      'The decision on checkpoint cp-1 was recorded, but the list could not be refreshed: store unavailable';
+    get.mockResolvedValueOnce([pending, second]);
+    get.mockRejectedValueOnce(unavailable());
+    post.mockResolvedValueOnce({});
+    post.mockRejectedValueOnce(new APIError(409, '{"message":"checkpoint already resolved"}'));
+
+    render(
+      <MemoryRouter>
+        <CheckpointsPage />
+      </MemoryRouter>,
+    );
+    const first = await screen.findByRole('group', { name: 'Checkpoint: Deploy to production' });
+    fireEvent.click(within(first).getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(recorded));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not approve checkpoint cp-2'),
+    );
+
+    get.mockRejectedValueOnce(unavailable());
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(recorded));
+    const left = screen.getByRole('group', { name: 'Checkpoint: Rotate the signing key' });
+    expect(within(left).getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+  });
+
+  it('names the checkpoint in each card link', async () => {
+    get.mockResolvedValue([pending]);
+
+    render(
+      <MemoryRouter>
+        <CheckpointsPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('link', { name: 'objective of checkpoint cp-1' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'audit of checkpoint cp-1' })).toBeInTheDocument();
   });
 });

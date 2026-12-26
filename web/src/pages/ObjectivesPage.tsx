@@ -24,7 +24,12 @@ export function ObjectivesPage() {
   const [twinID, setTwinID] = useState('');
   const [domain, setDomain] = useState('software');
   const [templateID, setTemplateID] = useState('');
-  const [maxIter, setMaxIter] = useState(20);
+  // Kept as typed: Number('') is 0, which would refill a cleared field.
+  const [maxIter, setMaxIter] = useState('20');
+  // Set by a refused submit. `required` accepts a title of spaces, and `min`
+  // says nothing about a cleared number field.
+  const [titleRefused, setTitleRefused] = useState(false);
+  const [maxIterRefused, setMaxIterRefused] = useState(false);
 
   const load = async () => {
     try {
@@ -53,9 +58,16 @@ export function ObjectivesPage() {
     void load();
   };
 
+  const validMaxIter = (value: string) => Number.isInteger(Number(value)) && Number(value) >= 1;
+
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreated(null);
+    const blankTitle = !title.trim();
+    const badMaxIter = !validMaxIter(maxIter);
+    setTitleRefused(blankTitle);
+    setMaxIterRefused(badMaxIter);
+    if (blankTitle || badMaxIter) return;
     setCreating(true);
     try {
       await api.post<Objective>('/objectives/', {
@@ -63,7 +75,7 @@ export function ObjectivesPage() {
         domain,
         twin_id: twinID || undefined,
         template_id: templateID || undefined,
-        max_iterations: maxIter,
+        max_iterations: Number(maxIter),
       });
       setCreated(title);
       setTitle('');
@@ -85,13 +97,44 @@ export function ObjectivesPage() {
           <div className="row">
             <div className="grow">
               <label htmlFor="objective-title">Title</label>
-              <input id="objective-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+              <input
+                id="objective-title"
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  if (e.target.value.trim()) setTitleRefused(false);
+                }}
+                required
+                aria-invalid={titleRefused || undefined}
+                aria-describedby={titleRefused ? 'objective-title-error' : undefined}
+              />
             </div>
             <div>
               <label htmlFor="objective-max-iterations">Max iterations</label>
-              <input id="objective-max-iterations" type="number" min={1} value={maxIter} onChange={(e) => setMaxIter(Number(e.target.value))} />
+              <input
+                id="objective-max-iterations"
+                type="number"
+                min={1}
+                value={maxIter}
+                onChange={(e) => {
+                  setMaxIter(e.target.value);
+                  if (validMaxIter(e.target.value)) setMaxIterRefused(false);
+                }}
+                aria-invalid={maxIterRefused || undefined}
+                aria-describedby={maxIterRefused ? 'objective-max-iterations-error' : undefined}
+              />
             </div>
           </div>
+          {titleRefused && (
+            <p id="objective-title-error" className="error" role="alert">
+              Title is blank; give the objective a name, e.g. Ship the export endpoint.
+            </p>
+          )}
+          {maxIterRefused && (
+            <p id="objective-max-iterations-error" className="error" role="alert">
+              Enter a whole number of 1 or more for Max iterations.
+            </p>
+          )}
           <div className="row">
             <div className="grow">
               <label htmlFor="objective-twin">Twin</label>

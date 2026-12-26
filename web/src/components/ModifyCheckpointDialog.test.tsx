@@ -105,4 +105,34 @@ describe('ModifyCheckpointDialog', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('checkpoint already resolved'));
     expect(screen.getByRole('alert')).not.toHaveTextContent('API 409');
   });
+
+  it.each(['80', '-1'])('refuses a confidence floor of %s before it is sent', (value) => {
+    const onSubmit = vi.fn();
+    render(<ModifyCheckpointDialog checkpoint={checkpoint()} onClose={vi.fn()} onSubmit={onSubmit} />);
+
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Confidence floor (optional)' }), { target: { value } });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a confidence between 0 and 1');
+    const submit = screen.getByRole('button', { name: 'Submit modification' });
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['0.8', { revised_confidence: 0.8 }],
+    ['', {}],
+  ])('accepts a confidence floor of "%s"', async (value, sent) => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<ModifyCheckpointDialog checkpoint={checkpoint()} onClose={vi.fn()} onSubmit={onSubmit} />);
+
+    // Start out of range so that clearing the field is a real change.
+    const floor = screen.getByRole('spinbutton', { name: 'Confidence floor (optional)' });
+    fireEvent.change(floor, { target: { value: '80' } });
+    fireEvent.change(floor, { target: { value } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit modification' }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('', sent));
+  });
 });

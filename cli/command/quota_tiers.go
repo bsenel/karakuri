@@ -129,9 +129,12 @@ An empty list means every tier comes from configuration, which is the state a
 fresh deployment is in.`,
 		Example: `  krk quota tiers`,
 		RunE: func(c *cobra.Command, _ []string) error {
-			data, _, err := api.Get("/quota/tiers")
+			data, status, err := api.Get("/quota/tiers")
 			if err != nil {
 				return err
+			}
+			if status >= http.StatusBadRequest {
+				return fmt.Errorf("list quota tiers: %s", refusal(data, status))
 			}
 			printList(c, data, "stored tier limits", createWith("krk quota set"))
 			return nil

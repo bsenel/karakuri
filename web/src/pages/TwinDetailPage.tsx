@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '@/api/client';
 import { describe } from '@/api/useApi';
@@ -8,14 +8,26 @@ import type { HealthAdapter, HealthResponse, Twin } from '@/api/types';
 // editor for adapter bindings (slot → instance) that PUTs to /twins/:id/bindings.
 export function TwinDetailPage() {
   const { id = '' } = useParams();
+  // Keyed by id, so another twin starts from clean state and is never shown, or
+  // saved over, with this one's data.
+  return <TwinDetail key={id} id={id} />;
+}
+
+function TwinDetail({ id }: { id: string }) {
   const [twin, setTwin] = useState<Twin | null>(null);
   const [adapters, setAdapters] = useState<HealthAdapter[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [reloadErr, setReloadErr] = useState<string | null>(null);
   const [savingBindings, setSavingBindings] = useState(false);
   const [saved, setSaved] = useState(false);
   const [draftBindings, setDraftBindings] = useState<Record<string, string>>({});
+  // True while the draft holds a choice that was not sent, so a reload must not
+  // overwrite it. A ref and not state, because load runs in a closure made
+  // before the edit.
+  const edited = useRef(false);
 
-  const load = async () => {
+  // Returns why it failed, or null: each caller words the failure its own way.
+  const load = async (): Promise<string | null> => {
     try {
       const [t, h] = await Promise.all([
         api.get<Twin>(`/twins/${id}`),
@@ -23,25 +35,33 @@ export function TwinDetailPage() {
       ]);
       setTwin(t);
       setAdapters(h.adapters);
-      setDraftBindings(t.adapter_bindings ?? {});
+      if (!edited.current) setDraftBindings(t.adapter_bindings ?? {});
       setErr(null);
+      setReloadErr(null);
+      return null;
     } catch (e) {
-      setErr(describe(e));
+      return describe(e);
     }
   };
 
-  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [id]);
+  useEffect(() => { void load().then(setErr); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [id]);
 
   const slots = Array.from(new Set(adapters.map((a) => a.slot))).sort();
 
   const saveBindings = async () => {
     setSavingBindings(true);
     setSaved(false);
+    setErr(null);
+    setReloadErr(null);
     try {
+      edited.current = false;
       await api.put<Twin>(`/twins/${id}/bindings`, { adapter_bindings: draftBindings });
-      await load();
+      // The save stands even if reading it back fails.
+      setReloadErr(await load());
       setSaved(true);
     } catch (e) {
+      // A refused save leaves the choices unsent.
+      edited.current = true;
       // Say which request failed and that the choices are still there to resend.
       setErr(`Could not save bindings: ${describe(e)}. Your choices are kept; save again to retry.`);
     } finally {
@@ -59,7 +79,7 @@ export function TwinDetailPage() {
           Could not load this twin: {err}. Check that the server is running, then retry.
         </p>
         <div className="row" style={{ marginTop: 12 }}>
-          <button onClick={() => void load()}>Retry</button>
+          <button onClick={() => void load().then(setErr)}>Retry</button>
         </div>
       </>
     );
@@ -70,6 +90,14 @@ export function TwinDetailPage() {
       <p className="muted small"><Link to="/twins">← Twins</Link></p>
       {/* A failed save keeps the page, so the bindings being edited are not lost. */}
       {err && <p className="pill red" role="alert">{err}</p>}
+      {reloadErr && (
+        <div className="row">
+          <p className="pill red" role="alert">
+            Could not reload this twin: {reloadErr}. What is shown may be out of date.
+          </p>
+          <button onClick={() => void load().then(setReloadErr)}>Retry</button>
+        </div>
+      )}
       <h1>{twin.name}</h1>
       <div className="row" style={{ marginBottom: 16 }}>
         <span className="pill">{twin.kind}</span>
@@ -98,6 +126,7 @@ export function TwinDetailPage() {
                       value={draftBindings[slot] ?? ''}
                       onChange={(e) => {
                         setSaved(false);
+                        edited.current = true;
                         setDraftBindings({ ...draftBindings, [slot]: e.target.value });
                       }}
                     >

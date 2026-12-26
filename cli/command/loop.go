@@ -39,7 +39,7 @@ func loopStartCmd() *cobra.Command {
   # Keep watching the objective's environments after the loop finishes
   krk loop start obj_123 --twin t_7f2a --watch`,
 		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Post("/loops", map[string]any{
 				"objective_id": args[0],
 				"twin_id":      twinID,
@@ -53,6 +53,9 @@ func loopStartCmd() *cobra.Command {
 				return fmt.Errorf("start loop for objective %s: %s\nCheck the objective and its twin with `krk objective get %s`", args[0], refusal(data, status), args[0])
 			}
 			client.PrintOutput(data, output)
+			if r := created(data); r.LoopID != "" {
+				saySucceeded(c, status, "loop %s started; follow it with: krk loop status %s", r.LoopID, r.LoopID)
+			}
 			return nil
 		},
 	}

@@ -85,6 +85,10 @@ func isolateGit(t *testing.T) {
 	}
 	t.Setenv("GIT_CONFIG_GLOBAL", empty)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	// Config the host passes by environment outranks every file, and a
+	// delegated run's own environment can name a hooks directory this way.
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	t.Setenv("GIT_CONFIG_PARAMETERS", "")
 	t.Setenv("GIT_AUTHOR_NAME", "Fixture")
 	t.Setenv("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
 	t.Setenv("GIT_COMMITTER_NAME", "Fixture")

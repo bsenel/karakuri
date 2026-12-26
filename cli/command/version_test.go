@@ -64,6 +64,25 @@ func TestVersionPrintsCLIAndServerWithASession(t *testing.T) {
 	}
 }
 
+// A bad address is named on the server line; it used to read as "not logged
+// in". The command still succeeds.
+func TestVersionNamesABadAddress(t *testing.T) {
+	t.Setenv("KARAKURI_CREDENTIALS", filepath.Join(t.TempDir(), "credentials.json"))
+	t.Cleanup(func() { api = nil })
+	out, err := runVersion(t, "localhost:1")
+	if err != nil {
+		t.Fatalf("krk version with a bad address must exit 0, got %v", err)
+	}
+	for _, want := range []string{version.Version, `unknown (invalid --api-url "localhost:1"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output %q does not contain %q", out, want)
+		}
+	}
+	if strings.Contains(out, "not logged in") {
+		t.Errorf("output %q blames the login for a bad address", out)
+	}
+}
+
 // Without a session the CLI's own version still prints, the server's is
 // replaced by the next step, and the command succeeds.
 func TestVersionWithoutASessionNamesTheLogin(t *testing.T) {

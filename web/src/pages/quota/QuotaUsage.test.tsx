@@ -28,6 +28,37 @@ describe('QuotaUsage', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
+  it('says it is loading twins, then where to create the first one', async () => {
+    get.mockResolvedValue([]);
+
+    render(<QuotaUsage />);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading twins…');
+    expect(await screen.findByText(/No twins yet/)).toHaveTextContent(
+      'No twins yet. Create one on the Twins page, or run krk twin create --name "Platform team".',
+    );
+    expect(screen.queryByText(/Pick a twin/)).not.toBeInTheDocument();
+  });
+
+  it('gives the usage bar a name and a value', async () => {
+    const tier = { limit: 100, remaining: 25, used: 0.75, reset_at: '', allowed: true };
+    get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/twins' ? twins : { twin_id: 'twin-1', tiers: { adapter: tier } },
+      ),
+    );
+
+    render(<QuotaUsage />);
+    await screen.findByRole('option', { name: 'Ann' });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Twin' }), {
+      target: { value: 'twin-1' },
+    });
+
+    const bar = await screen.findByRole('progressbar', { name: 'adapter used' });
+    expect(bar).toHaveAttribute('aria-valuenow', '75');
+    expect(bar).toHaveAttribute('aria-valuemin', '0');
+    expect(bar).toHaveAttribute('aria-valuemax', '100');
+  });
+
   it('says when the twins cannot be read, and retries', async () => {
     get.mockRejectedValue(new APIError(403, '{"message":"twin:read is not granted"}'));
 
