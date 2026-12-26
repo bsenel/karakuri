@@ -167,4 +167,52 @@ describe('CheckpointsPage', () => {
       screen.queryByRole('group', { name: 'Checkpoint: Deploy to production' }),
     ).not.toBeInTheDocument();
   });
+
+  const pending = {
+    id: 'cp-1',
+    objective_id: 'obj-1',
+    audit_event_id: 'ev-1',
+    reason: 'Deploy to production',
+    status: 'pending',
+    created_at: '2026-11-01T10:00:00Z',
+  };
+
+  it('removes a decided card when the list cannot be refreshed, and offers a retry', async () => {
+    get.mockResolvedValueOnce([pending]);
+    get.mockRejectedValueOnce(new APIError(503, '{"message":"store unavailable"}'));
+    get.mockResolvedValueOnce([]);
+    post.mockResolvedValue({});
+
+    render(
+      <MemoryRouter>
+        <CheckpointsPage />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Your decision was recorded, but the list could not be refreshed: store unavailable',
+      ),
+    );
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/No pending checkpoints/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByText(/No pending checkpoints/)).toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the checkpoint in each card link', async () => {
+    get.mockResolvedValue([pending]);
+
+    render(
+      <MemoryRouter>
+        <CheckpointsPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('link', { name: 'objective of checkpoint cp-1' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'audit of checkpoint cp-1' })).toBeInTheDocument();
+  });
 });

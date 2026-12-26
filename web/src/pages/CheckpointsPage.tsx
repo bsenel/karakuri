@@ -18,15 +18,26 @@ export function CheckpointsPage() {
   // on its own: this line is what tells the operator the decision went through.
   const [decided, setDecided] = useState<string | null>(null);
 
-  const load = async () => {
+  // A decision went through but the queue could not be read again.
+  const [stale, setStale] = useState(false);
+
+  const load = async (afterDecision = false) => {
     try {
       const list = await api.get<Checkpoint[]>('/checkpoints');
       setItems(list ?? []);
       setErr(null);
       setLoaded(true);
+      setStale(false);
       // Say which request failed: a bare server message does not tell an
       // operator whether the queue or their decision is what broke.
-    } catch (e) { setErr(`Could not load checkpoints: ${describe(e)}`); }
+    } catch (e) {
+      setStale(afterDecision);
+      setErr(
+        afterDecision
+          ? `Your decision was recorded, but the list could not be refreshed: ${describe(e)}`
+          : `Could not load checkpoints: ${describe(e)}`,
+      );
+    }
     finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, []);
@@ -34,8 +45,12 @@ export function CheckpointsPage() {
   const retry = () => {
     setErr(null);
     setLoading(true);
-    void load();
+    void load(stale);
   };
+
+  // A decided card leaves at once: if the reload fails, its live buttons would
+  // invite a second decision.
+  const drop = (id: string) => setItems((now) => now.filter((c) => c.id !== id));
 
   const resolve = async (id: string, decision: 'approve' | 'reject') => {
     setBusy(id);
@@ -43,7 +58,8 @@ export function CheckpointsPage() {
     try {
       await api.post(`/checkpoints/${id}/resolve`, { decision });
       setDecided(`${decision === 'approve' ? 'Approved' : 'Rejected'} checkpoint ${id}.`);
-      await load();
+      drop(id);
+      await load(true);
     } catch (e) { setErr(`Could not ${decision} checkpoint ${id}: ${describe(e)}`); }
     finally { setBusy(null); }
   };
@@ -52,7 +68,8 @@ export function CheckpointsPage() {
     setDecided(null);
     await api.post(`/checkpoints/${id}/resolve`, { decision: 'modify', note, modifications });
     setDecided(`Sent checkpoint ${id} back with changes.`);
-    await load();
+    drop(id);
+    await load(true);
   };
 
   return (
@@ -64,7 +81,7 @@ export function CheckpointsPage() {
       </p>
 
       {err && <p className="pill red" role="alert">{err}</p>}
-      {err && !loaded && <p><button onClick={retry}>Retry</button></p>}
+      {err && (!loaded || stale) && <p><button onClick={retry}>Retry</button></p>}
       {decided && <p className="muted small" role="status">{decided}</p>}
 
       <div className="col" style={{ marginTop: 16 }}>
@@ -86,9 +103,20 @@ export function CheckpointsPage() {
               <span className="pill amber">pending</span>
               <span className="muted small">{new Date(c.created_at).toLocaleString()}</span>
               <span className="grow" />
-              <Link to={`/objectives/${c.objective_id}`} className="small">objective ↗</Link>
+              <Link
+                to={`/objectives/${c.objective_id}`}
+                className="small"
+                aria-label={`objective of checkpoint ${c.id}`}
+              >
+                objective ↗
+              </Link>
               {c.audit_event_id && (
-                <Link to={`/audit?event=${c.audit_event_id}`} className="small" style={{ marginLeft: 8 }}>
+                <Link
+                  to={`/audit?event=${c.audit_event_id}`}
+                  className="small"
+                  style={{ marginLeft: 8 }}
+                  aria-label={`audit of checkpoint ${c.id}`}
+                >
                   audit ↗
                 </Link>
               )}
