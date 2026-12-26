@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '@/api/client';
 import { describe } from '@/api/useApi';
@@ -21,6 +21,10 @@ function TwinDetail({ id }: { id: string }) {
   const [savingBindings, setSavingBindings] = useState(false);
   const [saved, setSaved] = useState(false);
   const [draftBindings, setDraftBindings] = useState<Record<string, string>>({});
+  // True while the draft holds a choice that was not sent, so a reload must not
+  // overwrite it. A ref and not state, because load runs in a closure made
+  // before the edit.
+  const edited = useRef(false);
 
   // Returns why it failed, or null: each caller words the failure its own way.
   const load = async (): Promise<string | null> => {
@@ -31,7 +35,7 @@ function TwinDetail({ id }: { id: string }) {
       ]);
       setTwin(t);
       setAdapters(h.adapters);
-      setDraftBindings(t.adapter_bindings ?? {});
+      if (!edited.current) setDraftBindings(t.adapter_bindings ?? {});
       setErr(null);
       setReloadErr(null);
       return null;
@@ -50,11 +54,14 @@ function TwinDetail({ id }: { id: string }) {
     setErr(null);
     setReloadErr(null);
     try {
+      edited.current = false;
       await api.put<Twin>(`/twins/${id}/bindings`, { adapter_bindings: draftBindings });
       // The save stands even if reading it back fails.
       setReloadErr(await load());
       setSaved(true);
     } catch (e) {
+      // A refused save leaves the choices unsent.
+      edited.current = true;
       // Say which request failed and that the choices are still there to resend.
       setErr(`Could not save bindings: ${describe(e)}. Your choices are kept; save again to retry.`);
     } finally {
@@ -119,6 +126,7 @@ function TwinDetail({ id }: { id: string }) {
                       value={draftBindings[slot] ?? ''}
                       onChange={(e) => {
                         setSaved(false);
+                        edited.current = true;
                         setDraftBindings({ ...draftBindings, [slot]: e.target.value });
                       }}
                     >
