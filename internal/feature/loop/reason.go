@@ -101,8 +101,9 @@ type plan struct {
 	model    string
 
 	// endReason is set when the iteration ends without a plan, and says why
-	// (Phase 36: the provider's rate limit). endErr is the same as an error
-	// that wraps the provider's, for the loop to end its run with.
+	// (Phase 36: the provider's rate limit; Phase 51: the step's model call
+	// deadline). endErr is the same as an error that wraps the cause, for the
+	// loop to end its run with.
 	endReason string
 	endErr    error
 }
@@ -159,8 +160,12 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 			catalog,
 	}
 
-	// 3. Call agent
-	output, err := sc.agent.Run(ctx, input)
+	// 3. Call agent. Every model call of the step, and the wait between them,
+	// runs under one deadline (Phase 51); events stay on ctx, so a deadline
+	// cannot lose them.
+	callCtx, cancel := sc.reasonCallContext(ctx)
+	defer cancel()
+	output, err := sc.agent.Run(callCtx, input)
 
 	// 3a. A provider's rate limit is not a plan (Phase 36): wait once within
 	// a small cap and retry; if it refuses again, end the iteration with a
@@ -169,13 +174,18 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 	if errors.Is(err, coreerrors.ErrProviderRateLimited) {
 		slog.Warn("model provider rate limited; retrying once",
 			"loop", sc.loopID, "objective", string(sc.obj.ID), "err", err)
-		sc.waitBeforeRetry(ctx, rateLimitWait(err))
-		output, err = sc.agent.Run(ctx, input)
-		if errors.Is(err, coreerrors.ErrProviderRateLimited) {
-			p.endErr = fmt.Errorf("model provider rate limit: %w", err)
-			p.endReason = p.endErr.Error()
-			p.Reasoning = p.endReason
+		sc.waitBeforeRetry(callCtx, rateLimitWait(err))
+		if !reasonDeadlineHit(callCtx) {
+			output, err = sc.agent.Run(callCtx, input)
+			if errors.Is(err, coreerrors.ErrProviderRateLimited) {
+				p.end(fmt.Errorf("model provider rate limit: %w", err))
+			}
 		}
+	}
+	// The error of a cut call is whatever the adapter made of it (a CLI
+	// reports a killed process), so the context says whether it was cut.
+	if err != nil && p.endReason == "" && reasonDeadlineHit(callCtx) {
+		p.end(sc.reasonDeadlineError())
 	}
 
 	if err == nil {
@@ -202,19 +212,27 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 			retry.Task = "Your previous reply could not be parsed as a plan and was discarded: " + parseErr.Error() + "\n\n" +
 				"--- your previous reply ---\n" + truncateForRetry(output.Content) + "\n--- end ---\n\n" +
 				input.Task
-			if retryOut, retryErr := sc.agent.Run(ctx, retry); retryErr == nil {
+			retryOut, retryErr := sc.agent.Run(callCtx, retry)
+			switch {
+			case retryErr == nil:
 				if retryParsed, retryParseErr := parsePlan(retryOut.Content); retryParseErr == nil {
 					parsed, parseErr, output = retryParsed, nil, retryOut
 				} else {
 					slog.Warn("plan did not parse on retry either; falling back to the prose wrapper",
 						"loop", sc.loopID, "objective", string(sc.obj.ID), "err", retryParseErr)
 				}
+			case reasonDeadlineHit(callCtx):
+				p.end(sc.reasonDeadlineError())
 			}
 		}
 
-		if parseErr == nil {
+		switch {
+		case p.endReason != "":
+			// No plan: the deadline ended the retry.
+		case parseErr == nil:
 			p = parsed
-		} else {
+			p.provider, p.model = output.Provider, output.Model
+		default:
 			// Fallback: create default plan
 			p = plan{
 				Actions: []plannedAction{
@@ -227,8 +245,8 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 				Confidence: 0.7,
 				Reasoning:  output.Content,
 			}
+			p.provider, p.model = output.Provider, output.Model
 		}
-		p.provider, p.model = output.Provider, output.Model
 	} else if p.endReason == "" {
 		// On error create a minimal plan
 		p = plan{
@@ -245,7 +263,7 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 	}
 
 	// 5. Use output confidence if plan has none set
-	if p.Confidence == 0 && err == nil {
+	if p.Confidence == 0 && err == nil && p.endReason == "" {
 		p.Confidence = output.Confidence
 	}
 
@@ -256,8 +274,8 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 	// A failure in either pass falls back to the original plan — Reflexion
 	// is additive, never regressive.
 	revised, refl := false, ""
-	if err == nil && sc.agentDef.ReasoningStrategy == coreagent.ReasoningReflexion {
-		if rp, critique, ok := reflexionPass(ctx, sc, p); ok {
+	if err == nil && p.endReason == "" && sc.agentDef.ReasoningStrategy == coreagent.ReasoningReflexion {
+		if rp, critique, ok := reflexionPass(callCtx, sc, p); ok {
 			p = rp
 			revised = true
 			refl = critique
@@ -282,6 +300,35 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 	})
 
 	return p
+}
+
+// end marks p as an iteration that ends without a plan because of err.
+func (p *plan) end(err error) {
+	p.endErr = err
+	p.endReason = err.Error()
+	p.Reasoning = p.endReason
+}
+
+// errReasonDeadline is the cause of a context that the reason step's own
+// deadline ended, which tells it from a stop or a deadline of the parent.
+var errReasonDeadline = errors.New("model call deadline reached")
+
+// reasonCallContext is the context the model calls of one reason step run
+// under. A service without a reason timeout adds no deadline.
+func (sc *stepContext) reasonCallContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if sc.svc.reasonTimeout <= 0 {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeoutCause(ctx, sc.svc.reasonTimeout, errReasonDeadline)
+}
+
+func reasonDeadlineHit(callCtx context.Context) bool {
+	return errors.Is(context.Cause(callCtx), errReasonDeadline)
+}
+
+func (sc *stepContext) reasonDeadlineError() error {
+	return fmt.Errorf("model call deadline of %s for the reason step reached: %w",
+		sc.svc.reasonTimeout, context.DeadlineExceeded)
 }
 
 // maxRateLimitWait caps the one wait before retrying a rate-limited call.

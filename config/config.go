@@ -17,6 +17,23 @@ type LoopConfig struct {
 	// 48). Actions that depend on each other never overlap whatever this is;
 	// one, the default, runs a plan one action at a time as before.
 	MaxParallelActions int `yaml:"max_parallel_actions"`
+	// ReasonTimeoutSeconds is the one deadline for the model calls of a reason
+	// step, its rate-limit wait and retries included (Phase 51).
+	ReasonTimeoutSeconds int `yaml:"reason_timeout_seconds"`
+}
+
+// defaultReasonTimeoutSeconds is the reason deadline when the configuration
+// names none: half an hour, because planning through a coding-agent CLI takes
+// minutes.
+const defaultReasonTimeoutSeconds = 1800
+
+// ReasonTimeout is ReasonTimeoutSeconds as a duration, the default when it is
+// zero or negative.
+func (l LoopConfig) ReasonTimeout() time.Duration {
+	if l.ReasonTimeoutSeconds <= 0 {
+		return defaultReasonTimeoutSeconds * time.Second
+	}
+	return time.Duration(l.ReasonTimeoutSeconds) * time.Second
 }
 
 type Config struct {
@@ -1064,6 +1081,9 @@ func setDefaults(cfg *Config) {
 	}
 	if cfg.Gateway.CallTimeoutSeconds <= 0 {
 		cfg.Gateway.CallTimeoutSeconds = defaultCallTimeoutSeconds
+	}
+	if cfg.Loop.ReasonTimeoutSeconds <= 0 {
+		cfg.Loop.ReasonTimeoutSeconds = defaultReasonTimeoutSeconds
 	}
 	if cfg.Reconcile.BreakerFailures <= 0 {
 		cfg.Reconcile.BreakerFailures = 3
