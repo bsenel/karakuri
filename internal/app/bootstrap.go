@@ -130,18 +130,8 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 		}
 		switch ec.Name {
 		case "local":
-			mfmt, lfmt := "ndjson", "ndjson"
-			if ec.Formats != nil {
-				if v, ok := ec.Formats["metrics"]; ok {
-					mfmt = v
-				}
-				if v, ok := ec.Formats["logs"]; ok {
-					lfmt = v
-				}
-			}
 			// Local file writes are synchronous to disk — no retry wrapper.
-			exporters.Register(observability.NewLocalFileExporter(ec.Path, mfmt, lfmt).
-				WithRotation(ec.Rotation.MaxSizeMB, ec.Rotation.MaxAgeDays))
+			exporters.Register(localExporter(ec))
 		case "aws":
 			aws := observability.NewAWSExporter()
 			if aws.Active() {
@@ -592,6 +582,20 @@ func startAuditRetention(ctx context.Context, svc *audit.Service, r audit.Retent
 		}
 	}()
 	return true
+}
+
+// localExporter builds the local file exporter one configuration entry asks
+// for. A format the entry does not name is ndjson.
+func localExporter(ec config.ExporterConfig) observability.Exporter {
+	mfmt, lfmt := "ndjson", "ndjson"
+	if v, ok := ec.Formats["metrics"]; ok {
+		mfmt = v
+	}
+	if v, ok := ec.Formats["logs"]; ok {
+		lfmt = v
+	}
+	return observability.NewLocalFileExporter(ec.Path, mfmt, lfmt).
+		WithRotation(ec.Rotation.MaxSizeMB, ec.Rotation.MaxAgeDays)
 }
 
 // startTelemetryFlush hands buffered metrics, logs and spans to the exporters

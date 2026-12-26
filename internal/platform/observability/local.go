@@ -52,6 +52,12 @@ func (l *LocalFileExporter) ExportLogs(ctx context.Context, records []LogRecord)
 	return l.write(ctx, "logs", l.logsFormat, records)
 }
 
+// WithSpansFormat selects the format spans are written in. Scaffolding for
+// EB-005: the format is not stored yet, since nothing writes spans.
+func (l *LocalFileExporter) WithSpansFormat(_ string) *LocalFileExporter {
+	return l
+}
+
 func (l *LocalFileExporter) write(_ context.Context, kind string, exportFmt ExportFormat, records any) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
