@@ -270,10 +270,19 @@ function EditForm({
   const [cap, setCap] = useState(String(current));
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
+
+  // Only what the server refuses. Shown after a first Save, gone once right.
+  const badCap = !Number.isInteger(Number(cap)) || Number(cap) <= 0;
+  const badReason = !reason.trim();
+  const capError = tried && badCap;
+  const reasonError = tried && badReason;
 
   const submit = async () => {
-    setBusy(true);
+    setTried(true);
     onError(null);
+    if (badCap || badReason) return;
+    setBusy(true);
     try {
       await api.put(`/quota/tiers/${encodeURIComponent(name)}`, {
         cap: Number(cap),
@@ -299,18 +308,32 @@ function EditForm({
         value={cap}
         onChange={(e) => setCap(e.target.value)}
         aria-label="New cap"
+        aria-invalid={capError}
+        aria-describedby={capError ? 'quota-edit-cap-error' : undefined}
       />
       <input
         placeholder="why — this changes the limit for everybody"
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         aria-label="Reason"
+        aria-invalid={reasonError}
+        aria-describedby={reasonError ? 'quota-edit-reason-error' : undefined}
         style={{ minWidth: 300 }}
       />
       <button className="primary" disabled={busy || !cap || !reason} onClick={() => void submit()}>
         Save
       </button>
       <button onClick={onCancel}>Cancel</button>
+      {capError && (
+        <p id="quota-edit-cap-error" className="error small" role="alert">
+          Cap must be a whole number above 0.
+        </p>
+      )}
+      {reasonError && (
+        <p id="quota-edit-reason-error" className="error small" role="alert">
+          Give a reason; spaces alone do not count.
+        </p>
+      )}
     </div>
   );
 }
@@ -332,10 +355,22 @@ function RateForm({
   const [cap, setCap] = useState(String(burst));
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
+
+  // A rate of 0 means something to the server (refill the burst once a window),
+  // so only an empty or negative one is stopped. An empty field would read as 0.
+  const badRate = rate.trim() === '' || Number(rate) < 0;
+  const badBurst = !Number.isInteger(Number(cap)) || Number(cap) <= 0;
+  const badReason = !reason.trim();
+  const rateError = tried && badRate;
+  const burstError = tried && badBurst;
+  const reasonError = tried && badReason;
 
   const submit = async () => {
-    setBusy(true);
+    setTried(true);
     onError(null);
+    if (badRate || badBurst || badReason) return;
+    setBusy(true);
     try {
       await api.put('/quota/tiers/request', {
         cap: Number(cap),
@@ -367,6 +402,8 @@ function RateForm({
           value={rate}
           onChange={(e) => setRate(e.target.value)}
           aria-label="Requests per minute"
+          aria-invalid={rateError}
+          aria-describedby={rateError ? 'quota-rate-error' : undefined}
         />
       </label>
       <label className="small muted">
@@ -376,6 +413,8 @@ function RateForm({
           value={cap}
           onChange={(e) => setCap(e.target.value)}
           aria-label="Burst"
+          aria-invalid={burstError}
+          aria-describedby={burstError ? 'quota-burst-error' : undefined}
         />
       </label>
       <input
@@ -383,12 +422,29 @@ function RateForm({
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         aria-label="Reason"
+        aria-invalid={reasonError}
+        aria-describedby={reasonError ? 'quota-rate-reason-error' : undefined}
         style={{ minWidth: 260 }}
       />
       <button className="primary" disabled={busy || !reason} onClick={() => void submit()}>
         Save
       </button>
       <button onClick={onCancel}>Cancel</button>
+      {rateError && (
+        <p id="quota-rate-error" className="error small" role="alert">
+          Requests per minute must be 0 or more. 0 refills the burst once a minute.
+        </p>
+      )}
+      {burstError && (
+        <p id="quota-burst-error" className="error small" role="alert">
+          Burst must be a whole number above 0.
+        </p>
+      )}
+      {reasonError && (
+        <p id="quota-rate-reason-error" className="error small" role="alert">
+          Give a reason; spaces alone do not count.
+        </p>
+      )}
     </div>
   );
 }

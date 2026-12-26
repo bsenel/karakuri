@@ -59,6 +59,56 @@ describe('QuotaSettings', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('does not send a cap or a reason the server would refuse', async () => {
+    get.mockImplementation((path: string) =>
+      Promise.resolve(path === '/quota' ? config() : { stored: [], editable: true }),
+    );
+
+    render(<QuotaSettings />);
+    fireEvent.click(await screen.findByRole('button', { name: 'change Adapter limit' }));
+    const cap = screen.getByLabelText('New cap');
+    const reason = screen.getByLabelText('Reason');
+    fireEvent.change(cap, { target: { value: '-1' } });
+    fireEvent.change(reason, { target: { value: '  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(cap).toHaveAccessibleDescription('Cap must be a whole number above 0.');
+    expect(reason).toHaveAccessibleDescription('Give a reason; spaces alone do not count.');
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('stops an empty rate or burst, and still sends a typed rate of 0', async () => {
+    get.mockImplementation((path: string) =>
+      Promise.resolve(path === '/quota' ? config() : { stored: [], editable: true }),
+    );
+    put.mockResolvedValue({});
+
+    render(<QuotaSettings />);
+    fireEvent.click(await screen.findByRole('button', { name: 'change Request rate limit' }));
+    const rate = screen.getByLabelText('Requests per minute');
+    const burst = screen.getByLabelText('Burst');
+    fireEvent.change(rate, { target: { value: '' } });
+    fireEvent.change(burst, { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'quieter' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(rate).toHaveAccessibleDescription(/Requests per minute must be 0 or more/);
+    expect(burst).toHaveAccessibleDescription('Burst must be a whole number above 0.');
+    expect(put).not.toHaveBeenCalled();
+
+    fireEvent.change(rate, { target: { value: '0' } });
+    fireEvent.change(burst, { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith('/quota/tiers/request', {
+        cap: 5,
+        window: '1m0s',
+        rate: 0,
+        reason: 'quieter',
+      }),
+    );
+  });
+
   it('says whether resetting a limit worked', async () => {
     const row = { name: 'adapter', cap: 10, reason: 'grew', updated_by: 'ann', updated_at: '' };
     get.mockImplementation((path: string) =>
