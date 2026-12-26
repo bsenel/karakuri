@@ -8,7 +8,7 @@
 | 2 | What users ask for and complain about | complete (2026-12-26); several threads read only in part, see "Still thin (part 2)" |
 | 3 | Competitive teardown (breadth) | complete (2026-12-26); release windows only partly covered, see "Still thin (part 3)" |
 | 4 | Competitive teardown (depth) | complete (2026-12-26); windows partly covered and many matrix cells unknown, see "Still thin (part 4)" |
-| 5 | Technical frontier | not started |
+| 5 | Technical frontier | complete (2026-12-26); every page named in items 1 to 3 was read in whole or part, see "Still thin (part 5)" |
 | 6 | Governance, buying criteria, feasibility | not started |
 | 7 | Fit, bets, what changed | not started |
 | 8 | Proposed phases and sources | not started |
@@ -575,6 +575,99 @@ All read 2026-12-26.
 ## Technical frontier
 
 <!-- p5:start -->
+Date read for every source: 2026-12-26. Every web page came through a fetch agent. [Q] below means the agent reported the text as verbatim page text. [E] means summary or paraphrase. This does not repeat part 5 of discovery-2026-11-29. It closes three of its gaps: provider capabilities, the OTel GenAI repository, and agent identity. Nothing was built or run.
+
+### 1. Model and provider capabilities
+
+**Anthropic.**
+- Prompt caching (https://platform.claude.com/docs/en/build-with-claude/prompt-caching). [Q] A 5-minute cache write costs 1.25x base input and a 1-hour write 2x. A read costs 0.1x, with exceptions: 0.05x for Opus and Sonnet 5.6/5.5, 0.025x for Fable and Mythos 5.x. The default lifetime is 5 minutes, refreshed on each use. `"ttl": "1h"` sets one hour. The minimum prompt is 512 tokens for the 5.5 and 5.6 models named there. Usage fields include `cache_read_input_tokens` and `cache_creation_input_tokens`.
+- [E] `input_tokens` counts only tokens after the last cache breakpoint. Total input is `cache_read_input_tokens + cache_creation_input_tokens + input_tokens`. The end of this page (28,163 characters) was not read.
+- Context editing (https://platform.claude.com/docs/en/build-with-claude/context-editing). Beta, header `context-management-2025-06-27` [Q]. It can clear old tool results and old thinking blocks. [Q] Clearing tool results invalidates the cached prefix. [E] The default trigger is 100,000 input tokens and keeps 3 tool uses.
+- Compaction (https://platform.claude.com/docs/en/build-with-claude/compaction, overview only). [Q] On demand, or at a token threshold you set. On demand uses `compact-2026-09-04`. The sub-pages were not read. The context-editing summary names a different identifier (`compact_20260112`); which is current is not checked.
+- Batches (https://platform.claude.com/docs/en/build-with-claude/batch-processing). [Q] All usage is charged at 50% of standard prices. A batch holds 100,000 requests or 256 MB, expires after 24 hours, and keeps results for 29 days.
+
+**OpenAI.** All [E] unless marked.
+- Prompt caching (https://developers.openai.com/api/docs/guides/prompt-caching). On by default. Cached input is discounted up to 95%. For GPT-5.6 and later a read is 0.1x (0.05x on five models), a write 1.25x for a 30-minute lifetime and 2.5x for 12 hours. Reads are in `usage.input_tokens_details.cached_tokens`; writes in `cache_write_tokens` beside it [Q].
+- Compaction (https://developers.openai.com/api/docs/guides/compaction). Server-side at a `compact_threshold`, by an explicit trigger item, or through `POST /v1/responses/compact`. The compacted item is encrypted.
+- Batch (https://developers.openai.com/api/docs/guides/batch). 50% cheaper, a 24-hour window only, up to 50,000 requests and 200 MB.
+
+**Maturity.** Caching and batch are shipped by both providers read. Compaction is shipped by both, with different interfaces. Context editing is one vendor's beta.
+
+**Observed in this repository.** `internal/platform/llm/claude_cli.go:106` sets tokens used to `InputTokens + OutputTokens`. A grep of that file found no cache field. A grep of `internal/**/*.go` for `cache_read`, `cache_creation`, `cached_tokens` and `CachedInput` matched nothing.
+**Inferred.** If the CLI's `input_tokens` follows the API's meaning, Karakuri counts almost none of a cached prompt, so token totals and budgets are far too low. The CLI's response shape was not checked.
+**What it would let Karakuri do.** Price each standing objective with cached, written and uncached input apart. Send work that can wait a day through batch at half price. No product in this report was checked for the first, so no claim that nobody does it.
+**Proved wrong if** a captured CLI reply shows `input_tokens` already includes cached tokens, or cached tokens are a small share of real runs.
+
+### 2. Research
+
+**2a. "Beyond Compaction: Structured Context Eviction for Long-Horizon Agents"** (arXiv 2606.11213v1, https://arxiv.org/html/2606.11213). Two authors. The fetched header reads 01 May 2026, which does not fit a 2606 identifier; not resolved.
+- Read as page text: abstract, sections 1, 3, 4.1 to 4.4, 5, 6.1 to 6.3 and part of 6.4. Extract only: the rest of 6.4, 7, 8. No number below comes from the extract.
+- Method: the agent marks its work as exploration or action episodes and says which actions depend on which exploration. Past a token budget, a fixed policy with no model call removes old episodes in dependency order.
+- The authors' numbers, budget 80,000 tokens, against an uncapped baseline: Terminal Bench 2.0 68.25% vs 68.40% (n=5); SWE Bench Lite sample 43.00% vs 40.00% (n=3); Recovery Bench 66.80% vs 69.75%; LongCLI 20.00% vs 20.00%. They report inference cost 20 to 70% lower.
+- Limits they state: first release; one model (GPT-5.4); the two arms use different protocols; a missed dependency can evict needed work; eviction can make caching net-negative in the worst case.
+- Maturity: preprint. For Karakuri: a loop that knows its own steps could drop old ones without paying for a summary call. Proved wrong if, on Karakuri transcripts with caching on, eviction costs more than it saves, or pass rate falls.
+
+**2b. "Reliable Weak-to-Strong Monitoring of LLM Agents"** (arXiv 2508.19461v1, 2025-08-26, https://arxiv.org/html/2508.19461v1). Seven named authors and a team.
+- Read as page text: abstract, sections 1, 2 and 3 up to the start of 3.2. Extract only: the rest, including the method details and results tables. The last 37,125 characters were not read. The task asked for the results; only those stated in the abstract and sections 1 and 3.1 are used.
+- Method: monitor red teaming. A monitor is attacked by agents that hide a side task, with agent and monitor awareness varied. Measured by AUC-ROC and true positive rate at a 0.01 false positive rate.
+- The authors' numbers: sending only pre-flagged cases to humans raised the true positive rate "by approximately 15% at FPR = 0.01". With their hybrid scaffold, they say, a weak monitor can watch a stronger agent reliably, and with a plain one it cannot.
+- Limits: offline monitoring only; the red team has API access only. The page's appendix contains text aimed at manipulating a monitor. It was treated as data.
+- Maturity: preprint, later listed in ICLR 2026 proceedings according to a search result not opened; not relied on. For Karakuri: a cheap reviewer flags, the human reads only flagged cases, and the reviewer is tested with planted misbehaviour before auto-merge is trusted. Proved wrong if planted defects in Karakuri diffs are caught no better with a scaffold than without.
+
+### 3. Protocols and standards
+
+**3a. OpenTelemetry GenAI** (https://github.com/open-telemetry/semantic-conventions-genai).
+- [Q] `invoke_agent` (docs/gen-ai/invoke-agent.md) and `execute_tool` (execute-tool.md) spans are both **Development**, not Stable.
+- [Q] The inference span (docs/gen-ai/registry/spans/gen_ai.client.inference.md) has `gen_ai.usage.cache_read.input_tokens` and `gen_ai.usage.cache_write.input_tokens`, both Development. About the first 40% of that page was page text.
+- [E] Release v0.1.0 (21 Nov; year not shown) removed both cache attributes from the internal `invoke_agent` span and renamed `cache_creation` to `cache_write`. It is the one release the releases page showed.
+- [E] The input token count includes cached tokens. Anthropic's `input_tokens` does not (section 1), so an adapter must add the three fields.
+- Maturity: draft, 0.x. Karakuri emits `gen_ai.usage.input_tokens` (`internal/core/telemetry/genai.go:10`, `internal/platform/agent/factory.go:90`). It would let an operator see cache hit share per objective in their own dashboard. Proved wrong if their backends ignore these attributes.
+
+**3b. MCP.** [Q] The current revision is still 2026-07-28 (https://modelcontextprotocol.io/specification/versioning). The draft changelog (https://modelcontextprotocol.io/specification/draft/changelog) lists five undated items: a client ID metadata document reference moved to `-03`; `outputSchema` does not apply when `isError` is true; `resources.listChanged` also covers templates; optional `_meta` restored; two `JSONValue` schema fixes. Last cycle counted two. Maturity of the draft: unreleased. Nothing here enables something new. It would matter if Karakuri validates `outputSchema` on error results; not checked.
+
+**3c. A2A** (https://github.com/a2aproject/A2A/releases). Latest is v1.0.1, 2026-05-26; v1.0.0 was 2026-03-12 with breaking changes [E]. Nothing newer is shown. Maturity: a released 1.0 standard; how widely adopted was not measured. It would let another system hand Karakuri a task without a Karakuri client. Proved wrong if no user or target system asks for it.
+
+**3d. Agent identity** (https://datatracker.ietf.org/doc/draft-ietf-wimse-aims/). `draft-ietf-wimse-aims-01`, "AI Identity Management System", 2026-11-02. **Adopted** by the WIMSE working group, informational, replaces `draft-klrc-aiagent-auth` [Q]. [Q] It "proposes best practices for authentication and authorization of AI agent interactions", building on WIMSE and OAuth 2.0 and defining no new protocol. Only the start of the draft page was page text; the body was not read. Maturity: draft. It could let each Karakuri run carry a short-lived workload identity, so a target system sees which run acted and for whom. Proved wrong if the draft's body does not cover delegation from a person, or target systems accept no such token.
+
+### Candidate frontier bets (part 5)
+
+1. **Count cached tokens and report them apart.** Sources: Anthropic prompt caching page; OTel inference span registry. Wrong if a captured CLI reply already includes them in `input_tokens`. First step, 2 hours: capture one real reply and compare the fields with the recorded total. Kill if the gap is under 10%.
+2. **Test the reviewer with planted defects before trusting it.** Source: arXiv 2508.19461. Wrong if the reviewer's catch rate does not change with its scaffold. First step, 1 day: plant 10 defects in past diffs and count catches and false flags. Kill if catch and false-flag rates cannot be told apart on 10 more clean diffs.
+3. **Evict finished steps from context without a model call.** Source: arXiv 2606.11213. Wrong if lost cache reads cost more than the tokens removed. First step, 1 day, offline: replay 5 long transcripts and price both ways. Kill if the saving is under 20%.
+
+Not a bet: batch for deferred work (the price is documented, but no Karakuri work that can wait 24 hours was measured); agent identity (body not read).
+
+### Still thin (part 5)
+
+- Anthropic: the end of the caching page, both compaction sub-pages, and the pricing pages of both providers.
+- Paper 2b's results beyond the abstract and early sections.
+- The OTel registry pages for `invoke_agent` and `execute_tool` were not opened.
+- The body of the IETF draft. The A2A release notes as page text.
+- No paper found on event-triggered model calls. One search is not evidence there is none.
+- The CLI's token fields were read in the parsing code, not in a captured reply.
+
+### Sources (part 5)
+
+All read 2026-12-26.
+
+| Source | Primary or secondary | Full text or extract | Grade |
+|---|---|---|---|
+| https://platform.claude.com/docs/en/build-with-claude/prompt-caching | primary | page text to 39,919 of 168,082 characters, then summary; end not read | Q, E |
+| https://platform.claude.com/docs/en/build-with-claude/context-editing | primary | part page text, then summary | Q, E |
+| https://platform.claude.com/docs/en/build-with-claude/compaction | primary | full overview page | Q |
+| https://platform.claude.com/docs/en/build-with-claude/batch-processing | primary | part page text, then summary | Q, E |
+| https://developers.openai.com/api/docs/guides/prompt-caching | primary | part page text, then summary; paraphrased | E |
+| https://developers.openai.com/api/docs/guides/compaction | primary | full, paraphrased | E |
+| https://developers.openai.com/api/docs/guides/batch | primary | full, paraphrased | E |
+| https://arxiv.org/html/2606.11213 | primary | page text to part of 6.4, then summary | Q, E |
+| https://arxiv.org/html/2508.19461v1 | primary | page text to start of 3.2, then summary; end not read | Q, E |
+| https://github.com/open-telemetry/semantic-conventions-genai (invoke-agent.md, execute-tool.md, client-inference.md) | primary | extract with quoted status lines | Q, E |
+| .../docs/gen-ai/registry/spans/gen_ai.client.inference.md | primary | about 40% page text | Q |
+| .../releases | primary | extract | E |
+| https://modelcontextprotocol.io/specification/draft/changelog | primary | page text with quoted items | Q, E |
+| https://modelcontextprotocol.io/specification/versioning | primary | page text | Q |
+| https://github.com/a2aproject/A2A/releases | primary | extract | E |
+| https://datatracker.ietf.org/doc/draft-ietf-wimse-aims/ | primary | start as page text, rest summary | Q, E |
 <!-- p5:end -->
 
 ## Governance and buying criteria
