@@ -608,7 +608,9 @@ Date read for every source: 2026-12-26. Every web page came through a fetch agen
 - Maturity: preprint. For Karakuri: a loop that knows its own steps could drop old ones without paying for a summary call. Proved wrong if, on Karakuri transcripts with caching on, eviction costs more than it saves, or pass rate falls.
 
 **2b. "Reliable Weak-to-Strong Monitoring of LLM Agents"** (arXiv 2508.19461v1, 2025-08-26, https://arxiv.org/html/2508.19461v1). Seven named authors and a team.
-- Read as page text: abstract, sections 1, 2 and 3 up to the start of 3.2. Extract only: the rest, including the method details and results tables. The last 37,125 characters were not read. The task asked for the results; only those stated in the abstract and sections 1 and 3.1 are used.
+- Read as page text: abstract, sections 1 to 4 (method and results) and the start of section 5 (related work). Not read as page text: section 6 (limitations), section 7 and the appendices. Math was garbled in places, so only prose statements are used.
+- Results, sections 4.2 to 4.5, the authors' own [Q]: with unaware agents every scaffold reaches AUC "≥0.9"; under evasion strategies some baseline AUCs fall below 0.5; the hybrid scaffold gives the best AUC; weak monitors reach AUC "exceeding 0.85 against all agents"; human escalation raises TPR at FPR 0.01 "from 20.6% to 36.2%". Setup: 32 tasks, 20 rollouts per agent per task.
+- Note: a TPR of 36.2% still misses most attacks at that false positive rate (inferred).
 - Method: monitor red teaming. A monitor is attacked by agents that hide a side task, with agent and monitor awareness varied. Measured by AUC-ROC and true positive rate at a 0.01 false positive rate.
 - The authors' numbers: sending only pre-flagged cases to humans raised the true positive rate "by approximately 15% at FPR = 0.01". With their hybrid scaffold, they say, a weak monitor can watch a stronger agent reliably, and with a plain one it cannot.
 - Limits: offline monitoring only; the red team has API access only. The page's appendix contains text aimed at manipulating a monitor. It was treated as data.
@@ -640,7 +642,7 @@ Not a bet: batch for deferred work (the price is documented, but no Karakuri wor
 ### Still thin (part 5)
 
 - Anthropic: the end of the caching page, both compaction sub-pages, and the pricing pages of both providers.
-- Paper 2b's results beyond the abstract and early sections.
+- Paper 2b's limitations section and appendices.
 - The OTel registry pages for `invoke_agent` and `execute_tool` were not opened.
 - The body of the IETF draft. The A2A release notes as page text.
 - No paper found on event-triggered model calls. One search is not evidence there is none.
@@ -660,7 +662,7 @@ All read 2026-12-26.
 | https://developers.openai.com/api/docs/guides/compaction | primary | full, paraphrased | E |
 | https://developers.openai.com/api/docs/guides/batch | primary | full, paraphrased | E |
 | https://arxiv.org/html/2606.11213 | primary | page text to part of 6.4, then summary | Q, E |
-| https://arxiv.org/html/2508.19461v1 | primary | page text to start of 3.2, then summary; end not read | Q, E |
+| https://arxiv.org/html/2508.19461v1 | primary | page text to the start of section 5; section 6 on not read as page text | Q |
 | https://github.com/open-telemetry/semantic-conventions-genai (invoke-agent.md, execute-tool.md, client-inference.md) | primary | extract with quoted status lines | Q, E |
 | .../docs/gen-ai/registry/spans/gen_ai.client.inference.md | primary | about 40% page text | Q |
 | .../releases | primary | extract | E |
