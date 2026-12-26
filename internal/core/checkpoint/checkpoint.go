@@ -94,6 +94,13 @@ type Modifications struct {
 	// threshold returns on the next iteration. Recorded on the
 	// kind=modification audit row for attribution.
 	RevisedConfidence *float64 `json:"revised_confidence,omitempty"`
+	// QuotaReservePriority, on a quota_tradeoff checkpoint, is another
+	// reserve priority that applies until the reset (Phase 53 step 6).
+	QuotaReservePriority *int `json:"quota_reserve_priority,omitempty"`
+	// QuotaOrder, on a quota_tradeoff checkpoint, names the objectives that
+	// run first until the reset, in this order, and that the reserve does not
+	// hold (Phase 53 step 6).
+	QuotaOrder []string `json:"quota_order,omitempty"`
 }
 
 // ReasonQuotaTradeoff is the Reason of the checkpoint that asks about the

@@ -94,10 +94,13 @@ func theQuotaCheckpoint(t *testing.T, f *fixture) corecheckpoint.Checkpoint {
 	return open[0]
 }
 
-func answer(t *testing.T, f *fixture, id, choice string) {
+func answer(t *testing.T, f *fixture, id, choice string, mods ...corecheckpoint.Modifications) {
 	t.Helper()
-	err := featurecp.NewService(f.store, f.svc.hub).Resolve(context.Background(), id,
-		corecheckpoint.Decision{Choice: choice, Approver: "user:ada"})
+	d := corecheckpoint.Decision{Choice: choice, Approver: "user:ada"}
+	if len(mods) > 0 {
+		d.Modifications = &mods[0]
+	}
+	err := featurecp.NewService(f.store, f.svc.hub).Resolve(context.Background(), id, d)
 	if err != nil {
 		t.Fatalf("resolve %s: %v", choice, err)
 	}

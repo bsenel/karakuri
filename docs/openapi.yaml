@@ -6380,6 +6380,14 @@ components:
             type: string
           nullable: true
           type: array
+        quota_order:
+          items:
+            type: string
+          nullable: true
+          type: array
+        quota_reserve_priority:
+          nullable: true
+          type: integer
         removed_actions:
           items:
             type: string
