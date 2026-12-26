@@ -3,7 +3,9 @@ package observability
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +15,7 @@ import (
 	"github.com/bsenel/karakuri/internal/platform/observability/format"
 )
 
-// LocalFileExporter writes metrics/logs to date-partitioned files under
+// LocalFileExporter writes metrics, logs and spans to date-partitioned files under
 // `<path>/<kind>/<YYYY-MM-DD>/<kind>-NNNNN.<ext>`. When a file exceeds
 // MaxSizeMB it rolls to the next sequence number; files older than
 // MaxAgeDays are pruned on each write so the disk footprint stays bounded.
@@ -21,6 +23,7 @@ type LocalFileExporter struct {
 	path          string
 	metricsFormat ExportFormat
 	logsFormat    ExportFormat
+	spansFormat   ExportFormat
 	maxSizeMB     int
 	maxAgeDays    int
 	mu            sync.Mutex
@@ -31,6 +34,7 @@ func NewLocalFileExporter(path string, metricsFmt, logsFmt string) *LocalFileExp
 		path:          path,
 		metricsFormat: ExportFormat(metricsFmt),
 		logsFormat:    ExportFormat(logsFmt),
+		spansFormat:   FormatNDJSON,
 	}
 }
 
@@ -52,10 +56,62 @@ func (l *LocalFileExporter) ExportLogs(ctx context.Context, records []LogRecord)
 	return l.write(ctx, "logs", l.logsFormat, records)
 }
 
-// WithSpansFormat selects the format spans are written in. Scaffolding for
-// EB-005: the format is not stored yet, since nothing writes spans.
-func (l *LocalFileExporter) WithSpansFormat(_ string) *LocalFileExporter {
+// WithSpansFormat selects the format spans are written in: ndjson (the
+// default) or json. ExportSpans refuses any other.
+func (l *LocalFileExporter) WithSpansFormat(spansFmt string) *LocalFileExporter {
+	l.spansFormat = ExportFormat(spansFmt)
 	return l
+}
+
+// spanRow is one span as written to a local file. SpanRecord carries no JSON
+// tags of its own: the OTLP exporter builds its payload from it field by field.
+type spanRow struct {
+	TraceID      string         `json:"trace_id"`
+	SpanID       string         `json:"span_id"`
+	ParentSpanID string         `json:"parent_span_id,omitempty"`
+	Name         string         `json:"name"`
+	Kind         SpanKind       `json:"kind"`
+	Start        time.Time      `json:"start"`
+	End          time.Time      `json:"end"`
+	DurationMS   float64        `json:"duration_ms"`
+	Attributes   map[string]any `json:"attributes,omitempty"`
+	Status       spanRowStatus  `json:"status"`
+}
+
+type spanRowStatus struct {
+	Code        StatusCode `json:"code"`
+	Description string     `json:"description,omitempty"`
+}
+
+// ExportSpans writes spans to the spans directory. A format with no span row
+// type is an error before anything is created, never an empty file.
+func (l *LocalFileExporter) ExportSpans(ctx context.Context, spans []SpanRecord) error {
+	if l.spansFormat != FormatNDJSON && l.spansFormat != FormatJSON {
+		return fmt.Errorf("local exporter: spans cannot be written as %q; use ndjson or json", l.spansFormat)
+	}
+	if len(spans) == 0 {
+		return nil
+	}
+	rows := make([]spanRow, len(spans))
+	for i, s := range spans {
+		attrs := make(map[string]any, len(s.Attributes))
+		for _, a := range s.Attributes {
+			attrs[a.Key] = a.Value
+		}
+		rows[i] = spanRow{
+			TraceID:      s.TraceID,
+			SpanID:       s.SpanID,
+			ParentSpanID: s.ParentSpanID,
+			Name:         s.Name,
+			Kind:         s.Kind,
+			Start:        s.Start,
+			End:          s.End,
+			DurationMS:   float64(s.End.Sub(s.Start)) / float64(time.Millisecond),
+			Attributes:   attrs,
+			Status:       spanRowStatus{Code: s.Status.Code, Description: s.Status.Description},
+		}
+	}
+	return l.write(ctx, "spans", l.spansFormat, rows)
 }
 
 func (l *LocalFileExporter) write(_ context.Context, kind string, exportFmt ExportFormat, records any) error {
@@ -153,12 +209,40 @@ func writeFormat(filename string, exportFmt ExportFormat, kind string, records a
 	case FormatParquet:
 		return writeParquet(filename, kind, records)
 	default:
-		data, err := json.MarshalIndent(records, "", "  ")
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(filename, data, 0o600)
+		return appendJSON(filename, records)
 	}
+}
+
+// appendJSON adds records, a slice, to the JSON array in filename, so a later
+// batch of the same day keeps the earlier ones. The array is written beside the
+// file and renamed over it: a failed write leaves the earlier batches in place.
+func appendJSON(filename string, records any) error {
+	all := []json.RawMessage{}
+	old, err := os.ReadFile(filename) // #nosec G304 -- path is the operator's export destination
+	switch {
+	case err == nil:
+		if err := json.Unmarshal(old, &all); err != nil {
+			return fmt.Errorf("json: read %s: %w", filename, err)
+		}
+	case !errors.Is(err, fs.ErrNotExist):
+		return err
+	}
+	data, err := json.Marshal(records)
+	if err != nil {
+		return err
+	}
+	var batch []json.RawMessage
+	if err := json.Unmarshal(data, &batch); err != nil {
+		return err
+	}
+	// A file holding null, which an empty batch used to write, reads as nil.
+	// Starting from an empty array keeps the result an array.
+	all = append(append([]json.RawMessage{}, all...), batch...)
+	tmp := filename + ".tmp"
+	if err := format.WriteJSON(tmp, all); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filename)
 }
 
 func writeParquet(filename, kind string, records any) error {

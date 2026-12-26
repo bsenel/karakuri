@@ -2,6 +2,7 @@ package observability
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,6 +71,42 @@ func TestLocalFileExporter_ParquetRollsEveryWrite(t *testing.T) {
 	}
 	if parquetCount != 3 {
 		t.Errorf("expected 3 parquet files (one per export call), got %d", parquetCount)
+	}
+}
+
+// A .json file holds one array across batches: a later batch, empty or not,
+// keeps what the file already has.
+func TestLocalFileExporter_KeepsEveryMetricAndLogInJSON(t *testing.T) {
+	dir := t.TempDir()
+	e := NewLocalFileExporter(dir, "json", "json")
+	ctx := context.Background()
+	for _, name := range []string{"first", "", "second"} {
+		var metrics []MetricRecord
+		var logs []LogRecord
+		if name != "" {
+			metrics = []MetricRecord{{Name: name}}
+			logs = []LogRecord{{Message: name}}
+		}
+		if err := e.ExportMetrics(ctx, metrics); err != nil {
+			t.Fatalf("metrics: %v", err)
+		}
+		if err := e.ExportLogs(ctx, logs); err != nil {
+			t.Fatalf("logs: %v", err)
+		}
+	}
+	for kind, key := range map[string]string{"metrics": "Name", "logs": "Message"} {
+		path := filepath.Join(dir, kind, time.Now().Format("2006-01-02"), kind+"-00001.json")
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		var recs []map[string]any
+		if err := json.Unmarshal(data, &recs); err != nil {
+			t.Fatalf("%s is not a JSON array: %v", path, err)
+		}
+		if len(recs) != 2 || recs[0][key] != "first" || recs[1][key] != "second" {
+			t.Errorf("%s = %v, want first then second", kind, recs)
+		}
 	}
 }
 

@@ -594,7 +594,13 @@ func localExporter(ec config.ExporterConfig) observability.Exporter {
 	if v, ok := ec.Formats["logs"]; ok {
 		lfmt = v
 	}
+	// Not inherited from metrics: spans cannot be written as csv or parquet.
+	sfmt := "ndjson"
+	if v, ok := ec.Formats["spans"]; ok {
+		sfmt = v
+	}
 	return observability.NewLocalFileExporter(ec.Path, mfmt, lfmt).
+		WithSpansFormat(sfmt).
 		WithRotation(ec.Rotation.MaxSizeMB, ec.Rotation.MaxAgeDays)
 }
 
