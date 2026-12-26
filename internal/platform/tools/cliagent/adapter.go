@@ -73,7 +73,10 @@ type DelegateChunk struct {
 	Kind    string // "text" | "tool_use" | "tool_result" | "error" | "done"
 	Content string // for "text"
 	Tool    *ToolUse
-	Err     error
+	// ToolUseID names the call of a "tool_use" chunk, where the adapter sets
+	// it, so that the later "tool_result" can be matched to the call.
+	ToolUseID string
+	Err       error
 }
 
 // ToolUse is a single tool invocation logged by the CLI.

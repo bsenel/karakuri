@@ -8,13 +8,15 @@ import (
 )
 
 // Phase 49 step 2. The three capabilities cliPrompt routes to a CLI declare
-// Delegates, and no other does: the field is declared rather than inferred
-// from the name, so this is the one place the two are tied together.
+// Delegates, as does the diff judge that starts one itself (EB-018), and no
+// other does: the field is declared rather than inferred from the name, so this
+// is the one place the two are tied together.
 func TestExactlyTheCliCapabilitiesDeclareDelegates(t *testing.T) {
 	want := map[capability.CapabilityID]bool{
 		"software.act.delegate_to_cli": true,
 		"software.act.write_code":      true,
 		"software.act.write_test":      true,
+		CapJudgeDiff:                   true,
 	}
 	seen := map[capability.CapabilityID]bool{}
 	for _, c := range New().Capabilities() {

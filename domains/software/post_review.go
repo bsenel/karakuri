@@ -58,19 +58,9 @@ func (e *gitEnv) postReview(ctx context.Context, a environment.Action) environme
 	}
 	repo := asString(a.Params, "repo")
 
-	pr, found, err := e.branchPR(ctx, repo, branch, time.Time{})
-	if err != nil {
-		return fail("could not list pull requests: "+err.Error(), environment.TrustThirdParty, nil)
-	}
-	if !found {
-		return fail("no open pull request on "+branch, environment.TrustOperator, nil)
-	}
-	trust := prTrust([]versioncontrol.PRSummary{pr})
-	delta := prRef(pr)
-	if headSHA != "" && headSHA != pr.HeadSHA {
-		// The current head is the forge's text, so the result carries its trust.
-		return fail(fmt.Sprintf("the review is for head %s, but pull request %s is now at %s: review the current head",
-			headSHA, pr.ID, pr.HeadSHA), trust, delta)
+	pr, delta, trust, refusal := e.reviewedPR(ctx, repo, branch, headSHA)
+	if refusal != "" {
+		return fail(refusal, trust, delta)
 	}
 	if workdir != "" {
 		// An error from here carries the branch's output or the forge's text, so
@@ -78,33 +68,70 @@ func (e *gitEnv) postReview(ctx context.Context, a environment.Action) environme
 		refuse := func(msg string) environment.ActionResult {
 			return fail(msg, environment.TrustThirdParty, delta)
 		}
-		if err := checkReviewWorktree(ctx, workdir, pr.HeadSHA); err != nil {
-			return refuse("the worktree is not the pull request's head: " + err.Error())
-		}
-		files, err := e.vc.ChangedFiles(ctx, repo, pr.ID)
-		if err != nil {
-			return refuse("could not read the changed files: " + err.Error())
-		}
-		dirs, err := reviewTestDirs(workdir, files)
+		runs, files, tested, err := e.runPRBranch(ctx, workdir, repo, pr)
 		if err != nil {
 			return refuse(err.Error())
 		}
-		runs, err := runReview(ctx, workdir, dirs)
-		if err != nil {
-			return refuse("could not run the branch in its worktree: " + err.Error())
-		}
 		if body == "" {
-			body = composeReviewBody(runs, files, len(dirs) > 0)
+			body = composeReviewBody(runs, files, tested)
 		} else if body, err = appendReviewRuns(body, runs, files); err != nil {
 			return refuse(err.Error())
 		}
 	}
-	if err := e.vc.PostReview(ctx, repo, pr.ID, pr.HeadSHA, body, nil); err != nil {
-		if errors.Is(err, versioncontrol.ErrUnsupported) {
-			return fail("unsupported: the forge cannot post a review: "+err.Error(), environment.TrustThirdParty, delta)
-		}
-		return fail("could not post the review on pull request "+pr.ID+": "+err.Error(), environment.TrustThirdParty, delta)
+	if err := e.publishReview(ctx, repo, pr, body); err != nil {
+		return fail(err.Error(), environment.TrustThirdParty, delta)
 	}
 	delta["review_posted"] = true
 	return environment.ActionResult{Success: true, Trust: trust, StateDelta: delta}
+}
+
+// reviewedPR is the open pull request on branch, which headSHA, when given,
+// must be the head of. A refusal that is not empty says why there is none to
+// review, and trust is then the refusal's.
+func (e *gitEnv) reviewedPR(ctx context.Context, repo, branch, headSHA string) (pr versioncontrol.PRSummary, delta map[string]any, trust environment.Trust, refusal string) {
+	pr, found, err := e.branchPR(ctx, repo, branch, time.Time{})
+	if err != nil {
+		return pr, nil, environment.TrustThirdParty, "could not list pull requests: " + err.Error()
+	}
+	if !found {
+		return pr, nil, environment.TrustOperator, "no open pull request on " + branch
+	}
+	trust = prTrust([]versioncontrol.PRSummary{pr})
+	delta = prRef(pr)
+	if headSHA != "" && headSHA != pr.HeadSHA {
+		// The current head is the forge's text, so the result carries its trust.
+		refusal = fmt.Sprintf("the review is for head %s, but pull request %s is now at %s: review the current head",
+			headSHA, pr.ID, pr.HeadSHA)
+	}
+	return pr, delta, trust, refusal
+}
+
+// runPRBranch makes a review's runs in workdir, which must be a clean worktree
+// at pr's head. tested reports whether any Go package was touched.
+func (e *gitEnv) runPRBranch(ctx context.Context, workdir, repo string, pr versioncontrol.PRSummary) (runs []reviewRunResult, files []string, tested bool, err error) {
+	if err := checkReviewWorktree(ctx, workdir, pr.HeadSHA); err != nil {
+		return nil, nil, false, fmt.Errorf("the worktree is not the pull request's head: %w", err)
+	}
+	if files, err = e.vc.ChangedFiles(ctx, repo, pr.ID); err != nil {
+		return nil, nil, false, fmt.Errorf("could not read the changed files: %w", err)
+	}
+	dirs, err := reviewTestDirs(workdir, files)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if runs, err = runReview(ctx, workdir, dirs); err != nil {
+		return nil, nil, false, fmt.Errorf("could not run the branch in its worktree: %w", err)
+	}
+	return runs, files, len(dirs) > 0, nil
+}
+
+// publishReview posts body as one comment review on pr's head.
+func (e *gitEnv) publishReview(ctx context.Context, repo string, pr versioncontrol.PRSummary, body string) error {
+	if err := e.vc.PostReview(ctx, repo, pr.ID, pr.HeadSHA, body, nil); err != nil {
+		if errors.Is(err, versioncontrol.ErrUnsupported) {
+			return fmt.Errorf("unsupported: the forge cannot post a review: %w", err)
+		}
+		return fmt.Errorf("could not post the review on pull request %s: %w", pr.ID, err)
+	}
+	return nil
 }

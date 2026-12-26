@@ -192,6 +192,8 @@ func softwareEnvironmentFactories(toolsFor func(environment.BuildContext) tenant
 				"software.act.delegate_to_cli",
 				"software.act.write_code",
 				"software.act.write_test",
+				// The reviewer's read-only judge of a diff (EB-018).
+				CapJudgeDiff,
 			},
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
 				t := toolsFor(ctx)
@@ -971,6 +973,9 @@ const (
 )
 
 func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
+	if a.CapabilityID == CapJudgeDiff {
+		return e.judgeDiff(ctx, a)
+	}
 	if e.cli == nil || !e.cli.Active() {
 		return noopAct(a), nil
 	}
