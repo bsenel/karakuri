@@ -17,6 +17,15 @@ type LoopConfig struct {
 	// 48). Actions that depend on each other never overlap whatever this is;
 	// one, the default, runs a plan one action at a time as before.
 	MaxParallelActions int `yaml:"max_parallel_actions"`
+	// ReasonTimeoutSeconds is the one deadline for the model calls of a reason
+	// step, its rate-limit wait and retries included (Phase 51).
+	ReasonTimeoutSeconds int `yaml:"reason_timeout_seconds"`
+}
+
+// ReasonTimeout is ReasonTimeoutSeconds as a duration.
+// TODO(phase 51): not implemented yet.
+func (l LoopConfig) ReasonTimeout() time.Duration {
+	return 0
 }
 
 type Config struct {
