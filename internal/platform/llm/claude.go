@@ -86,6 +86,9 @@ func NewClaudeProvider(opts ...ClaudeOption) (*ClaudeProvider, error) {
 
 func (c *ClaudeProvider) Name() string { return "claude" }
 
+// Model is the model id a call requests.
+func (c *ClaudeProvider) Model() string { return "" }
+
 func (c *ClaudeProvider) Available(_ context.Context) bool {
 	return c.model != nil || c.cli != nil
 }

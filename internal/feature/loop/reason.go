@@ -99,6 +99,9 @@ type plan struct {
 	// and a guessed name would be a false record.
 	provider string
 	model    string
+	// answeredModel is the model id the response named; empty when it named
+	// none.
+	answeredModel string
 
 	// endReason is set when the iteration ends without a plan, and says why
 	// (Phase 36: the provider's rate limit). endErr is the same as an error

@@ -50,6 +50,9 @@ func NewGeminiProvider() *GeminiProvider {
 
 func (g *GeminiProvider) Name() string { return "gemini" }
 
+// Model is the model id a call requests.
+func (g *GeminiProvider) Model() string { return "" }
+
 func (g *GeminiProvider) Available(_ context.Context) bool {
 	return g.model != nil || g.cli != nil
 }

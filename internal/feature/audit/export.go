@@ -134,6 +134,7 @@ type ExportRow struct {
 	BoundsViolation   bool            `json:"bounds_violation"`
 	Provider          string          `json:"provider"`
 	Model             string          `json:"model"`
+	AnsweredModel     string          `json:"answered_model"`
 	TemplateID        string          `json:"template_id"`
 	AutonomyRung      string          `json:"autonomy_rung"`
 	AgentDefinitionID string          `json:"agent_definition_id"`
