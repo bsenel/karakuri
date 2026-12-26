@@ -9,7 +9,7 @@
 | 3 | Competitive teardown (breadth) | complete (2026-12-26); release windows only partly covered, see "Still thin (part 3)" |
 | 4 | Competitive teardown (depth) | complete (2026-12-26); windows partly covered and many matrix cells unknown, see "Still thin (part 4)" |
 | 5 | Technical frontier | complete (2026-12-26); every page named in items 1 to 3 was read in whole or part, see "Still thin (part 5)" |
-| 6 | Governance, buying criteria, feasibility | not started |
+| 6 | Governance, buying criteria, feasibility | partial: governance being written (2026-12-26); Articles 12, 14, 26, questionnaire, NIST text, FSB and the table not yet written; feasibility missing |
 | 7 | Fit, bets, what changed | not started |
 | 8 | Proposed phases and sources | not started |
 
