@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"sort"
 	"sync"
@@ -181,6 +182,10 @@ type Service struct {
 	quotaOut   bool
 	quotaUntil time.Time
 	quotaProbe objective.ObjectiveID
+	// quotaHeld is the streams a quota hold stopped that have not finished a
+	// pass since, under the same lock (Phase 53 step 5). Held in memory only,
+	// like quotaOut.
+	quotaHeld map[objective.ObjectiveID]heldStream
 
 	// sweeper expires unanswered checkpoints on the tick. Nil means expiry is
 	// off, which is what a deployment that configured no duration gets.
@@ -206,19 +211,20 @@ func NewService(
 ) *Service {
 	cfg = cfg.withDefaults()
 	return &Service{
-		store:    store,
-		loops:    loops,
-		envReg:   envReg,
-		domReg:   domReg,
-		cpSvc:    cpSvc,
-		hub:      hub,
-		quota:    quotaDeps,
-		cfg:      cfg,
-		holder:   newHolderID(),
-		inflight: make(chan struct{}, cfg.MaxConcurrent),
-		running:  map[objective.ObjectiveID]bool{},
-		cancels:  map[objective.ObjectiveID]context.CancelCauseFunc{},
-		now:      func() time.Time { return time.Now().UTC() },
+		store:     store,
+		loops:     loops,
+		envReg:    envReg,
+		domReg:    domReg,
+		cpSvc:     cpSvc,
+		hub:       hub,
+		quota:     quotaDeps,
+		cfg:       cfg,
+		holder:    newHolderID(),
+		inflight:  make(chan struct{}, cfg.MaxConcurrent),
+		running:   map[objective.ObjectiveID]bool{},
+		cancels:   map[objective.ObjectiveID]context.CancelCauseFunc{},
+		quotaHeld: map[objective.ObjectiveID]heldStream{},
+		now:       func() time.Time { return time.Now().UTC() },
 	}
 }
 
@@ -306,13 +312,14 @@ func (s *Service) Tick(ctx context.Context) {
 			slog.Info("expired unanswered checkpoints", "count", n)
 		}
 	}
-	due, err := s.store.ListDueReconcileStates(ctx, s.holder, now, s.cfg.MaxConcurrent*4)
+	due, err := s.store.ListDueReconcileStates(ctx, s.holder, now, s.dueLimit())
 	if err != nil {
 		slog.Warn("reconcile due query failed", "err", err)
 		return
 	}
 	ids := s.byPriority(ctx, due)
-	if probe, held := s.quotaHold(now, ids); held {
+	if probe, until, held := s.quotaHold(now, ids); held {
+		s.deferHeld(ctx, now, until, probe, due)
 		if probe == "" {
 			return
 		}
@@ -325,21 +332,102 @@ func (s *Service) Tick(ctx context.Context) {
 	}
 }
 
-// quotaHold says whether the quota being out holds this tick's dispatch, and
-// which one objective, if any, may probe it: the first of ids, which byPriority
-// put first, once the return time has come and no earlier probe is still
-// running (Phase 40 step 9).
-func (s *Service) quotaHold(now time.Time, ids []objective.ObjectiveID) (objective.ObjectiveID, bool) {
+// heldStream is a stream a quota hold stopped.
+type heldStream struct {
+	twin, reason string
+	// until is the reset a step 4 hold waits for. A deployment-wide hold
+	// waits for quotaUntil instead.
+	until time.Time
+	// told is set once quota_returned has been published for the hold.
+	told bool
+	// postponedTo is the next due time deferHeld stored, zero if it stored
+	// none, and reconcileMoved says it moved the next reconcile time with it.
+	// A hold that ends early moves back only these.
+	postponedTo    time.Time
+	reconcileMoved bool
+}
+
+// dropHeld forgets a stream that is no longer the hold's to start or report.
+func (s *Service) dropHeld(id objective.ObjectiveID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.quotaHeld, id)
+}
+
+// wakeHeld makes a stream the hold postponed due now. The update is
+// conditional, so a pause or another holder's lease is left as it is.
+func (s *Service) wakeHeld(ctx context.Context, id objective.ObjectiveID, now time.Time, reconcileToo bool) {
+	if _, err := s.store.PostponeReconcileState(ctx, id, s.holder, now, now, reconcileToo); err != nil {
+		slog.Warn("could not wake a held stream", "objective", string(id), "error", err)
+	}
+}
+
+// dueLimit caps the due query. While a stream is held, many share one due
+// time, and a cut by that time could drop the highest-priority one before
+// byPriority sees it, so then every due row is read (Phase 53 step 5).
+func (s *Service) dueLimit() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.quotaOut || len(s.quotaHeld) > 0 {
+		return math.MaxInt32
+	}
+	return s.cfg.MaxConcurrent * 4
+}
+
+// quotaHold says whether the quota being out holds this tick's dispatch, until
+// when, and which one objective, if any, may probe it: the first of ids, which
+// byPriority put first, once the return time has come and no earlier probe is
+// still running (Phase 40 step 9).
+func (s *Service) quotaHold(now time.Time, ids []objective.ObjectiveID) (objective.ObjectiveID, time.Time, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.quotaOut {
-		return "", false
+		return "", time.Time{}, false
 	}
 	if s.running[s.quotaProbe] || now.Before(s.quotaUntil) || len(ids) == 0 {
-		return "", true
+		return "", s.quotaUntil, true
 	}
 	s.quotaProbe = ids[0]
-	return s.quotaProbe, true
+	return s.quotaProbe, s.quotaUntil, true
+}
+
+// deferHeld records the due streams the hold does not start and, while the
+// hold has time left, stores when they continue (Phase 53 step 5). A stored
+// stream is no longer due, so it is written once for each hold time.
+func (s *Service) deferHeld(ctx context.Context, now, until time.Time, probe objective.ObjectiveID, due []reconcile.State) {
+	for _, st := range due {
+		id := st.ObjectiveID
+		s.mu.Lock()
+		running := s.running[id]
+		s.mu.Unlock()
+		if id == probe || running {
+			continue
+		}
+		held := heldStream{twin: st.TwinID, reason: outcomeWaitingForQuota}
+		if now.Before(until) {
+			reconcileToo := st.NextReconcileAt != nil && st.NextReconcileAt.Before(until)
+			stored, err := s.store.PostponeReconcileState(ctx, id, s.holder, now, until, reconcileToo)
+			if err != nil {
+				slog.Warn("could not store when a held stream continues", "objective", string(id), "error", err)
+				continue
+			}
+			if !stored {
+				continue
+			}
+			held.postponedTo, held.reconcileMoved = until, reconcileToo
+		}
+		s.mu.Lock()
+		// A pass may have brought the quota back since quotaHold said it was
+		// out, too early to see what was stored just now.
+		ended := !s.quotaOut && !held.postponedTo.IsZero()
+		if !ended {
+			s.quotaHeld[id] = held
+		}
+		s.mu.Unlock()
+		if ended {
+			s.wakeHeld(ctx, id, now, held.reconcileMoved)
+		}
+	}
 }
 
 // noteQuota folds what a pass found about the quota into the deployment's
@@ -347,9 +435,34 @@ func (s *Service) quotaHold(now time.Time, ids []objective.ObjectiveID) (objecti
 // time, or for the declared backoff where it gave none; a loop that ran and
 // was not deferred brings it back. A pass that ran no loop, or one deferred
 // for another reason, says nothing about the coding agent's quota.
-func (s *Service) noteQuota(outcome reconcile.Outcome, now time.Time) {
+//
+// It also publishes quota_returned for the streams that were held (Phase 53
+// step 5): for the deployment-wide hold when the quota comes back, for a step
+// 4 hold when the stream's pass at or after the reset is not held again.
+//
+// A quota that comes back before the time deferHeld stored also makes the
+// streams it postponed due now.
+func (s *Service) noteQuota(ctx context.Context, outcome reconcile.Outcome, now time.Time) {
+	var back []event.Event
+	returned := func(id objective.ObjectiveID, h heldStream) {
+		back = append(back, event.Event{
+			Type:        event.TypeQuotaReturned,
+			ObjectiveID: string(id),
+			TwinID:      h.twin,
+			Payload:     map[string]any{"reason": h.reason, "held_until": h.until},
+			Timestamp:   now,
+		})
+	}
+	id := outcome.ObjectiveID
+	wake := map[objective.ObjectiveID]bool{} // the value is reconcileToo
+
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	// This pass schedules its own stream, so nothing of the hold's is left on
+	// it to move back.
+	if h, held := s.quotaHeld[id]; held {
+		h.postponedTo = time.Time{}
+		s.quotaHeld[id] = h
+	}
 	switch {
 	case outcome.Deferred == outcomeWaitingForQuota:
 		until := outcome.DeferredUntil
@@ -357,10 +470,47 @@ func (s *Service) noteQuota(outcome reconcile.Outcome, now time.Time) {
 			until = now.Add(s.cfg.QuotaProbeBackoff)
 		}
 		s.quotaOut, s.quotaUntil = true, until
-		slog.Info("coding agent quota out; holding every stream", "objective", string(outcome.ObjectiveID), "until", until)
+		s.quotaHeld[id] = heldStream{twin: outcome.TwinID, reason: outcomeWaitingForQuota}
+		slog.Info("coding agent quota out; holding every stream", "objective", string(id), "until", until)
 	case outcome.LoopID != "" && outcome.Deferred == "" && s.quotaOut:
+		for heldID, h := range s.quotaHeld {
+			if h.reason == outcomeWaitingForQuota && !h.told {
+				if now.Before(h.postponedTo) {
+					wake[heldID] = h.reconcileMoved
+				}
+				h.until, h.told = s.quotaUntil, true
+				s.quotaHeld[heldID] = h
+				returned(heldID, h)
+			}
+		}
 		s.quotaOut, s.quotaUntil, s.quotaProbe = false, time.Time{}, ""
-		slog.Info("coding agent quota back; releasing the streams", "objective", string(outcome.ObjectiveID))
+		slog.Info("coding agent quota back; releasing the streams", "objective", string(id))
+	}
+	switch outcome.Deferred {
+	case reconcile.DeferredQuotaReserved, reconcile.DeferredQuotaWindowFull:
+		s.quotaHeld[id] = heldStream{twin: outcome.TwinID, reason: outcome.Deferred, until: outcome.DeferredUntil}
+	case outcomeWaitingForQuota, outcomeStopped:
+	default:
+		h, held := s.quotaHeld[id]
+		switch {
+		case !held:
+		case h.told:
+			delete(s.quotaHeld, id)
+		case h.reason != outcomeWaitingForQuota && !s.quotaOut && !now.Before(h.until):
+			returned(id, h)
+			delete(s.quotaHeld, id)
+		}
+	}
+	s.mu.Unlock()
+
+	for heldID, reconcileToo := range wake {
+		s.wakeHeld(ctx, heldID, now, reconcileToo)
+	}
+	if s.hub == nil {
+		return
+	}
+	for _, e := range back {
+		s.hub.Publish(ctx, e)
 	}
 }
 
@@ -530,7 +680,9 @@ func (s *Service) Adopt(ctx context.Context) error {
 		}
 		if err := s.store.DeleteReconcileState(ctx, id); err != nil {
 			slog.Warn("could not drop orphaned reconcile state", "objective", string(id), "err", err)
+			continue
 		}
+		s.dropHeld(id)
 	}
 	return nil
 }
@@ -594,6 +746,7 @@ func (s *Service) Forget(ctx context.Context, id objective.ObjectiveID) error {
 	if _, err := s.store.GetReconcileState(ctx, id); err != nil {
 		return nil
 	}
+	s.dropHeld(id)
 	return s.store.DeleteReconcileState(ctx, id)
 }
 
@@ -634,6 +787,7 @@ func (s *Service) pause(ctx context.Context, id objective.ObjectiveID, principal
 	if err := s.store.SaveReconcileState(ctx, st); err != nil {
 		return false, err
 	}
+	s.dropHeld(id)
 	s.mu.Lock()
 	cancel := s.cancels[id]
 	s.mu.Unlock()

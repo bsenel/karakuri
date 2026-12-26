@@ -854,7 +854,7 @@ func (s *Service) finish(
 ) error {
 	now := s.now()
 	decl := obj.AutonomyDeclaration()
-	s.noteQuota(outcome, now)
+	s.noteQuota(ctx, outcome, now)
 
 	// The score this pass has to beat, captured before st.CriteriaMet is
 	// overwritten below. Comparing the outcome against the field it was just
@@ -997,10 +997,15 @@ func (s *Service) finish(
 		retryAt = outcome.DeferredUntil
 	}
 	s.reschedule(st, cadence, retryAt)
-	// A pass the quota held is next reconciled at the window's reset, not at
-	// the cadence's slot that reschedule just computed.
-	if outcome.Deferred == reconcile.DeferredQuotaReserved || outcome.Deferred == reconcile.DeferredQuotaWindowFull {
-		st.NextReconcileAt = nilOrTime(outcome.DeferredUntil)
+	// A pass the quota held is next reconciled at the reset, not at the
+	// cadence's slot that reschedule just computed, and is due then even when
+	// that slot is later. With no time from the provider there is none to set.
+	switch outcome.Deferred {
+	case outcomeWaitingForQuota, reconcile.DeferredQuotaReserved, reconcile.DeferredQuotaWindowFull:
+		if !outcome.DeferredUntil.IsZero() {
+			st.NextReconcileAt = nilOrTime(outcome.DeferredUntil)
+			st.NextDueAt = nilOrTime(retryAt)
+		}
 	}
 	s.recheckHeldLoop(st, now)
 	return s.store.SaveReconcileState(ctx, *st)

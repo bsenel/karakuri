@@ -127,6 +127,24 @@ func (s *GORMStorage) ListDueReconcileStates(ctx context.Context, holder string,
 	return out, nil
 }
 
+// PostponeReconcileState is a conditional UPDATE of the schedule columns, not a
+// Save: a caller holding a row read earlier must not write it back over a pause.
+func (s *GORMStorage) PostponeReconcileState(ctx context.Context, objectiveID objective.ObjectiveID, holder string, now, until time.Time, reconcileToo bool) (bool, error) {
+	columns := map[string]any{"next_due_at": until.UTC(), "updated_at": now.UTC()}
+	if reconcileToo {
+		columns["next_reconcile_at"] = until.UTC()
+	}
+	res := s.db.WithContext(ctx).
+		Model(&schema.ReconcileStateModel{}).
+		Where("objective_id = ? AND paused = ?", string(objectiveID), false).
+		Where("lease_until IS NULL OR lease_until <= ? OR holder = ?", now.UTC(), holder).
+		Updates(columns)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
+}
+
 // ClaimReconcileState is the whole of Karakuri's distributed coordination.
 //
 // One conditional UPDATE, one RowsAffected check. The database already
