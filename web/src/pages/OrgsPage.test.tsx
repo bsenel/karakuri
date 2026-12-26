@@ -164,4 +164,35 @@ describe('OrgsPage', () => {
     expect(confirm).toHaveBeenCalledWith('Delete organisation "Acme"?');
     confirm.mockRestore();
   });
+
+  it('keeps the page when the reload after a write fails, and retries', async () => {
+    const acme = { id: 'o1', kind: 'org', name: 'Acme' };
+    get.mockResolvedValueOnce([acme]);
+    get.mockRejectedValueOnce(new APIError(500, '{"message":"database is locked"}'));
+    get.mockResolvedValue([acme, { id: 't1', kind: 'team', name: 'Core', parent_id: acme.id }]);
+    vi.mocked(api.post).mockResolvedValueOnce({});
+
+    render(<OrgsPage />);
+    const organisation = await screen.findByRole('textbox', { name: 'New organisation' });
+    fireEvent.change(organisation, { target: { value: 'Globex' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'New team in Acme' }), {
+      target: { value: 'Core' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add team to Acme' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Could not refresh organisations: database is locked. What is shown may be out of date.',
+      ),
+    );
+    expect(screen.getByText('Acme')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Added team "Core".');
+    expect(screen.getByRole('textbox', { name: 'New organisation' })).toHaveValue('Globex');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Delete team Core' })).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

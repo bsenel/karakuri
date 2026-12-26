@@ -84,7 +84,7 @@ function Orgs() {
     }
   };
 
-  if (containers.error) {
+  if (containers.error && !containers.data) {
     return (
       <>
         <p className="error" role="alert">Could not load organisations: {containers.error}</p>
@@ -94,8 +94,9 @@ function Orgs() {
       </>
     );
   }
-  // Only the first read blanks the page: a reload after a write keeps the rows,
-  // the status line and whatever is typed in the other add fields.
+  // Only the first read, loading or failed, replaces the page: a reload after a
+  // write keeps the rows, the status line and whatever is typed in the other add
+  // fields.
   if (containers.loading && !containers.data) return <p className="muted" role="status">Loading…</p>;
 
   return (
@@ -109,6 +110,14 @@ function Orgs() {
 
       {error && <p className="error" role="alert">{error}</p>}
       {done && <p className="muted small" role="status">{done}</p>}
+      {containers.error && (
+        <div className="row">
+          <p className="error" role="alert">
+            Could not refresh organisations: {containers.error}. What is shown may be out of date.
+          </p>
+          <button onClick={containers.reload}>Retry</button>
+        </div>
+      )}
 
       {mayWrite && <CreateRow noun="organisation" onCreate={(name) => create('org', name, '')} />}
 
