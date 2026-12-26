@@ -45,22 +45,31 @@ export function QuotaRequests() {
   const requests = useFetch<Request[]>('/quota/requests');
   const overrides = useFetch<Override[]>('/quota/overrides');
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const mayDecide = can(Actions.quotaApprove);
 
-  const decide = async (id: string, approve: boolean) => {
-    setBusy(id);
-    setError(null);
+  // A new action replaces whatever the last one said, good or bad.
+  const report = (failure: string | null) => {
+    setDone(null);
+    setError(failure);
+  };
+
+  const decide = async (r: Request, approve: boolean) => {
+    setBusy(r.id);
+    report(null);
     try {
-      await api.post(`/quota/requests/${encodeURIComponent(id)}/decide`, { approve, note: '' });
+      await api.post(`/quota/requests/${encodeURIComponent(r.id)}/decide`, { approve, note: '' });
+      setDone(`${approve ? 'Approved' : 'Rejected'} ${r.name} for ${r.subject}.`);
       requests.reload();
       overrides.reload();
     } catch (e) {
       // The refusal here is worth reading in full: "you can only approve a
       // raise for a subject you already hold" is the tenancy rule explaining
       // itself, not a generic 403.
-      setError(describe(e));
+      const action = approve ? 'approve' : 'reject';
+      setError(`Could not ${action} ${r.name} for ${r.subject}: ${describe(e)}`);
     } finally {
       setBusy(null);
     }
@@ -68,14 +77,15 @@ export function QuotaRequests() {
 
   const revoke = async (o: Override) => {
     setBusy(o.subject + o.name);
-    setError(null);
+    report(null);
     try {
       await api.del(
         `/quota/overrides/${encodeURIComponent(o.subject)}/${encodeURIComponent(o.name)}`,
       );
+      setDone(`Revoked ${o.name} for ${o.subject}.`);
       overrides.reload();
     } catch (e) {
-      setError(describe(e));
+      setError(`Could not revoke ${o.name} for ${o.subject}: ${describe(e)}`);
     } finally {
       setBusy(null);
     }
@@ -89,7 +99,17 @@ export function QuotaRequests() {
         </p>
       )}
 
-      {can(Actions.quotaRequest) && <AskForm onDone={requests.reload} onError={setError} />}
+      {done && <p className="muted small" role="status">{done}</p>}
+
+      {can(Actions.quotaRequest) && (
+        <AskForm
+          onDone={(message) => {
+            setDone(message);
+            requests.reload();
+          }}
+          onError={report}
+        />
+      )}
 
       <h2>Requests</h2>
       <DataTable
@@ -152,7 +172,7 @@ export function QuotaRequests() {
                   <button
                     aria-label={`Approve ${r.name} for ${r.subject}`}
                     disabled={busy === r.id}
-                    onClick={() => void decide(r.id, true)}
+                    onClick={() => void decide(r, true)}
                   >
                     Approve
                   </button>
@@ -160,7 +180,7 @@ export function QuotaRequests() {
                     className="linklike small"
                     aria-label={`reject ${r.name} for ${r.subject}`}
                     disabled={busy === r.id}
-                    onClick={() => void decide(r.id, false)}
+                    onClick={() => void decide(r, false)}
                   >
                     reject
                   </button>
@@ -222,7 +242,7 @@ function AskForm({
   onDone,
   onError,
 }: {
-  onDone: () => void;
+  onDone: (message: string) => void;
   onError: (message: string | null) => void;
 }) {
   const twins = useFetch<Twin[]>('/twins');
@@ -244,6 +264,8 @@ function AskForm({
   }
 
   const submit = async () => {
+    const twinName = twins.data?.find((t) => t.id === twin)?.name ?? twin;
+    const target = tier === 'request' ? tier : `${tier} for ${twinName}`;
     setBusy(true);
     onError(null);
     try {
@@ -256,9 +278,9 @@ function AskForm({
       setOpen(false);
       setCap('');
       setReason('');
-      onDone();
+      onDone(`Asked for more ${target}. Nothing changes until somebody approves it.`);
     } catch (e) {
-      onError(describe(e));
+      onError(`Could not ask for more ${target}: ${describe(e)}`);
     } finally {
       setBusy(false);
     }

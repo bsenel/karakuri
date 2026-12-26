@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+const { get, post, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), del: vi.fn() }));
 vi.mock('@/api/client', async () => {
   const actual = await vi.importActual<typeof import('@/api/client')>('@/api/client');
-  return { ...actual, api: { get, post, put: vi.fn(), del: vi.fn() } };
+  return { ...actual, api: { get, post, put: vi.fn(), del } };
 });
 vi.mock('@/auth/AuthProvider', () => ({ useAuth: () => ({ can: () => true }) }));
 
@@ -26,6 +26,61 @@ describe('QuotaRequests', () => {
   beforeEach(() => {
     get.mockReset();
     post.mockReset();
+    del.mockReset();
+  });
+
+  it.each([
+    ['Approve llm-tokens for twin-1', 'approve llm-tokens for twin-1', 'Approved llm-tokens for twin-1.'],
+    ['reject llm-tokens for twin-1', 'reject llm-tokens for twin-1', 'Rejected llm-tokens for twin-1.'],
+    ['revoke capability for twin-3', 'revoke capability for twin-3', 'Revoked capability for twin-3.'],
+  ])('says what happened after "%s"', async (button, failed, succeeded) => {
+    const override = { subject: 'twin-3', name: 'capability', cap: 2000 };
+    get.mockImplementation((path: string) =>
+      Promise.resolve(path === '/quota/requests' ? [pending] : [override]),
+    );
+    const refusal = new APIError(500, '{"message":"store unavailable"}');
+    post.mockRejectedValueOnce(refusal).mockResolvedValue({});
+    del.mockRejectedValueOnce(refusal).mockResolvedValue({});
+
+    render(<QuotaRequests />);
+    fireEvent.click(await screen.findByRole('button', { name: button }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      `Could not ${failed}: store unavailable`,
+    );
+
+    await waitFor(() => expect(screen.getByRole('button', { name: button })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(await screen.findByText(succeeded)).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('says whether asking for more worked', async () => {
+    get.mockImplementation((path: string) =>
+      Promise.resolve(path === '/twins' ? [{ id: 'twin-1', name: 'Ann' }] : []),
+    );
+    post
+      .mockRejectedValueOnce(new APIError(400, '{"message":"store unavailable"}'))
+      .mockResolvedValue({});
+
+    render(<QuotaRequests />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask for more' }));
+    await screen.findByRole('option', { name: 'Ann' });
+    fireEvent.change(screen.getByLabelText('Twin'), { target: { value: 'twin-1' } });
+    fireEvent.change(screen.getByLabelText('Cap'), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'migration' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not ask for more llm-tokens for Ann: store unavailable',
+    );
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(
+      await screen.findByText(
+        'Asked for more llm-tokens for Ann. Nothing changes until somebody approves it.',
+      ),
+    ).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   // The refusal is the tenancy rule explaining itself, so it is announced
