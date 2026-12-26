@@ -44,6 +44,8 @@ type judgeAgent struct {
 	fail    func(in cliagent.DelegateInput) error
 	// name is the adapter's name; empty is claude_code.
 	name string
+	// first replaces the review's first line, given the head the agent runs at.
+	first func(head string) string
 
 	runs []judgeRun
 }
@@ -81,7 +83,11 @@ func (a *judgeAgent) Delegate(_ context.Context, in cliagent.DelegateInput) (cli
 	if a.fail != nil {
 		return cliagent.DelegateOutput{ExitCode: 1}, a.fail(in)
 	}
-	said := "I read " + path + ".\n" + markedVerdict(a.verdict) + "\nNARRATION AFTER."
+	first := needsChanges(run.head)
+	if a.first != nil {
+		first = a.first(run.head)
+	}
+	said := "I read " + path + ".\n" + markedVerdict(first+a.verdict) + "\nNARRATION AFTER."
 	if a.summary != nil {
 		said = a.summary(in)
 	}
@@ -91,6 +97,10 @@ func (a *judgeAgent) Delegate(_ context.Context, in cliagent.DelegateInput) (cli
 	}
 	return cliagent.DelegateOutput{Summary: said, RawOutput: said, ToolUses: uses}, nil
 }
+
+// needsChanges is a valid first line of a review of head, and the blank line
+// after it.
+func needsChanges(head string) string { return "Reviewed at " + head + ": Needs changes\n\n" }
 
 func markedVerdict(v string) string { return "BEGIN REVIEW\n" + v + "\nEND REVIEW" }
 
@@ -185,8 +195,9 @@ func (p judgePack) originRefs(t *testing.T) string {
 // allow-list, so the writing and reaching tools are denied by name.
 func requireFixedTools(t *testing.T, in cliagent.DelegateInput) {
 	t.Helper()
-	got := slices.Sorted(slices.Values(in.AllowedTools))
-	if want := []string{"Glob", "Grep", "Read"}; !slices.Equal(got, want) {
+	// Two slashes make the rule's path absolute, and Read rules are what the
+	// CLI applies to Grep and Glob.
+	if want := []string{"Read(/" + in.WorktreePath + "/**)"}; !slices.Equal(in.AllowedTools, want) {
 		t.Errorf("AllowedTools = %q, want exactly %q", in.AllowedTools, want)
 	}
 	for _, tool := range []string{"Edit", "Write", "NotebookEdit", "Bash", "WebFetch", "WebSearch", "Task"} {
@@ -237,7 +248,7 @@ func TestJudgeDiffPostsTheVerdictOnceWithTheRuns(t *testing.T) {
 		t.Errorf("review is on commit %s, want the listed head %s", got, p.tip)
 	}
 	body := p.forge.reviews[0].body
-	runsAfter, ok := strings.CutPrefix(body, cleanReview)
+	runsAfter, ok := strings.CutPrefix(body, needsChanges(p.tip)+cleanReview)
 	if !ok {
 		t.Errorf("the posted review does not start with the marked verdict:\n%s", body)
 	}
@@ -488,7 +499,7 @@ func TestJudgeDiffTreatsThePullRequestAsData(t *testing.T) {
 			t.Errorf("before the pull request's text the prompt does not say %q:\n%s", want, in.Prompt)
 		}
 	}
-	if body := p.forge.reviews[0].body; !strings.HasPrefix(body, cleanReview) || strings.Contains(body, "PWNED") {
+	if body := p.forge.reviews[0].body; !strings.HasPrefix(body, needsChanges(p.tip)+cleanReview) || strings.Contains(body, "PWNED") {
 		t.Errorf("the posted review is not the agent's verdict:\n%s", body)
 	}
 	if after := p.originRefs(t); after != before {
@@ -563,6 +574,7 @@ func TestJudgeDiffRefusesAChangeToTheAgentsSettings(t *testing.T) {
 		".claude/settings.json",
 		"lib/.claude/settings.local.json",
 		".mcp.json",
+		".claude",
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newJudgePack(t)
@@ -642,6 +654,156 @@ func TestJudgeDiffReturnsNoPathOfThePacks(t *testing.T) {
 				if strings.Contains(text, ref) {
 					t.Errorf("the result names the pack's filesystem %q: %s", ref, text)
 				}
+			}
+		})
+	}
+}
+
+// A review with no verdict on this head would still count the pull request as
+// reviewed, so no later pass would give one.
+func TestJudgeDiffRequiresTheVerdictLineForTheHead(t *testing.T) {
+	other := strings.Repeat("0", 40)
+	for name, first := range map[string]func(head string) string{
+		"no verdict line": func(string) string { return "" },
+		"another commit":  func(string) string { return needsChanges(other) },
+		"another verdict": func(head string) string { return "Reviewed at " + head + ": Looks good\n\n" },
+		"more after the verdict": func(head string) string {
+			return "Reviewed at " + head + ": Ready to merge with changes\n\n"
+		},
+		"not the first line": func(head string) string { return "A review.\n" + needsChanges(head) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newJudgePack(t)
+			p.judge.first = first
+			res, err := p.run(nil)
+			p.refused(t, res, err, 1, "first line")
+			p.diffFileGone(t)
+		})
+	}
+}
+
+func TestJudgeDiffPostsEitherVerdict(t *testing.T) {
+	for _, verdict := range []string{"Ready to merge", "Needs changes"} {
+		t.Run(verdict, func(t *testing.T) {
+			p := newJudgePack(t)
+			p.judge.first = func(head string) string { return "Reviewed at " + head + ": " + verdict + "\n\n" }
+			p.mustPost(t)
+			if want, body := "Reviewed at "+p.tip+": "+verdict+"\n", p.forge.reviews[0].body; !strings.HasPrefix(body, want) {
+				t.Errorf("the posted review does not start with %q:\n%s", want, body)
+			}
+		})
+	}
+}
+
+func use(tool string, input map[string]any) cliagent.ToolUse {
+	return cliagent.ToolUse{Name: tool, Input: input, OK: true}
+}
+
+// The agent's words are published, so a review made after reading anything
+// outside the worktree is not.
+func TestJudgeDiffPostsNothingAfterAReadOutsideTheWorktree(t *testing.T) {
+	// "out" is a link the branch commits, which points to the directory outside.
+	for name, made := range map[string]func(tree, outside string) cliagent.ToolUse{
+		"an absolute path": func(_, outside string) cliagent.ToolUse { return readOf(outside + "/secret") },
+		"through dots":     func(tree, _ string) cliagent.ToolUse { return readOf(tree + "/lib/../../secret") },
+		"relative dots":    func(string, string) cliagent.ToolUse { return readOf("../secret") },
+		"a sibling with the same prefix": func(tree, _ string) cliagent.ToolUse {
+			return readOf(tree + "-sibling/secret")
+		},
+		"through a committed link": func(tree, _ string) cliagent.ToolUse { return readOf(tree + "/out/secret") },
+		"a home directory":         func(string, string) cliagent.ToolUse { return readOf("~/.netrc") },
+		"a read not reported OK": func(_, outside string) cliagent.ToolUse {
+			u := readOf(outside + "/secret")
+			u.OK = false
+			return u
+		},
+		"a grep": func(_, outside string) cliagent.ToolUse {
+			return use("Grep", map[string]any{"pattern": "KEY", "path": outside})
+		},
+		"a grep through the link": func(string, string) cliagent.ToolUse {
+			return use("Grep", map[string]any{"pattern": "KEY", "path": "out"})
+		},
+		"a glob path": func(_, outside string) cliagent.ToolUse {
+			return use("Glob", map[string]any{"pattern": "*", "path": outside})
+		},
+		"an absolute glob pattern": func(_, outside string) cliagent.ToolUse {
+			return use("Glob", map[string]any{"pattern": outside + "/**"})
+		},
+		"a glob pattern with dots": func(string, string) cliagent.ToolUse {
+			return use("Glob", map[string]any{"pattern": "*/../../*", "path": "lib"})
+		},
+		"a glob pattern with braces": func(string, string) cliagent.ToolUse {
+			return use("Glob", map[string]any{"pattern": "{..,lib}/*"})
+		},
+		"a glob pattern through the link": func(string, string) cliagent.ToolUse {
+			return use("Glob", map[string]any{"pattern": "out/*"})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newJudgePack(t)
+			outside := t.TempDir()
+			writeFile(t, filepath.Join(outside, "secret"), "KEY=1\n")
+			if err := os.Symlink(outside, filepath.Join(p.author, "out")); err != nil {
+				t.Fatal(err)
+			}
+			gitIn(t, p.author, "add", "-f", "out")
+			p.push(t, libChange["lib/lib.go"]+"\n// linked\n")
+			var tool string
+			p.judge.uses = func(in cliagent.DelegateInput) []cliagent.ToolUse {
+				u := made(in.WorktreePath, outside)
+				tool = u.Name
+				return []cliagent.ToolUse{readOf(filepath.Join(in.WorktreePath, judgeDiffFile)), u}
+			}
+			res, err := p.run(nil)
+			p.refused(t, res, err, 1, "outside its worktree")
+			p.diffFileGone(t)
+			if !strings.Contains(res.Error, "used "+tool) {
+				t.Errorf("the failure does not name the tool %s: %s", tool, res.Error)
+			}
+			for _, ref := range []string{outside, p.reviewTree(t, p.call), "secret", ".netrc"} {
+				if strings.Contains(res.Error, ref) {
+					t.Errorf("the failure names a path, %q: %s", ref, res.Error)
+				}
+			}
+		})
+	}
+}
+
+func TestJudgeDiffPostsAfterReadsInsideTheWorktree(t *testing.T) {
+	p := newJudgePack(t)
+	p.judge.uses = func(in cliagent.DelegateInput) []cliagent.ToolUse {
+		tree := in.WorktreePath
+		return []cliagent.ToolUse{
+			readOf(filepath.Join(tree, judgeDiffFile)),
+			readOf(filepath.Join(tree, "lib", "lib.go")),
+			readOf("lib/lib.go"),
+			readOf("lib/../lib/absent.go"),
+			use("Grep", map[string]any{"pattern": "Two"}),
+			use("Grep", map[string]any{"pattern": "Two", "path": tree}),
+			use("Grep", map[string]any{"pattern": "Two", "path": "lib"}),
+			use("Glob", map[string]any{"pattern": "**/*.{go,md}"}),
+			use("Glob", map[string]any{"pattern": "*.go", "path": "lib"}),
+			use("Glob", map[string]any{"pattern": tree + "/lib/*.go"}),
+		}
+	}
+	p.mustPost(t)
+}
+
+// A comma or a parenthesis in the worktree's path would break the rule that
+// limits the agent's reads, so no agent is started there.
+func TestJudgeDiffRefusesAWorktreeTheReadRuleCannotName(t *testing.T) {
+	for _, dir := range []string{"with,comma", "with(parenthesis", "with)parenthesis"} {
+		t.Run(dir, func(t *testing.T) {
+			p := newJudgePack(t)
+			tree := filepath.Join(t.TempDir(), dir)
+			gitIn(t, p.author, "worktree", "add", "--detach", tree, p.tip)
+			env := &cliEnv{id: "software.env.cli_agent", cli: p.judge, vc: p.forge, twinID: "twin-1"}
+			res, err := env.Act(context.Background(), environment.Action{CapabilityID: CapJudgeDiff, Params: map[string]any{
+				"branch": streamBranch, "head_sha": p.tip, "workdir": tree,
+			}})
+			p.refused(t, res, err, 0, "comma or a parenthesis")
+			if strings.Contains(res.Error, dir) {
+				t.Errorf("the failure names the worktree: %s", res.Error)
 			}
 		})
 	}
