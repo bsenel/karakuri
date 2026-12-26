@@ -77,6 +77,9 @@ func (e *cliEnv) judgeDiff(ctx context.Context, a environment.Action) (environme
 		return stated("no coding agent instance is bound")
 	case e.vc == nil || !e.vc.Active():
 		return stated("no version control instance is bound")
+	// The fixed tool list limits only an adapter that refuses what it leaves out.
+	case !deniesUnlistedTools(e.cli.Name()):
+		return stated("the coding agent adapter " + e.cli.Name() + " does not enforce the tool list, so it cannot be held to reading")
 	}
 	repo := asString(a.Params, "repo")
 	forge := &gitEnv{id: EnvGit, vc: e.vc}
@@ -93,6 +96,11 @@ func (e *cliEnv) judgeDiff(ctx context.Context, a environment.Action) (environme
 	runs, files, _, err := forge.runPRBranch(ctx, workdir, repo, pr)
 	if err != nil {
 		return refuse(err.Error())
+	}
+	// The agent reads its settings from the tree it works in, and hooks or MCP
+	// servers there can run what the tool list does not admit.
+	if i := slices.IndexFunc(files, isAgentSettings); i >= 0 {
+		return refuse("the pull request changes the coding agent's settings (" + files[i] + "), so no agent is started on it")
 	}
 
 	removeDiff, err := writeJudgeDiff(ctx, workdir, pr)
@@ -159,6 +167,14 @@ func (e *cliEnv) judgeDiff(ctx context.Context, a environment.Action) (environme
 	// Third party although the pull request may be the deployment's own: the
 	// review was written after reading the diff.
 	return environment.ActionResult{Success: true, Trust: environment.TrustThirdParty, StateDelta: delta}, nil
+}
+
+// isAgentSettings reports whether the repository path name is one the coding
+// agent takes settings from: under a .claude directory, or an .mcp.json.
+func isAgentSettings(name string) bool {
+	parts := strings.Split(name, "/")
+	dirs, base := parts[:len(parts)-1], parts[len(parts)-1]
+	return slices.Contains(dirs, ".claude") || base == ".mcp.json"
 }
 
 // writeJudgeDiff writes the diff from the merge base of pr's base branch on

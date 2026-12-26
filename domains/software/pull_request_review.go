@@ -5,8 +5,9 @@ package software
 // The reviewer is its own agent, so it is never the context that wrote the
 // change. What it may do is written into the agent's bounds and the template's
 // limits (ADR 015), not into a second gate: build, test, lint, run a command
-// in its worktree, and post one review. Every capability that pushes or
-// changes the repository is held to an empty limit, which no value satisfies.
+// in its worktree, hand the diff to one read-only agent through judge_diff
+// (EB-018), and post one review. Every capability that pushes or changes the
+// repository is held to an empty limit, which no value satisfies.
 
 import (
 	"github.com/bsenel/karakuri/internal/core/agent"
@@ -85,9 +86,11 @@ func pullRequestReviewTemplate() objective.Template {
 	noMerge := objective.Constraint{ID: "no-merge", Description: "A human merges; this objective never merges a pull request or pushes to main", Hard: true, Expression: "no_merge"}
 	// Names the observation that wakes the pass, because a planner that is not
 	// told where the unreviewed pull requests are has nothing to review.
-	unreviewed := objective.Constraint{ID: "prs-without-review", Description: "Review the pull requests listed in the git observation's prs_without_review (their head has no review): plan one software.act.post_review per listed pull request, " +
-		"with params.branch and params.head_sha copied from the listing and params.body left out, " +
-		"because the action makes the runs itself: it builds the branch, runs the tests of the packages it touches, and writes the review from the results; " +
+	unreviewed := objective.Constraint{ID: "prs-without-review", Description: "Review the pull requests listed in the git observation's prs_without_review (their head has no review): plan one software.act.judge_diff for each listed pull request, " +
+		"with params.branch and params.head_sha copied from the listing; " +
+		"plan one software.act.post_review instead, with the same two params and params.body left out, only when judge_diff cannot be used: " +
+		"there is no active coding agent that enforces the tool list, or the pull request changes that agent's settings; " +
+		"one of the two for each pull request, never both. Either action makes the runs itself: it builds the branch and runs the tests of the packages it touches; " +
 		"when prs_without_review_error is set the list could not be read, so say that and review nothing rather than treat it as empty", Hard: true, Expression: "prs_without_review"}
 	return objective.Template{
 		ID:     pullRequestReviewTemplateID,
@@ -96,10 +99,14 @@ func pullRequestReviewTemplate() objective.Template {
 		// It posts a comment and changes nothing.
 		Risk:            objective.RiskRoutine,
 		SuggestedAgents: []agent.Definition{{ID: pullRequestReviewAgentID}},
-		Description: "Review each open pull request listed as unreviewed with one software.act.post_review comment review, " +
-			"with params.branch and params.head_sha copied from the listing and params.body left out: " +
-			"the action checks out the branch in a worktree, builds it, runs the tests of the packages it touches, " +
-			"and writes the review from the results. " +
+		Description: "Review each open pull request listed as unreviewed with one comment review: " +
+			"plan one software.act.judge_diff for it, with params.branch and params.head_sha copied from the listing. " +
+			"The action checks out the branch in a worktree, builds it, runs the tests of the packages it touches, " +
+			"has one read-only coding agent judge the diff, and posts that verdict with the results. " +
+			"Plan software.act.post_review instead, with the same two params and params.body left out, " +
+			"only when judge_diff cannot be used: there is no active coding agent that enforces the tool list, " +
+			"or the pull request changes that agent's settings. It writes the review from the results alone. " +
+			"One of the two for each pull request, never both. " +
 			"The review states what it ran and what it did not, with the result of each. " +
 			"It lists what it cannot verify: a dependency that is not installed, a web page it cannot render, " +
 			"and anything where a decision or a proposal is wanted rather than a fact. " +
