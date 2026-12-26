@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 
@@ -36,13 +37,16 @@ func NewRoot() *cobra.Command {
 		// after "forbidden: no policy grants twin:bind" buries the one line
 		// that explains what happened.
 		SilenceUsage: true,
-		PersistentPreRunE: func(_ *cobra.Command, _ []string) error {
+		PersistentPreRunE: func(c *cobra.Command, _ []string) error {
 			// An unknown format used to fall through to pretty, so a typo
 			// such as "--output jsno" fed indented JSON to a script.
 			switch output {
 			case "json", "pretty", "quiet":
 			default:
 				return fmt.Errorf("invalid --output %q: use json, pretty or quiet, e.g. `krk twin list --output json` to feed a script, or drop --output for the readable default", output)
+			}
+			if err := validateAPIURL(c, apiURL); err != nil {
+				return err
 			}
 			api = client.New(apiURL)
 			return nil
@@ -78,6 +82,29 @@ func NewRoot() *cobra.Command {
 	)
 	explainArgs(root)
 	return root
+}
+
+// validateAPIURL refuses an --api-url that has no http:// or https://. Left to the
+// request it read as "not logged in", since no session is cached under such an
+// address, or from a login as a server that is not running. An empty one is
+// the client's default. Commands that call no server are let through.
+func validateAPIURL(c *cobra.Command, address string) error {
+	top := c
+	for top.HasParent() && top.Parent().HasParent() {
+		top = top.Parent()
+	}
+	switch top.Name() {
+	case "version", "web", "migrate", "help", "completion", cobra.ShellCompRequestCmd:
+		return nil
+	}
+	// A command group only prints help or names an unknown subcommand.
+	if c.HasSubCommands() || address == "" {
+		return nil
+	}
+	if u, err := url.Parse(address); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+		return nil
+	}
+	return fmt.Errorf("invalid --api-url %q: it needs http:// or https:// in front, e.g. http://localhost:8080/api/v1", address)
 }
 
 // explainArgs makes a wrong argument count say what was expected. Cobra's own
