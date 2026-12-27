@@ -79,6 +79,9 @@ function AuditEvent() {
     payload = e.payload_json;
   }
 
+  // The sweep closed a quota question: nothing was escalated or approved.
+  const lapsed = e.escalation_reason === 'quota_question_expired';
+
   return (
     <>
       <h1>
@@ -106,8 +109,10 @@ function AuditEvent() {
           {e.confidence !== undefined && e.confidence > 0 && (
             <Field label="Confidence">{e.confidence.toFixed(2)}</Field>
           )}
-          {e.escalation_reason && <Field label="Escalated because">{e.escalation_reason}</Field>}
-          {e.approver && <Field label="Approved by">{e.approver}</Field>}
+          {e.escalation_reason && (
+            <Field label={lapsed ? 'Closed because' : 'Escalated because'}>{e.escalation_reason}</Field>
+          )}
+          {e.approver && <Field label={lapsed ? 'Closed by' : 'Approved by'}>{e.approver}</Field>}
         </dl>
       </section>
 

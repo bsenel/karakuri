@@ -34,6 +34,19 @@ func TestPlanKeepsTheAnsweredModel(t *testing.T) {
 		check(t, stepReason(context.Background(), scriptedReasonContext(t, agent), loop.WorldState{}))
 	})
 
+	// Neither the reply nor the retry is a plan, so the prose is wrapped; the
+	// retry's output is discarded, and the first call's models are kept.
+	t.Run("prose fallback", func(t *testing.T) {
+		prose := answer
+		prose.Content = "I'll start by reading the roadmap."
+		agent := &scriptedAgent{scripted: []coreagent.Output{prose, {Content: "Still prose.", Model: "discarded"}}}
+		p := stepReason(context.Background(), scriptedReasonContext(t, agent), loop.WorldState{})
+		if len(p.Actions) != 1 || p.Actions[0].CapabilityID != "reason.plan" {
+			t.Fatalf("actions = %+v, want the prose fallback", p.Actions)
+		}
+		check(t, p)
+	})
+
 	t.Run("reflexion", func(t *testing.T) {
 		agent := &scriptedAgent{scripted: []coreagent.Output{{Content: "a step is missing"}, answer}}
 		p, _, ok := reflexionPass(context.Background(), newReflexionContext(agent), plan{Actions: []plannedAction{{CapabilityID: "lint"}}})

@@ -25,12 +25,14 @@ import (
 const reviewTemplateID = "software.objective.pull_request_review"
 
 // reviewMayRun are the capabilities the reviewer holds: build and test, lint,
-// a command in its worktree, and one review.
+// a command in its worktree, one review, and the one read-only judge of a diff
+// (EB-018).
 var reviewMayRun = []capability.CapabilityID{
 	"software.verify.run_tests",
 	"software.verify.lint",
 	"software.act.shell_exec",
 	CapPostReview,
+	CapJudgeDiff,
 }
 
 // reviewMayNotRun are the capabilities that push or change the repository.
@@ -221,8 +223,42 @@ func TestPullRequestReviewMayActWithoutAPerson(t *testing.T) {
 			t.Errorf("%s requires approval, so the reviewer cannot run it alone", id)
 		}
 	}
-	if b.CanDelegate || b.CanModifyObjective {
-		t.Error("the reviewer may delegate or modify its objective")
+	// EB-018, the owner's decision of 2026-12-25: it delegates to the diff
+	// judge, and the limits still refuse every other delegation.
+	if !b.CanDelegate {
+		t.Error("CanDelegate = false, so every plan of judge_diff escalates")
+	}
+	if b.CanModifyObjective {
+		t.Error("the reviewer may modify its objective")
+	}
+}
+
+// EB-018: under the bounds a pass runs with, a plan of judge_diff runs without
+// a person, and the same delegating reviewer is still refused every other
+// capability that delegates, pushes or changes the repository.
+func TestPullRequestReviewDelegatesOnlyToTheDiffJudge(t *testing.T) {
+	bounds := reviewBounds(t)
+	decide := func(id capability.CapabilityID) agent.Verdict {
+		a := reviewAction(id, map[string]any{"branch": streamBranch, "head_sha": "c2"})
+		var evidence agent.Evidence
+		for _, c := range New().Capabilities() {
+			if c.ID == id && c.Delegates {
+				evidence.Delegating = []capability.CapabilityID{id}
+			}
+		}
+		return bounds.DecideActions(1.0, 0, []environment.Action{a}, nil, evidence)
+	}
+
+	if !slices.Contains(reviewAgent(t).Capabilities, CapJudgeDiff) {
+		t.Errorf("the reviewer does not hold %s", CapJudgeDiff)
+	}
+	if v := decide(CapJudgeDiff); v.Refuse || v.Escalate {
+		t.Errorf("a plan of %s does not run alone: %+v", CapJudgeDiff, v)
+	}
+	for _, id := range reviewMayNotRun {
+		if v := decide(id); !v.Refuse {
+			t.Errorf("a plan of %s is not refused: %+v", id, v)
+		}
 	}
 }
 
@@ -260,6 +296,35 @@ func TestPullRequestReviewDescriptionLeavesApprovalToTheOwner(t *testing.T) {
 func TestPullRequestReviewForbidsMerging(t *testing.T) {
 	if !carriesNoMerge(reviewTemplate(t)) {
 		t.Errorf("%s carries no no_merge constraint", reviewTemplateID)
+	}
+}
+
+// EB-018: the planner is told to plan the judge for each listed pull request,
+// and post_review without a body only where the judge cannot be used.
+func TestPullRequestReviewTemplatePlansTheDiffJudge(t *testing.T) {
+	tmpl := reviewTemplate(t)
+	texts := map[string]string{"description": tmpl.Description}
+	for _, c := range tmpl.Constraints {
+		if c.ID == "prs-without-review" {
+			texts["prs-without-review constraint"] = c.Description
+		}
+	}
+	if len(texts) != 2 {
+		t.Fatalf("%s declares no prs-without-review constraint", reviewTemplateID)
+	}
+	for where, text := range texts {
+		for _, want := range []string{
+			string(CapJudgeDiff), "params.branch", "params.head_sha", "copied from the listing",
+			// The fallback, and when it applies.
+			string(CapPostReview), "params.body left out",
+			"enforces the tool list", "settings",
+			// One of the two for each pull request.
+			"never both",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("the %s does not say %q:\n%s", where, want, text)
+			}
+		}
 	}
 }
 

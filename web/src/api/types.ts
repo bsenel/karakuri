@@ -253,6 +253,10 @@ export interface CheckpointModifications {
   removed_actions?: string[];
   added_constraints?: string[];
   revised_confidence?: number;
+  /** quota_tradeoff only: another reserve priority until the reset. */
+  quota_reserve_priority?: number;
+  /** quota_tradeoff only: objective IDs that run first until the reset. */
+  quota_order?: string[];
 }
 
 export interface CheckpointDecision {
