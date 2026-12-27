@@ -318,7 +318,56 @@ func TestDeliveredAnswerAfterARestartEndsWithoutANewPlan(t *testing.T) {
 	world := &deliveryWorld{}
 	before, store, _ := deliveryFixture(t, world, deliveredRedoPlan, obj)
 	cp, _ = runToCheckpoint(t, before, store, loopID, obj)
+	planner := answerAfterRestart(t, before, store, loopID, cp.ID, answer)
 
+	if n := planner.calls.Load(); n != 0 {
+		t.Errorf("the planner was called %d times after the restart, want none", n)
+	}
+	if n := world.writes.Load(); n != 0 {
+		t.Errorf("the delivered work was redone %d times", n)
+	}
+	if got := endingOf(t, store, obj, loopID); !reflect.DeepEqual(got, want) {
+		t.Errorf("ending after a restart:\n got %+v\nwant %+v", got, want)
+	}
+}
+
+// A run paused after an iteration has criteria its verifiers settled, and may
+// hold a remedy. Ending it after a restart keeps them.
+func TestDeliveredAnswerAfterARestartKeepsWhatTheRunSettled(t *testing.T) {
+	ctx := context.Background()
+	obj := deliveredObjective(deliveredCriteria())
+	const loopID = "loop-delivered-settled"
+
+	before, store, _ := deliveryFixture(t, &deliveryWorld{}, deliveredRedoPlan, obj)
+	cp, _ := runToCheckpoint(t, before, store, loopID, obj)
+	stored, err := store.GetLoopState(ctx, loopID)
+	if err != nil {
+		t.Fatalf("get loop state: %v", err)
+	}
+	stored.Criteria = deliveredCriteria()
+	stored.Criteria[0].State = objective.CriterionNotMet
+	stored.Remedy = "push the branch"
+	if err := store.SaveLoopState(ctx, stored); err != nil {
+		t.Fatalf("save loop state: %v", err)
+	}
+
+	answerAfterRestart(t, before, store, loopID, cp.ID,
+		corecheckpoint.Decision{Choice: choiceAlreadyDelivered, Approver: "ada"})
+
+	st := finalLoopState(t, store, loopID)
+	if len(st.Criteria) != 1 || st.Criteria[0].State != objective.CriterionNotMet || st.Remedy != stored.Remedy {
+		t.Errorf("criteria=%+v remedy=%q, want those stored before the restart", st.Criteria, st.Remedy)
+	}
+}
+
+// answerAfterRestart restores before's paused loop in a new service on the
+// same store, whose planner refuses every call, resolves the checkpoint and
+// waits for the run to end.
+func answerAfterRestart(t *testing.T, before *serviceImpl, store storage.StorageAdapter,
+	loopID, checkpointID string, answer corecheckpoint.Decision,
+) *rateLimitedPlanner {
+	t.Helper()
+	ctx := context.Background()
 	planner := &rateLimitedPlanner{}
 	providers := llm.NewRegistry(nil)
 	providers.Register(planner)
@@ -337,7 +386,7 @@ func TestDeliveredAnswerAfterARestartEndsWithoutANewPlan(t *testing.T) {
 	if err := after.ResumeStoredLoops(ctx); err != nil {
 		t.Fatalf("ResumeStoredLoops: %v", err)
 	}
-	if err := after.cpSvc.Resolve(ctx, cp.ID, answer); err != nil {
+	if err := after.cpSvc.Resolve(ctx, checkpointID, answer); err != nil {
 		t.Fatalf("resolve after the restart: %v", err)
 	}
 	deadline := time.Now().Add(30 * time.Second)
@@ -354,16 +403,7 @@ func TestDeliveredAnswerAfterARestartEndsWithoutANewPlan(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-
-	if n := planner.calls.Load(); n != 0 {
-		t.Errorf("the planner was called %d times after the restart, want none", n)
-	}
-	if n := world.writes.Load(); n != 0 {
-		t.Errorf("the delivered work was redone %d times", n)
-	}
-	if got := endingOf(t, store, obj, loopID); !reflect.DeepEqual(got, want) {
-		t.Errorf("ending after a restart:\n got %+v\nwant %+v", got, want)
-	}
+	return planner
 }
 
 // A standing objective has no done to end as, so its checkpoint is unchanged.

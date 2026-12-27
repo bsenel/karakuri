@@ -768,6 +768,8 @@ const maxResumeConcurrency = 4
 // before the runner starts, so the replayed loop reads it at its own first
 // decide rather than raising a second checkpoint for the same question.
 //
+// already_delivered replays nothing: the waiter ends the run itself.
+//
 // Without any of this a server restart leaves every paused loop permanently
 // dead: Resume() pushes into the channel buffer but no goroutine reads it
 // (pre-Phase-11 bug surfaced during the Phase 13.5 dogfood).
@@ -838,6 +840,11 @@ func (s *serviceImpl) ResumeStoredLoops(ctx context.Context) error {
 						return
 					}
 					decision = d
+				}
+				if decision.Choice == corecheckpoint.ChoiceAlreadyDelivered {
+					// It calls no model, so it does not wait for a replay slot.
+					s.endRestoredDelivered(loopCtx, ls, st)
+					return
 				}
 				ls.mu.Lock()
 				cpID := ""
