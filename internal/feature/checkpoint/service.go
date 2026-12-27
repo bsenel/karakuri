@@ -155,7 +155,8 @@ func (s *Service) Resolve(ctx context.Context, id string, d corecheckpoint.Decis
 
 // Record persists the operator decision and writes an audit row whose
 // Kind matches the choice: "approval" for approve, "rejection" for
-// reject, "modification" for modify. The modification payload carries
+// reject, "modification" for modify, "already_delivered" for
+// already_delivered. The modification payload carries
 // the structured diff (removed_actions, added_constraints,
 // revised_confidence) so the audit log shows *what* changed, not just
 // *that* something changed (Phase 13.5).
@@ -218,6 +219,8 @@ func (s *Service) record(ctx context.Context, id string, d corecheckpoint.Decisi
 	case "modify":
 		kind = storage.ToolEventModification
 		success = true
+	case corecheckpoint.ChoiceAlreadyDelivered:
+		kind = storage.ToolEventAlreadyDelivered
 	}
 
 	payload := map[string]any{

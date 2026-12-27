@@ -365,7 +365,9 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 							return
 						case second = <-state.decisionCh:
 						}
-						if second.Choice != "approve" {
+						if second.Choice == corecheckpoint.ChoiceAlreadyDelivered {
+							decision = second
+						} else if second.Choice != "approve" {
 							s.recordCheckpointTerminal(ictx, state, "modify_loop_exceeded", second)
 							span.End()
 							s.finalizeLoop(ctx, state, obj, iterations, false, fmt.Errorf("modify_loop_exceeded"))
@@ -375,6 +377,17 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 						state.status.Paused = false
 						state.mu.Unlock()
 					}
+				}
+				// The person says the work is there already: end as done,
+				// acting on nothing and recording no rejection (EB-002).
+				if decision.Choice == corecheckpoint.ChoiceAlreadyDelivered {
+					state.mu.Lock()
+					state.status.Paused = false
+					state.delivered = true
+					state.mu.Unlock()
+					span.End()
+					s.finalizeLoop(ctx, state, obj, iterations, false, nil)
+					return
 				}
 				// approve: fall through to act with the (possibly revised) plan.
 
@@ -658,14 +671,14 @@ func (s *serviceImpl) finalizeLoop(ctx context.Context, state *loopState, obj ob
 		return
 	}
 	state.ended = true
-	refused := state.refused
+	refused, delivered := state.refused, state.delivered
 	outOfQuota, retryAfter := state.outOfQuota, state.retryAfter
 	state.mu.Unlock()
 
 	finalStatus := objective.StatusCompleted
 	evtType := event.TypeObjectiveCompleted
 
-	if runErr != nil || !criteriaMet {
+	if runErr != nil || (!criteriaMet && !delivered) {
 		finalStatus = objective.StatusFailed
 		evtType = event.TypeObjectiveFailed
 	}
@@ -686,6 +699,8 @@ func (s *serviceImpl) finalizeLoop(ctx context.Context, state *loopState, obj ob
 		// Not an error either: the retry-after on the row, not an error
 		// text, is what reconcile defers the pass by.
 		outcome = loop.RunWaitingForQuota
+	case delivered:
+		outcome = loop.RunAlreadyDelivered
 	case criteriaMet:
 		outcome = loop.RunConverged
 	}

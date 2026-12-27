@@ -71,6 +71,9 @@ type loopState struct {
 	// that iteration and finalizeLoop names it refused_by_bounds: nothing
 	// failed, so it is not an error.
 	refused bool
+	// delivered is set when a person answered a checkpoint already_delivered.
+	// The run ends completed with its criteria as the verifiers left them.
+	delivered bool
 	// outOfQuota is set when stepAct finds an action refused by its provider
 	// for quota (Phase 40 step 8); retryAfter is how long that provider asked
 	// to wait, zero when it did not say. The runner ends the run at that

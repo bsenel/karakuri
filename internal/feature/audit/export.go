@@ -225,7 +225,8 @@ func (e *Exporter) Export(ctx context.Context, from, to, now time.Time) ([]byte,
 			if ev.Provider == "" && ev.Model == "" && ev.TemplateID == "" {
 				doc.Decisions.WithoutProvenance++
 			}
-		case storage.ToolEventApproval, storage.ToolEventRejection, storage.ToolEventModification:
+		case storage.ToolEventApproval, storage.ToolEventRejection, storage.ToolEventModification,
+			storage.ToolEventAlreadyDelivered:
 			doc.Oversight.Interventions = append(doc.Oversight.Interventions, row)
 		case storage.ToolEventStop:
 			// A stop is somebody acting on a run, not a checkpoint's answer, so

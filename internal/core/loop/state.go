@@ -103,4 +103,8 @@ const (
 	// refused for quota (Phase 40 step 8). It is not an error: reconcile defers
 	// the pass until the quota returns.
 	RunWaitingForQuota RunOutcome = "waiting_for_quota"
+	// RunAlreadyDelivered is a one-shot run a person ended at a checkpoint
+	// because its work was already delivered. No verifier settled it, so it is
+	// not converged.
+	RunAlreadyDelivered RunOutcome = "already_delivered"
 )
