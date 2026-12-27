@@ -440,15 +440,20 @@ func (s *Service) reconcileNow(
 	case final.Status == objective.StatusFailed && strings.Contains(final.Error, coreerrors.ErrProviderRateLimited.Error()):
 		// The model provider refused, twice, and the loop ended rather than
 		// plan from it (Phase 36). Filed like a spent budget: nothing here
-		// misbehaved, so it is not a failure. No DeferredUntil, because no
-		// retry-after survives the provider's answer; the cadence decides
+		// misbehaved, so it is not a failure. Deferred until the reset where
+		// the provider named one (EB-012); with none, the cadence decides
 		// when the next pass runs.
 		outcome.Deferred = "provider_rate_limited"
-		s.publish(ctx, event.TypeReconcileDeferred, obj, map[string]any{
+		payload := map[string]any{
 			"reason":  "provider_rate_limited",
 			"detail":  final.Error,
 			"loop_id": res.LoopID,
-		})
+		}
+		if final.RetryAfter > 0 {
+			outcome.DeferredUntil = outcome.EndedAt.Add(final.RetryAfter)
+			payload["resets_at"] = outcome.DeferredUntil
+		}
+		s.publish(ctx, event.TypeReconcileDeferred, obj, payload)
 	case final.Outcome == coreloop.RunRefusedByBounds:
 		// The bounds refused the plan and the loop ended rather than act
 		// outside them (Phase 40 step 7). That is the bounds working, not
