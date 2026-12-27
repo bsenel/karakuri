@@ -12,8 +12,8 @@ import (
 
 // EB-012 (docs/roadmap.md). The Claude CLI's plan-limit refusal names when the
 // limit resets, and the planner's adapter keeps it as RetryAfter. The forms are
-// the ones the coding agent's adapter reads (untilClaudeReset in
-// internal/platform/tools/cliagent/claude_quota.go): a time of day is its next
+// the ones the coding agent's adapter reads (claudelimit.UntilReset in
+// internal/platform/claudelimit): a time of day is its next
 // occurrence, a date that has passed is not read, and a text without a zone is
 // read in the clock's zone.
 

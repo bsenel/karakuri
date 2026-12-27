@@ -13,6 +13,7 @@ import (
 	"github.com/tmc/langchaingo/llms/anthropic"
 
 	coreerrors "github.com/bsenel/karakuri/internal/core/errors"
+	"github.com/bsenel/karakuri/internal/platform/claudelimit"
 )
 
 // ClaudeProvider wraps Anthropic's Claude models via LangChain Go's anthropic
@@ -153,14 +154,6 @@ var rateLimitMarkers = []string{"rate limit", "rate_limit", "quota exceeded", "u
 // failure was then filed as a deferral the breaker never counts.
 var rateLimitStatus = regexp.MustCompile(`\b429\b`)
 
-// planLimit matches the Claude CLI's plan-limit refusal by its shape, "you've
-// hit your <window> limit · resets <time>", so a new window name needs no new
-// marker: "session" and "weekly" were listed one at a time, and "5-hour"
-// reached a person as a placeholder plan for weeks before anyone added it
-// (EB-008). The reset is what makes it a usage limit; a limit that does not
-// reset (a file size, a context window) is a real failure.
-var planLimit = regexp.MustCompile(`hit your [^.]{0,40}\blimit\b.*\bresets\b`)
-
 // rateLimitClock is the time a refusal is read at, which the reset it names is
 // measured from; a variable so a test can fix it.
 var rateLimitClock = time.Now
@@ -169,14 +162,20 @@ var rateLimitClock = time.Now
 // ErrProviderRateLimited (Phase 36) and returns any other error unchanged, the
 // same value. langchaingo v0.1.14 reports a non-200 as text holding the status
 // code, which the provider's MapError may turn into an *llms.Error, and the
-// CLI fallbacks only have what the subprocess printed; none keeps a
-// Retry-After value, so RetryAfter stays zero.
+// CLI fallbacks only have what the subprocess printed. None keeps a
+// Retry-After value: RetryAfter is set only from the reset the Claude CLI's
+// plan-limit refusal names, and stays zero when there is none to read.
 func classifyRateLimit(provider string, err error) error {
+	text := strings.ToLower(err.Error())
+	if provider == "claude" && claudelimit.Refusal.MatchString(text) {
+		// The original text: a time zone's name is case-sensitive.
+		retry, _ := claudelimit.UntilReset(err.Error(), rateLimitClock())
+		return &coreerrors.ProviderRateLimitError{Provider: provider, RetryAfter: retry, Cause: err}
+	}
 	if llms.IsRateLimitError(err) {
 		return &coreerrors.ProviderRateLimitError{Provider: provider, Cause: err}
 	}
-	text := strings.ToLower(err.Error())
-	if rateLimitStatus.MatchString(text) || planLimit.MatchString(text) {
+	if rateLimitStatus.MatchString(text) || claudelimit.Refusal.MatchString(text) {
 		return &coreerrors.ProviderRateLimitError{Provider: provider, Cause: err}
 	}
 	for _, m := range rateLimitMarkers {

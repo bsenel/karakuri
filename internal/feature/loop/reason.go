@@ -175,6 +175,15 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 			p.endErr = fmt.Errorf("model provider rate limit: %w", err)
 			p.endReason = p.endErr.Error()
 			p.Reasoning = p.endReason
+			// The reset the provider named goes on the run's row, where
+			// reconcile reads it (EB-012). The run still ends errored, not
+			// waiting_for_quota: outOfQuota stays unset.
+			var quota *coreerrors.ProviderRateLimitError
+			if errors.As(err, &quota) && sc.state != nil {
+				sc.state.mu.Lock()
+				sc.state.retryAfter = max(sc.state.retryAfter, quota.RetryAfter)
+				sc.state.mu.Unlock()
+			}
 		}
 	}
 
