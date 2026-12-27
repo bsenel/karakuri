@@ -21,6 +21,7 @@ type Factory struct {
 	hub       *event.Hub
 	otel      *observability.OTel
 	tracer    telemetry.Tracer
+	recorder  ModelCallRecorder
 }
 
 // NewFactory builds a Factory. A nil tracer means telemetry.NoopTracer.
