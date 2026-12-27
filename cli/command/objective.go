@@ -1,6 +1,7 @@
 package command
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -61,6 +62,12 @@ func objectiveCreateCmd() *cobra.Command {
 			// blank one would still create an objective with no name.
 			if strings.TrimSpace(title) == "" {
 				return fmt.Errorf(`--title is empty; give the objective a name, e.g. --title "Ship the export endpoint"`)
+			}
+			if err := cmp.Or(
+				refuseNegative("--priority", priority, "give 0 for low priority, or more for more urgent, e.g. --priority 2"),
+				refuseNegative("--max-iter", maxIter, "give 0 for the loop-start default, or a count above it, e.g. --max-iter 10"),
+			); err != nil {
+				return err
 			}
 			body := map[string]any{
 				"title": title, "description": description, "domain": domain,
