@@ -651,6 +651,34 @@ func TestAnEarlyReturnLeavesALaterReconcileTime(t *testing.T) {
 	wantScheduledDue(t, f, "sensing", back, later)
 }
 
+// A hold moves a reconcile time that is still ahead; an early return gives it
+// back, so the stream is due to sense and does not run a full pass early.
+func TestAnEarlyReturnKeepsAStreamsOwnReconcileTime(t *testing.T) {
+	ctx := context.Background()
+	f, t0 := longHold(t)
+	own := t0.Add(24 * time.Hour)
+	seedDue(t, f, "sensing", 5, t0.Add(90*time.Minute), own)
+	obj, err := f.store.GetObjective(ctx, "sensing")
+	if err != nil {
+		t.Fatalf("get objective: %v", err)
+	}
+	obj.Cadence = &objective.Cadence{Every: "24h", Sense: "10m"}
+	if err := f.store.SaveObjective(ctx, obj); err != nil {
+		t.Fatalf("save objective: %v", err)
+	}
+	f.clock = t0.Add(100 * time.Minute)
+	tickAndSettle(t, f)
+	wantScheduled(t, f, "sensing", t0.Add(72*time.Hour))
+
+	back := t0.Add(2 * time.Hour)
+	triggerBack(t, f, back, holdUX)
+
+	wantScheduledDue(t, f, "sensing", back, own)
+	if ran := tickAndSettle(t, f); slices.Contains(ran, objective.ObjectiveID("sensing")) {
+		t.Errorf("the tick after the early return started %v, want no loop for sensing", ran)
+	}
+}
+
 func TestAnEarlyReturnLeavesAPausedStreamAlone(t *testing.T) {
 	f, t0 := longHold(t)
 	if err := f.svc.Pause(context.Background(), holdDelivery, "owner", "not now"); err != nil {
@@ -673,11 +701,11 @@ type returningStore struct {
 	giveBack func()
 }
 
-func (s *returningStore) PostponeReconcileState(ctx context.Context, id objective.ObjectiveID, holder string, now, until time.Time, reconcileToo bool) (bool, error) {
+func (s *returningStore) PostponeReconcileState(ctx context.Context, id objective.ObjectiveID, holder string, now, until time.Time, reconcileAt *time.Time) (bool, error) {
 	if until.After(now) {
 		s.once.Do(s.giveBack)
 	}
-	return s.StorageAdapter.PostponeReconcileState(ctx, id, holder, now, until, reconcileToo)
+	return s.StorageAdapter.PostponeReconcileState(ctx, id, holder, now, until, reconcileAt)
 }
 
 func TestAHoldEndingWhileAStreamIsPostponedDoesNotStrandIt(t *testing.T) {
