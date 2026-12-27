@@ -226,7 +226,11 @@ func (e *Exporter) Export(ctx context.Context, from, to, now time.Time) ([]byte,
 				doc.Decisions.WithoutProvenance++
 			}
 		case storage.ToolEventApproval, storage.ToolEventRejection, storage.ToolEventModification:
-			doc.Oversight.Interventions = append(doc.Oversight.Interventions, row)
+			// A quota question the sweep closed: nobody intervened. It is
+			// still in the counts by kind.
+			if ev.EscalationReason != checkpoint.ReasonQuotaUnanswered {
+				doc.Oversight.Interventions = append(doc.Oversight.Interventions, row)
+			}
 		case storage.ToolEventStop:
 			// A stop is somebody acting on a run, not a checkpoint's answer, so
 			// it has a list of its own and never counts as an intervention.
@@ -275,7 +279,9 @@ func (e *Exporter) checkpoints(ctx context.Context, from, to time.Time, doc *Exp
 	}
 	for _, c := range resolved {
 		resolvedInside := c.ResolvedAt != nil && inWindow(*c.ResolvedAt)
-		if resolvedInside {
+		unanswered := c.Reason == checkpoint.ReasonQuotaTradeoff && c.Decision != nil &&
+			c.Decision.Approver == checkpoint.ApproverTimeout
+		if resolvedInside && !unanswered {
 			o.CheckpointsResolved++
 		}
 		if !inWindow(c.CreatedAt) {

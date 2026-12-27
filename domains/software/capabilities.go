@@ -211,6 +211,22 @@ func softwareCapabilities() []capability.Capability {
 			},
 			OutputSchema: capability.Schema{Type: "object"},
 		},
+		delegates(capability.Capability{
+			ID: CapJudgeDiff, Name: "Judge PR Diff", Domain: "software",
+			Description: "Have one read-only coding agent judge the diff of the open pull request on params.branch, and post its verdict as one comment review " +
+				"with the runs of the build and the touched tests. Requires params.branch and params.head_sha; optional params.repo. " +
+				"The agent's tools are fixed and only read; nothing is posted when head_sha is not the current head.",
+			InputSchema: capability.Schema{
+				Type: "object",
+				Properties: map[string]capability.SchemaProperty{
+					"branch":   {Type: "string", Description: "The head branch of the pull request to review"},
+					"head_sha": {Type: "string", Description: "The head commit of the pull request to judge"},
+					"repo":     {Type: "string", Description: "owner/name of the repository when it is not the bound one"},
+				},
+				Required: []string{"branch", "head_sha"},
+			},
+			OutputSchema: capability.Schema{Type: "object"},
+		}),
 		act("software.act.create_ticket", "Create Ticket", "Create ticket in project management tool", false),
 		act("software.act.send_message", "Send Message", "Send a message via MessagingAdapter", false),
 		writes(delegates(act("software.act.delegate_to_cli", "Delegate to CLI Agent", "Hand a task to a coding-agent CLI (Claude Code, Cursor, Gemini, Copilot) in an isolated worktree", false))),
@@ -299,6 +315,18 @@ func softwareCapabilities() []capability.Capability {
 					"repo":   {Type: "string", Description: "Repository to read. Defaults to the bound instance's repository"},
 				},
 				Required: []string{"branch", "paths"},
+			},
+			OutputSchema: capability.Schema{Type: "object"},
+		},
+		{
+			ID: CapPRsReviewed, Name: "PRs Reviewed", Domain: "software",
+			Description: "Verify that no open, ready stream pull request lacks a review at its head commit, by asking the twin's bound version control instance. Met when none is listed, including when there is nothing to review; not met names each one; reviews that cannot be read are inconclusive: verifier_error. Optional params.repo.",
+			Verifiable:  true,
+			InputSchema: capability.Schema{
+				Type: "object",
+				Properties: map[string]capability.SchemaProperty{
+					"repo": {Type: "string", Description: "Repository to read. Defaults to the bound instance's repository"},
+				},
 			},
 			OutputSchema: capability.Schema{Type: "object"},
 		},

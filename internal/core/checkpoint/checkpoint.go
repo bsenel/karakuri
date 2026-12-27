@@ -108,6 +108,15 @@ type Modifications struct {
 // newer plan does not supersede it.
 const ReasonQuotaTradeoff = "quota_tradeoff"
 
+// ApproverTimeout is the Approver of the rejection the expiry sweep closes an
+// unanswered checkpoint with (Phase 35).
+const ApproverTimeout = "system:timeout"
+
+// ReasonQuotaUnanswered is the EscalationReason on the audit row of a
+// quota_tradeoff checkpoint the sweep closed. The row keeps the rejection's
+// kind; the reason says no person decided anything (Phase 53 step 6).
+const ReasonQuotaUnanswered = "quota_question_expired"
+
 // The choices a person can make at a checkpoint.
 const (
 	ChoiceApprove = "approve"

@@ -585,13 +585,13 @@ var fileWritingTools = map[capability.CapabilityID]bool{
 // A verifier is handed it as params.workdir, when the call named none: the
 // pass's tree on the branch its params.branch names when the pass has one,
 // otherwise the tree the pass used last. A tool that writes files is handed
-// its tree as inWritingWorktree says, and post_review as inReviewWorktree
-// says.
+// its tree as inWritingWorktree says, and post_review and judge_diff as
+// inReviewWorktree says.
 func (s *MCPServer) inWorkspace(ctx context.Context, call domain.CallContract, tool capability.CapabilityID, envID environment.EnvironmentID, params map[string]any,
 	act func(map[string]any) (environment.ActionResult, error)) (environment.ActionResult, error) {
 	// Before the keeper is looked for: a review with none is refused.
-	if tool == CapPostReview {
-		return s.inReviewWorktree(ctx, call, params, act)
+	if tool == CapPostReview || tool == CapJudgeDiff {
+		return s.inReviewWorktree(ctx, call, tool, params, act)
 	}
 	if s.workspaces == nil {
 		return act(params)
@@ -649,18 +649,18 @@ func (s *MCPServer) inWritingWorktree(ctx context.Context, call domain.CallContr
 	return withoutWorkspace(res, wt.Path), err
 }
 
-// inReviewWorktree runs post_review in the keeper's tree of the branch its
-// params.branch names. The tree replaces any params.workdir the call passed, so
-// a plan cannot choose the code the review's runs are about, and a call that
+// inReviewWorktree runs post_review or judge_diff in the keeper's tree of the
+// branch its params.branch names. The tree replaces any params.workdir the call
+// passed, so a plan cannot choose the code the review is about, and a call that
 // can be given no such tree is refused before anything runs or is posted.
-func (s *MCPServer) inReviewWorktree(ctx context.Context, call domain.CallContract, params map[string]any,
+func (s *MCPServer) inReviewWorktree(ctx context.Context, call domain.CallContract, tool capability.CapabilityID, params map[string]any,
 	act func(map[string]any) (environment.ActionResult, error)) (environment.ActionResult, error) {
 	branch, _ := params["branch"].(string)
 	if s.workspaces == nil {
-		return environment.ActionResult{}, fmt.Errorf("software: %s: this server keeps no worktrees to run the branch in", CapPostReview)
+		return environment.ActionResult{}, fmt.Errorf("software: %s: this server keeps no worktrees to run the branch in", tool)
 	}
 	if branch == "" {
-		return environment.ActionResult{}, fmt.Errorf("software: %s needs the pull request's branch: pass params.branch", CapPostReview)
+		return environment.ActionResult{}, fmt.Errorf("software: %s needs the pull request's branch: pass params.branch", tool)
 	}
 	dir, err := s.workspaces.reviewTree(ctx, call, branch)
 	if err != nil {
@@ -669,7 +669,13 @@ func (s *MCPServer) inReviewWorktree(ctx context.Context, call domain.CallContra
 	inTree := maps.Clone(params)
 	inTree["workdir"] = dir
 	res, err := act(inTree)
-	return withoutWorkspace(res, dir), err
+	res = withoutWorkspace(res, dir)
+	if err != nil {
+		// The error's text names no path either; errors.Is and As still work.
+		text := strings.ReplaceAll(err.Error(), dir+string(filepath.Separator), "")
+		err = &scrubbedError{text: strings.ReplaceAll(text, dir, "."), cause: err}
+	}
+	return res, err
 }
 
 // withoutWorkspace drops the keys that name where the pack worked and writes

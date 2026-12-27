@@ -342,6 +342,10 @@ type serviceImpl struct {
 	// (Phase 48 step 2, loop.max_parallel_actions). Zero means 1.
 	maxParallelActions int
 
+	// reasonTimeout is the one deadline for the model calls of a reason step
+	// (Phase 51, loop.reason_timeout_seconds). Zero means none.
+	reasonTimeout time.Duration
+
 	mu     sync.RWMutex
 	states map[string]*loopState // loopID → state
 	// cancels holds the cancel function of each loop running in this process,
@@ -398,6 +402,7 @@ func NewService(
 	tracer telemetry.Tracer,
 	checkpointTTL time.Duration,
 	maxParallelActions int,
+	reasonTimeout time.Duration,
 ) Service {
 	// The whole Deps rather than just the token budget: the loop now also
 	// charges the per-capability allowance and records what work cost, and
@@ -424,6 +429,8 @@ func NewService(
 		checkpointTTL: checkpointTTL,
 
 		maxParallelActions: maxParallelActions,
+
+		reasonTimeout: reasonTimeout,
 	}
 }
 

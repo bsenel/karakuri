@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	coreagent "github.com/bsenel/karakuri/internal/core/agent"
 	"github.com/bsenel/karakuri/internal/core/capability"
 	corecheckpoint "github.com/bsenel/karakuri/internal/core/checkpoint"
 	"github.com/bsenel/karakuri/internal/core/environment"
@@ -77,6 +78,91 @@ func effectiveThreshold(authorityThreshold float64, mods *corecheckpoint.Modific
 	return authorityThreshold
 }
 
+// policyInputs is what AuthorityBounds.DecideActions reads of a plan, for the
+// decide step and for the re-check of an approved plan.
+func (sc *stepContext) policyInputs(p plan) ([]environment.Action, []string, coreagent.Evidence) {
+	// The actions go to the policy whole, parameters included, so the bounds'
+	// action limits are checked here with every other bound (Phase 40 step 1).
+	planned := make([]environment.Action, 0, len(p.Actions))
+	// The prompt of each action that writes files, read from its capability's
+	// declaration rather than its name, is what the policy checks against the
+	// delivered work: reviewing a delivered step is not redoing it.
+	var writes []string
+	// The planned actions whose capability declares Delegates, which the
+	// policy keeps the agent's CanDelegate bound against. A copy of the
+	// evidence, so the iteration's own is not written to.
+	ev := sc.evidence
+	ev.Delegating = nil
+	for _, action := range p.Actions {
+		planned = append(planned, environment.Action{CapabilityID: capability.CapabilityID(action.CapabilityID), Params: action.Params})
+		if sc.svc.delegates(action.CapabilityID) {
+			ev.Delegating = append(ev.Delegating, capability.CapabilityID(action.CapabilityID))
+		}
+		if prompt, ok := action.Params["prompt"].(string); ok && sc.svc.writes(action.CapabilityID) {
+			writes = append(writes, prompt)
+		}
+	}
+	return planned, writes, ev
+}
+
+// refusePlan records that the bounds refused p, with one audit row, and marks
+// the run to end there with nothing carried into act.
+func (sc *stepContext) refusePlan(ctx context.Context, p plan, planned []environment.Action, reason string) {
+	payload := map[string]any{
+		"actions":             planned,
+		"confidence":          p.Confidence,
+		"third_party_sources": sc.evidence.ThirdParty,
+	}
+	row := storage.ToolEvent{
+		ID:               fmt.Sprintf("audit-%d", time.Now().UnixNano()),
+		ObjectiveID:      string(sc.obj.ID),
+		AgentID:          string(sc.agentDef.ID),
+		Success:          false,
+		Confidence:       p.Confidence,
+		Kind:             storage.ToolEventRefusal,
+		EscalationReason: reason,
+		BoundsViolation:  true,
+	}
+	sc.stampProvenance(&row, p, payload)
+	auditPayload, _ := json.Marshal(payload)
+	row.PayloadJSON = string(auditPayload)
+	_ = sc.svc.store.SaveToolEvent(ctx, row)
+	sc.state.recordPlanRefusal(reason)
+	// The run ends here: planning again under the same bounds is refused
+	// again, and spending the iterations on that would name the run
+	// budget_spent (Phase 40 step 7).
+	sc.state.mu.Lock()
+	sc.state.refused = true
+	sc.state.mu.Unlock()
+}
+
+// recheckApproved checks an approved plan against the bounds as they are now,
+// with the objective read again (Phase 50). Only a refusal stops it: an
+// escalation is what the person has just answered, so it asks nothing again,
+// and nothing is observed or reasoned.
+//
+// A loop restored at a checkpoint does not hold the evidence of the process
+// that made the plan. That does not matter here: a refusal rests on the action
+// limits alone, never on confidence or evidence.
+func (sc *stepContext) recheckApproved(ctx context.Context, explicit coreagent.Definition, p plan) error {
+	obj, err := sc.svc.store.GetObjective(ctx, sc.obj.ID)
+	if err != nil {
+		return fmt.Errorf("re-check approved actions: fetch objective: %w", err)
+	}
+	def := SelectAgent(sc.svc.domReg, obj, explicit)
+	planned, writes, ev := sc.policyInputs(p)
+	threshold := def.Authority.ConfidenceThreshold
+	verdict := def.Authority.DecideActions(p.Confidence, threshold, planned, writes, ev)
+	if !verdict.Refuse {
+		return nil
+	}
+	// The row records the bounds that refused, not the ones the run began
+	// with. The run ends here, so nothing else is decided by them.
+	sc.agentDef, sc.threshold = def, threshold
+	sc.refusePlan(ctx, p, planned, "refused after approval, by the bounds as they are now: "+verdict.Reason)
+	return nil
+}
+
 func stepDecide(ctx context.Context, sc *stepContext, p plan, mods *corecheckpoint.Modifications) (plan, bool) {
 	// 1. Emit step started
 	sc.svc.hub.Publish(ctx, event.Event{
@@ -119,27 +205,7 @@ func stepDecide(ctx context.Context, sc *stepContext, p plan, mods *corecheckpoi
 	// same function, which is the only way a check on a declaration is a check
 	// rather than a restatement (Phase 24). What is left here is carrying out
 	// the verdict: the audit row, the checkpoint, the trim.
-	// The actions go to the policy whole, parameters included, so the bounds'
-	// action limits are checked here with every other bound (Phase 40 step 1).
-	planned := make([]environment.Action, 0, len(p.Actions))
-	// The prompt of each action that writes files, read from its capability's
-	// declaration rather than its name, is what the policy checks against the
-	// delivered work: reviewing a delivered step is not redoing it.
-	var writes []string
-	// The planned actions whose capability declares Delegates, which the
-	// policy keeps the agent's CanDelegate bound against. A copy of the
-	// evidence, so the iteration's own is not written to.
-	ev := sc.evidence
-	ev.Delegating = nil
-	for _, action := range p.Actions {
-		planned = append(planned, environment.Action{CapabilityID: capability.CapabilityID(action.CapabilityID), Params: action.Params})
-		if sc.svc.delegates(action.CapabilityID) {
-			ev.Delegating = append(ev.Delegating, capability.CapabilityID(action.CapabilityID))
-		}
-		if prompt, ok := action.Params["prompt"].(string); ok && sc.svc.writes(action.CapabilityID) {
-			writes = append(writes, prompt)
-		}
-	}
+	planned, writes, ev := sc.policyInputs(p)
 	verdict := authority.DecideActions(p.Confidence, threshold, planned, writes, ev)
 	escalate = verdict.Escalate
 	escalateReason = verdict.Reason
@@ -176,32 +242,7 @@ func stepDecide(ctx context.Context, sc *stepContext, p plan, mods *corecheckpoi
 		// 2): one bounds row, no checkpoint, no pause, and no action carried
 		// into act, so the iteration ends having done nothing. The row keeps
 		// the plan as drafted, since the trim above has already emptied it.
-		payload := map[string]any{
-			"actions":             planned,
-			"confidence":          p.Confidence,
-			"third_party_sources": sc.evidence.ThirdParty,
-		}
-		row := storage.ToolEvent{
-			ID:               fmt.Sprintf("audit-%d", time.Now().UnixNano()),
-			ObjectiveID:      string(sc.obj.ID),
-			AgentID:          string(sc.agentDef.ID),
-			Success:          false,
-			Confidence:       p.Confidence,
-			Kind:             storage.ToolEventRefusal,
-			EscalationReason: verdict.Reason,
-			BoundsViolation:  true,
-		}
-		sc.stampProvenance(&row, p, payload)
-		auditPayload, _ := json.Marshal(payload)
-		row.PayloadJSON = string(auditPayload)
-		_ = sc.svc.store.SaveToolEvent(ctx, row)
-		sc.state.recordPlanRefusal(verdict.Reason)
-		// The run ends here: planning again under the same bounds is refused
-		// again, and spending the iterations on that would name the run
-		// budget_spent (Phase 40 step 7).
-		sc.state.mu.Lock()
-		sc.state.refused = true
-		sc.state.mu.Unlock()
+		sc.refusePlan(ctx, p, planned, verdict.Reason)
 	} else if escalate {
 		// 3. Write the audit row first so the checkpoint payload can
 		// reference its ID — reviewers deep-link from /checkpoints into

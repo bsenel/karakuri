@@ -27,6 +27,9 @@ const (
 	// CapPathsDeclared verifies that the pull request's diff touches only the
 	// declared path globs.
 	CapPathsDeclared = "software.verify.paths_declared"
+	// CapPRsReviewed verifies that no open stream pull request lacks a review
+	// at its head commit (EB-016).
+	CapPRsReviewed = "software.verify.prs_reviewed"
 )
 
 // Bounds on params.wait_sec for ci_green: how long a pending check is waited
@@ -75,6 +78,12 @@ func (e *gitEnv) streamVerify(ctx context.Context, a environment.Action) (enviro
 	verifier := string(a.CapabilityID)
 	switch verifier {
 	case CapStreamPR, CapCIGreen, CapPathsDeclared:
+	case CapPRsReviewed:
+		// Reads every stream pull request, so it has no branch to ask for.
+		if e.vc == nil || !e.vc.Active() {
+			return inconclusive(verifier, objective.ReasonVerifierError, "no version control instance is bound"), true
+		}
+		return e.verifyPRsReviewed(ctx, asString(a.Params, "repo")), true
 	default:
 		return environment.ActionResult{}, false
 	}
@@ -95,6 +104,38 @@ func (e *gitEnv) streamVerify(ctx context.Context, a environment.Action) (enviro
 	default:
 		return e.verifyPathsDeclared(ctx, repo, branch, a.Params), true
 	}
+}
+
+// verifyPRsReviewed is met when no open, ready stream pull request lacks a
+// review at its head commit, and met when there is nothing to review. It
+// exists because verify.go scores a judged criterion with no outcomes as not
+// met on purpose, so a pass that correctly finds nothing to review needs a
+// verifier that never asks a model (EB-016). The review rule is
+// observePRsWithoutReview's, shared with the observation so it lives once.
+//
+// The extra lists pull request titles, which their authors typed, so the
+// payload takes prTrust of every pull request read, the conservative choice.
+func (e *gitEnv) verifyPRsReviewed(ctx context.Context, repo string) environment.ActionResult {
+	prs, err := e.vc.ListPRs(ctx, repo, time.Time{})
+	if err != nil {
+		return forgeFailure(CapPRsReviewed, "list pull requests", err)
+	}
+	state := map[string]any{}
+	observePRsWithoutReview(ctx, e.vc, repo, prs, state)
+	if msg, ok := state["prs_without_review_error"].(string); ok && msg != "" {
+		return inconclusive(CapPRsReviewed, objective.ReasonVerifierError, "could not read the reviews: "+msg)
+	}
+	listed, _ := state["prs_without_review"].([]map[string]any)
+	if len(listed) == 0 {
+		return verdict(CapPRsReviewed, objective.CriterionMet, "", "", environment.TrustOperator, nil)
+	}
+	named := make([]string, 0, len(listed))
+	for _, l := range listed {
+		named = append(named, fmt.Sprintf("%v at %v", l["pr"], l["head_sha"]))
+	}
+	return verdict(CapPRsReviewed, objective.CriterionNotMet, "",
+		"no review at the head of "+strings.Join(named, ", "), prTrust(prs),
+		map[string]any{"prs_without_review": listed})
 }
 
 // branchPR finds the open pull request whose head is branch among those
