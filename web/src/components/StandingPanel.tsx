@@ -107,7 +107,9 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
   }
   if (!view) return <p className="muted small" role="status">Loading control loop…</p>;
 
-  const { state, history } = view;
+  const { state } = view;
+  // The server sends null, not an empty list, when there has been no pass.
+  const history = view.history ?? [];
 
   return (
     <div className="card" style={{ marginTop: 16 }}>
@@ -178,22 +180,23 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
       )}
 
       <h4>Recent passes</h4>
-      {history.length === 0 && (
+      {history.length === 0 ? (
         <p className="muted small">No passes yet. The first one runs when the objective is next due.</p>
+      ) : (
+        <table className="small" aria-label="Recent passes">
+          <thead>
+            <tr>
+              <th scope="col">When</th>
+              <th scope="col">Trigger</th>
+              <th scope="col">What happened</th>
+              <th scope="col">Score</th>
+            </tr>
+          </thead>
+          <tbody>
+            {history.map((o) => <OutcomeRow key={o.id} outcome={o} />)}
+          </tbody>
+        </table>
       )}
-      <table className="small" aria-label="Recent passes">
-        <thead>
-          <tr>
-            <th scope="col">When</th>
-            <th scope="col">Trigger</th>
-            <th scope="col">What happened</th>
-            <th scope="col">Score</th>
-          </tr>
-        </thead>
-        <tbody>
-          {history.map((o) => <OutcomeRow key={o.id} outcome={o} />)}
-        </tbody>
-      </table>
     </div>
   );
 }

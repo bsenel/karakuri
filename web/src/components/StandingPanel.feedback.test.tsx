@@ -67,4 +67,12 @@ describe('StandingPanel feedback', () => {
     expect(await screen.findByText('proposes, never acts')).toBeVisible();
     expect(screen.getByText('propose')).toBeInTheDocument();
   });
+
+  it('draws no empty table when there are no passes', async () => {
+    get.mockResolvedValue({ ...view, history: null });
+
+    render(<StandingPanel objectiveID="obj-1" />);
+    expect(await screen.findByText(/No passes yet/)).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
 });
