@@ -41,7 +41,7 @@ func RunMigrations(db *gorm.DB, _ string) error {
 // below a millisecond. A row already in UTC is not touched, so a second run
 // changes nothing.
 func rewriteToolEventTimesToUTC(db *gorm.DB) error {
-	if db.Dialector.Name() != "sqlite" {
+	if db.Name() != "sqlite" {
 		return nil
 	}
 	err := db.Transaction(func(tx *gorm.DB) error {
