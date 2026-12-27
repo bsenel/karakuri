@@ -332,7 +332,7 @@ func reportSendCmd() *cobra.Command {
   krk report list
   krk report send <id>`,
 		Args: idArgs(1, "digest schedule ID", "krk report list"),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Post("/reports/"+args[0]+"/send", map[string]any{})
 			if err != nil {
 				return err
@@ -341,6 +341,8 @@ func reportSendCmd() *cobra.Command {
 				return fmt.Errorf("send report %s: %s\nCheck the ID and the schedule's channel and target with 'krk report list'", args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
+			// "sent" is also the answer when there was nothing to report.
+			saySucceeded(c, status, "digest schedule %s run; an empty digest is not delivered unless the schedule was created with --send-when-empty", args[0])
 			return nil
 		},
 	}
