@@ -48,7 +48,7 @@ type Capability struct {
 
 	// ChangesOutside says a call may change something outside the process. It
 	// is read only to decide whether a cut call's outcome is unknown; it is not
-	// Writes, which the authority policy and the pack's worktrees read.
+	// Writes, which the authority policy and the pack itself read.
 	ChangesOutside bool `json:"changes_outside,omitempty"`
 }
 
