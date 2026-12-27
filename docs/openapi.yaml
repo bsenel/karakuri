@@ -5604,6 +5604,8 @@ components:
           type: string
         agent_id:
           type: string
+        answered_model:
+          type: string
         approver:
           type: string
         autonomy_rung:
@@ -5648,6 +5650,8 @@ components:
               agent_definition_id:
                 type: string
               agent_id:
+                type: string
+              answered_model:
                 type: string
               approver:
                 type: string
@@ -5728,6 +5732,8 @@ components:
                     type: string
                   agent_id:
                     type: string
+                  answered_model:
+                    type: string
                   approver:
                     type: string
                   autonomy_rung:
@@ -5805,6 +5811,8 @@ components:
                     type: string
                   agent_id:
                     type: string
+                  answered_model:
+                    type: string
                   approver:
                     type: string
                   autonomy_rung:
@@ -5874,6 +5882,8 @@ components:
                   agent_definition_id:
                     type: string
                   agent_id:
+                    type: string
+                  answered_model:
                     type: string
                   approver:
                     type: string

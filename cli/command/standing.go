@@ -96,7 +96,7 @@ standing objective claims.`,
   # A second delivery stream that answers only for Phase 47's branches
   krk objective standing obj_456 --sense 10m --autonomy propose \
       --ref 'karakuri/phase-47-*'`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "objective ID", "krk objective list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			if err := checkAutonomyLevel("--autonomy", autonomy, args[0]); err != nil {
 				return err
@@ -205,7 +205,7 @@ The objective and its history survive. Only the supervision stops: its control
 loop is dropped, and nothing runs again unless somebody starts a loop.`,
 		Example: `  # Stop supervising obj_123; find the ID with: krk objective list
   krk objective unstanding obj_123`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "objective ID", "krk objective list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Delete("/objectives/" + args[0] + "/standing")
 			if err != nil {
@@ -235,7 +235,7 @@ to whatever is already running.`,
 
   # Then see what the pass did
   krk objective reconcile-status obj_123 --limit 1`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "objective ID", "krk objective list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Post("/objectives/"+args[0]+"/reconcile", map[string]any{})
 			if err != nil {
@@ -270,10 +270,17 @@ provider has not reported them.`,
 
   # Only the five most recent passes, as JSON
   krk objective reconcile-status obj_123 --limit 5 --output json`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "objective ID", "krk objective list"),
 		RunE: func(c *cobra.Command, args []string) error {
+			if c.Flags().Changed("limit") && limit < 1 {
+				return fmt.Errorf("invalid --limit %d: give 1 or more, e.g. --limit 5, or leave it out for 20", limit)
+			}
 			path := fmt.Sprintf("/objectives/%s/reconcile?limit=%d", args[0], limit)
 			data, status, err := api.Get(path)
+			// The client has already named `krk objective list` on a 404.
+			if err != nil && status == http.StatusNotFound {
+				return fmt.Errorf("%w\nIf the objective exists but is not standing, `krk objective standing %s` makes it so", err, args[0])
+			}
 			if err != nil {
 				return err
 			}
@@ -317,7 +324,7 @@ nobody can decide to restart.`,
 
   # Put it back into rotation later
   krk objective resume obj_123`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "objective ID", "krk objective list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Post("/objectives/"+args[0]+"/pause", map[string]any{
 				"reason": strings.TrimSpace(reason),
@@ -351,7 +358,7 @@ breaker again on the next stumble.`,
 		Example: `  # See why it stopped, then resume it
   krk objective reconcile-status obj_123
   krk objective resume obj_123`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "objective ID", "krk objective list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Post("/objectives/"+args[0]+"/resume", map[string]any{})
 			if err != nil {

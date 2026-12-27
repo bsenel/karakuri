@@ -94,6 +94,43 @@ describe('MemoryPage', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Recalling…'));
   });
 
+  it('drops the previous rows and count while a new recall runs', async () => {
+    post.mockResolvedValueOnce([
+      { id: 'm-1', tier: 'episodic', agent_id: 'a_1', content: 'first memory', created_at: '2026-10-01T10:00:00Z' },
+    ]);
+    post.mockReturnValueOnce(new Promise(() => {}));
+
+    render(<MemoryPage />);
+    recall();
+    expect(await screen.findByText('first memory')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Results (1)' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Recall' })).toBeEnabled());
+
+    recall();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Recalling…'));
+    expect(screen.queryByText('first memory')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Results' })).toBeInTheDocument();
+  });
+
+  it('ties each form error to its control', () => {
+    render(<MemoryPage />);
+    const topK = screen.getByLabelText('Top K');
+    const tiers = screen.getByRole('group', { name: 'Tiers' });
+    expect(topK).toHaveAttribute('aria-invalid', 'false');
+    expect(topK).not.toHaveAttribute('aria-describedby');
+    expect(tiers).not.toHaveAttribute('aria-describedby');
+
+    fireEvent.change(topK, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'episodic' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'semantic' }));
+
+    expect(topK).toHaveAttribute('aria-invalid', 'true');
+    expect(topK).toHaveAttribute('aria-describedby', 'memory-top-k-error');
+    expect(document.getElementById('memory-top-k-error')).toHaveTextContent('Enter a whole number of 1 or more for Top K.');
+    expect(tiers).toHaveAttribute('aria-describedby', 'memory-tiers-error');
+    expect(document.getElementById('memory-tiers-error')).toHaveTextContent('Tick at least one tier.');
+  });
+
   it('asks for a Top K rather than sending a cleared one', () => {
     render(<MemoryPage />);
     fireEvent.change(screen.getByLabelText('Top K'), { target: { value: '' } });

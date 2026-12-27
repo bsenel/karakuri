@@ -209,7 +209,7 @@ func convergeFromTemplate(t *testing.T, base, token, twinID string, tick func())
 	}, http.StatusOK)
 	id, _ := m["id"].(string)
 	send(t, token, http.MethodPut, base+"/api/v1/objectives/"+id+"/standing", map[string]any{
-		"cadence":  map[string]any{"sense": "1s", "min_interval": "1s"},
+		"cadence":  map[string]any{"sense": "1s", "min_interval": "6s"},
 		"autonomy": map[string]any{"level": "act", "ceiling": "act"},
 	}, http.StatusOK)
 	send(t, token, http.MethodPost, base+"/api/v1/objectives/"+id+"/reconcile", nil, http.StatusAccepted)

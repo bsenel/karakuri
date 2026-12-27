@@ -234,9 +234,7 @@ func (s *Service) pass(ctx context.Context, id objective.ObjectiveID, forced rec
 	// A re-run of the pass a restart cut off is that pass finishing, and the
 	// floor was already measured from it, so the floor does not hold it back.
 	if !allowed && !rerun {
-		st.NextDueAt = nilOrTime(deferUntil)
-		st.NextReconcileAt = nilOrTime(deferUntil)
-		st.Phase = reconcile.PhaseIdle
+		putOff(&st, trigger, deferUntil)
 		return s.store.SaveReconcileState(ctx, st)
 	}
 
@@ -250,9 +248,7 @@ func (s *Service) pass(ctx context.Context, id objective.ObjectiveID, forced rec
 			"resets_at": resetsAt,
 			"daily":     obj.BudgetDeclaration().Daily,
 		})
-		st.NextDueAt = nilOrTime(resetsAt)
-		st.NextReconcileAt = nilOrTime(resetsAt)
-		st.Phase = reconcile.PhaseIdle
+		putOff(&st, trigger, resetsAt)
 		// Recorded as an outcome so the history and the digest can say why a
 		// reconcile that was due did not happen. Deliberately not a failure:
 		// finish() would count it against the breaker, and an objective that
@@ -307,6 +303,18 @@ func (s *Service) pass(ctx context.Context, id objective.ObjectiveID, forced rec
 	}
 
 	return s.reconcileNow(ctx, &st, obj, decl, level, cadence, trigger, drift, fp, started)
+}
+
+// putOff re-arms a pass that may not run before until. A drift keeps its cause
+// (EB-019): only the due time moves and the reconcile slot stays the cadence's,
+// so the tick at until senses again and runs under drift if the change is still
+// there. On the budget's path, finish's reschedule recomputes that same slot.
+func putOff(st *reconcile.State, trigger reconcile.Trigger, until time.Time) {
+	st.NextDueAt = nilOrTime(until)
+	if trigger != reconcile.TriggerDrift {
+		st.NextReconcileAt = nilOrTime(until)
+	}
+	st.Phase = reconcile.PhaseIdle
 }
 
 // reconcileNow is the expensive half: start a loop under the objective's
@@ -432,15 +440,20 @@ func (s *Service) reconcileNow(
 	case final.Status == objective.StatusFailed && strings.Contains(final.Error, coreerrors.ErrProviderRateLimited.Error()):
 		// The model provider refused, twice, and the loop ended rather than
 		// plan from it (Phase 36). Filed like a spent budget: nothing here
-		// misbehaved, so it is not a failure. No DeferredUntil, because no
-		// retry-after survives the provider's answer; the cadence decides
+		// misbehaved, so it is not a failure. Deferred until the reset where
+		// the provider named one (EB-012); with none, the cadence decides
 		// when the next pass runs.
 		outcome.Deferred = "provider_rate_limited"
-		s.publish(ctx, event.TypeReconcileDeferred, obj, map[string]any{
+		payload := map[string]any{
 			"reason":  "provider_rate_limited",
 			"detail":  final.Error,
 			"loop_id": res.LoopID,
-		})
+		}
+		if final.RetryAfter > 0 {
+			outcome.DeferredUntil = outcome.EndedAt.Add(final.RetryAfter)
+			payload["resets_at"] = outcome.DeferredUntil
+		}
+		s.publish(ctx, event.TypeReconcileDeferred, obj, payload)
 	case final.Outcome == coreloop.RunRefusedByBounds:
 		// The bounds refused the plan and the loop ended rather than act
 		// outside them (Phase 40 step 7). That is the bounds working, not

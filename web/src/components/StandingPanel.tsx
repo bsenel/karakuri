@@ -30,6 +30,8 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
   const [actErr, setActErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pausing, setPausing] = useState(false);
+  // What the server last accepted, until the next action starts.
+  const [done, setDone] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -45,7 +47,15 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
     }
   }, [objectiveID]);
 
-  useEffect(() => { void load(); }, [load]);
+  // A new objective starts from nothing: what was read about the last one must
+  // not stay on screen if the first read of this one fails.
+  useEffect(() => {
+    setView(null);
+    setStanding(true);
+    setErr(null);
+    setDone(null);
+    void load();
+  }, [load]);
 
   // Poll while something is happening. Idle objectives are left alone: a
   // standing objective can sit converged for weeks, and polling it every few
@@ -57,11 +67,16 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
     return () => clearInterval(h);
   }, [view?.state.phase, load]);
 
-  const act = async (path: string, body?: unknown) => {
+  const act = async (path: 'reconcile' | 'resume') => {
     setBusy(true);
     setActErr(null);
+    setDone(null);
     try {
-      await api.post(`/objectives/${objectiveID}/${path}`, body ?? {});
+      await api.post(`/objectives/${objectiveID}/${path}`, {});
+      // A reconcile is only requested: it waits for a free slot and the lease.
+      setDone(path === 'reconcile'
+        ? 'Reconcile requested. Recent passes shows what it does.'
+        : 'The objective is back in rotation.');
       await load();
     } catch (e) {
       setActErr(`Could not ${path} this objective: ${describeError(e)}`);
@@ -75,11 +90,14 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
   // still typed, as the loop stop and the stop-all do (Phase 37 step 6).
   const pause = async (reason: string) => {
     await api.post(`/objectives/${objectiveID}/pause`, { reason });
+    setDone('The objective is paused, across a restart too.');
     await load();
   };
 
   if (!standing) return null;
-  if (err) {
+  // Only before the first answer: a later failed read keeps the panel and its
+  // controls.
+  if (err && !view) {
     return (
       <div className="row" style={{ marginTop: 16 }}>
         <p className="pill red" role="alert">Could not read this objective's control loop: {err}</p>
@@ -89,7 +107,9 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
   }
   if (!view) return <p className="muted small" role="status">Loading control loop…</p>;
 
-  const { state, history } = view;
+  const { state } = view;
+  // The server sends null, not an empty list, when there has been no pass.
+  const history = view.history ?? [];
 
   return (
     <div className="card" style={{ marginTop: 16 }}>
@@ -100,6 +120,15 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
         </span>
         {state.autonomy && <AutonomyPill level={state.autonomy} />}
       </div>
+
+      {err && (
+        <div className="row">
+          <p className="pill red" role="alert">
+            Could not refresh the control loop: {err}. What is shown may be out of date.
+          </p>
+          <button onClick={() => void load()}>Retry</button>
+        </div>
+      )}
 
       {/* Who paused it, when and why, shown to anybody who can read the
           objective, whether or not they may resume it (Phase 37 step 6). */}
@@ -136,10 +165,11 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
         {can('objective:pause') && (
           state.paused
             ? <button className="primary" onClick={() => void act('resume')} disabled={busy}>Resume</button>
-            : <button onClick={() => setPausing(true)} disabled={busy}>Pause</button>
+            : <button onClick={() => { setDone(null); setPausing(true); }} disabled={busy}>Pause</button>
         )}
       </div>
       {actErr && <p className="pill red" role="alert">{actErr}</p>}
+      {done && <p className="small" role="status">{done}</p>}
       {pausing && (
         <ReasonDialog
           title="Pause this objective"
@@ -150,22 +180,23 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
       )}
 
       <h4>Recent passes</h4>
-      {history.length === 0 && (
+      {history.length === 0 ? (
         <p className="muted small">No passes yet. The first one runs when the objective is next due.</p>
+      ) : (
+        <table className="small" aria-label="Recent passes">
+          <thead>
+            <tr>
+              <th scope="col">When</th>
+              <th scope="col">Trigger</th>
+              <th scope="col">What happened</th>
+              <th scope="col">Score</th>
+            </tr>
+          </thead>
+          <tbody>
+            {history.map((o) => <OutcomeRow key={o.id} outcome={o} />)}
+          </tbody>
+        </table>
       )}
-      <table className="small" aria-label="Recent passes">
-        <thead>
-          <tr>
-            <th scope="col">When</th>
-            <th scope="col">Trigger</th>
-            <th scope="col">What happened</th>
-            <th scope="col">Score</th>
-          </tr>
-        </thead>
-        <tbody>
-          {history.map((o) => <OutcomeRow key={o.id} outcome={o} />)}
-        </tbody>
-      </table>
     </div>
   );
 }
@@ -222,7 +253,13 @@ function AutonomyPill({ level }: { level: AutonomyLevel }) {
     act_with_notice: 'acts, reports everything',
     act: 'acts',
   };
-  return <span className="pill" title={label[level]}>{level}</span>;
+  // The meaning is text, not a title: a keyboard or touch user cannot hover.
+  return (
+    <>
+      <span className="pill">{level}</span>
+      <span className="small muted">{label[level]}</span>
+    </>
+  );
 }
 
 function Fact({ label, value }: { label: string; value: string }) {

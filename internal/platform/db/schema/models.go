@@ -183,11 +183,14 @@ type ToolEventModel struct {
 	// What produced the decision (Phase 31). Columns rather than payload
 	// fields so "everything this model decided" is a WHERE clause. Empty
 	// means "not recorded", which is what every earlier row means.
-	Provider     string    `gorm:"column:provider;not null;default:''"`
-	Model        string    `gorm:"column:model;not null;default:''"`
-	TemplateID   string    `gorm:"column:template_id;not null;default:''"`
-	AutonomyRung string    `gorm:"column:autonomy_rung;not null;default:''"`
-	CreatedAt    time.Time `gorm:"column:created_at;autoCreateTime;index"`
+	Provider string `gorm:"column:provider;not null;default:''"`
+	Model    string `gorm:"column:model;not null;default:''"`
+	// AnsweredModel is the id the response named, beside the requested Model
+	// (Phase 52).
+	AnsweredModel string    `gorm:"column:answered_model;not null;default:''"`
+	TemplateID    string    `gorm:"column:template_id;not null;default:''"`
+	AutonomyRung  string    `gorm:"column:autonomy_rung;not null;default:''"`
+	CreatedAt     time.Time `gorm:"column:created_at;autoCreateTime;index"`
 }
 
 func (ToolEventModel) TableName() string { return "tool_events" }
