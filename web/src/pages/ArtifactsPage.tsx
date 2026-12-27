@@ -52,12 +52,18 @@ export function ArtifactsPage() {
     retry();
   };
 
+  // A pasted SHA often carries a space, which would go into the path as it is.
+  const shaA = sha1.trim();
+  const shaB = sha2.trim();
+
   const runDiff = async () => {
-    if (!sha1 || !sha2) return;
+    if (!shaA || !shaB) return;
     setDiffing(true);
     setDiffErr(null);
     try {
-      const res = await api.get<{ diff: string }>(`/artifacts/${sha1}/diff/${sha2}`);
+      const res = await api.get<{ diff: string }>(
+        `/artifacts/${encodeURIComponent(shaA)}/diff/${encodeURIComponent(shaB)}`,
+      );
       setDiff(res.diff);
     } catch (e) {
       setDiff(null);
@@ -138,7 +144,7 @@ export function ArtifactsPage() {
             <label htmlFor="artifact-sha-b">SHA B</label>
             <input id="artifact-sha-b" value={sha2} onChange={(e) => setSha2(e.target.value)} className="mono" />
           </div>
-          <button className="primary" onClick={() => void runDiff()} disabled={!sha1 || !sha2 || diffing}>Diff</button>
+          <button className="primary" onClick={() => void runDiff()} disabled={!shaA || !shaB || diffing}>Diff</button>
         </div>
         {diffing && <p className="muted" role="status">Diffing…</p>}
         {diffErr && <p className="pill red" role="alert">Could not diff these artifacts: {diffErr}</p>}
