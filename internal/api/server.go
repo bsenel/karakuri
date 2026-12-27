@@ -159,7 +159,7 @@ func NewApp(
 		tracer = otel
 	}
 	agentFactory := platformagent.NewFactory(providers, hub, otel, tracer)
-	loopSvc := featureloop.NewService(store, agentFactory, capReg, envReg, memSvc, cpSvc, artSvc, hub, otel, domReg, quotaDeps, gw, tracer, cfg.Reconcile.CheckpointTTLDuration(), cfg.Loop.MaxParallelActions)
+	loopSvc := featureloop.NewService(store, agentFactory, capReg, envReg, memSvc, cpSvc, artSvc, hub, otel, domReg, quotaDeps, gw, tracer, cfg.Reconcile.CheckpointTTLDuration(), cfg.Loop.MaxParallelActions, cfg.Loop.ReasonTimeout())
 	// Closes the cycle: the loop raises checkpoints, and resolving one has to
 	// reach back into the loop that is blocked on it. Constructor injection
 	// cannot express that in either direction, so the second edge is wired
@@ -177,10 +177,12 @@ func NewApp(
 		QuotaReservePriority:     cfg.Reconcile.QuotaReservePriority,
 		QuotaProjectionMargin:    cfg.Reconcile.QuotaProjectionMargin,
 		QuotaShortWindowMaxShare: cfg.Reconcile.QuotaShortWindowMaxShare,
+		QuotaCheckpointAfter:     cfg.Reconcile.QuotaCheckpointAfterDuration(),
 	})
-	// Only with a duration configured: without one no checkpoint carries an
-	// expiry, and the tick stays exactly the tick it was.
-	if cfg.Reconcile.CheckpointTTLDuration() > 0 {
+	// A checkpoint carries an expiry with checkpoint_ttl set, and a quota
+	// checkpoint always does. With neither, the tick stays exactly the tick it
+	// was.
+	if cfg.Reconcile.CheckpointTTLDuration() > 0 || cfg.Reconcile.QuotaCheckpointAfterDuration() > 0 {
 		reconcileSvc.WithCheckpointSweeper(cpSvc)
 	}
 	// A resumed pass reads its stream's line of work from the forge bound to the twin.
