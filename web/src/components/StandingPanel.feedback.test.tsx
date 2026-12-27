@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
@@ -43,5 +43,20 @@ describe('StandingPanel feedback', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  });
+
+  it('says what was accepted, and clears it when the next action starts', async () => {
+    get.mockResolvedValue(view);
+    post.mockResolvedValueOnce({});
+    post.mockReturnValue(new Promise(() => {}));
+
+    render(<StandingPanel objectiveID="obj-1" />);
+    const button = await screen.findByRole('button', { name: 'Reconcile now' });
+    fireEvent.click(button);
+    expect(await screen.findByRole('status')).toHaveTextContent('Reconcile requested.');
+
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

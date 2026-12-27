@@ -30,6 +30,8 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
   const [actErr, setActErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pausing, setPausing] = useState(false);
+  // What the server last accepted, until the next action starts.
+  const [done, setDone] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -51,6 +53,7 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
     setView(null);
     setStanding(true);
     setErr(null);
+    setDone(null);
     void load();
   }, [load]);
 
@@ -64,11 +67,16 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
     return () => clearInterval(h);
   }, [view?.state.phase, load]);
 
-  const act = async (path: string, body?: unknown) => {
+  const act = async (path: 'reconcile' | 'resume') => {
     setBusy(true);
     setActErr(null);
+    setDone(null);
     try {
-      await api.post(`/objectives/${objectiveID}/${path}`, body ?? {});
+      await api.post(`/objectives/${objectiveID}/${path}`, {});
+      // A reconcile is only requested: it waits for a free slot and the lease.
+      setDone(path === 'reconcile'
+        ? 'Reconcile requested. Recent passes shows what it does.'
+        : 'The objective is back in rotation.');
       await load();
     } catch (e) {
       setActErr(`Could not ${path} this objective: ${describeError(e)}`);
@@ -82,6 +90,7 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
   // still typed, as the loop stop and the stop-all do (Phase 37 step 6).
   const pause = async (reason: string) => {
     await api.post(`/objectives/${objectiveID}/pause`, { reason });
+    setDone('The objective is paused, across a restart too.');
     await load();
   };
 
@@ -154,10 +163,11 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
         {can('objective:pause') && (
           state.paused
             ? <button className="primary" onClick={() => void act('resume')} disabled={busy}>Resume</button>
-            : <button onClick={() => setPausing(true)} disabled={busy}>Pause</button>
+            : <button onClick={() => { setDone(null); setPausing(true); }} disabled={busy}>Pause</button>
         )}
       </div>
       {actErr && <p className="pill red" role="alert">{actErr}</p>}
+      {done && <p className="small" role="status">{done}</p>}
       {pausing && (
         <ReasonDialog
           title="Pause this objective"
