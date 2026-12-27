@@ -805,14 +805,16 @@ func (s *Service) settleActiveLoop(ctx context.Context, st *reconcile.State, obj
 	// The human answered and the loop ran on to its end. What they answered
 	// is the part that matters for trust: a rejection is the strongest signal
 	// the system gets that it was about to do the wrong thing.
-	rejected := false
+	choice := ""
 	if ls.CheckpointID != "" {
 		if cp, cerr := s.store.GetCheckpoint(ctx, ls.CheckpointID); cerr == nil && cp.Decision != nil {
-			rejected = cp.Decision.Choice == "reject"
+			choice = cp.Decision.Choice
 		}
 	}
+	rejected := choice == "reject"
 
 	now := s.now()
+	s.recordEscalatedEnd(ctx, obj, ls, choice, now)
 	st.ActiveLoopID = ""
 	st.Phase = reconcile.PhaseIdle
 	st.LastReconciledAt = &now
@@ -839,6 +841,49 @@ func (s *Service) settleActiveLoop(ctx context.Context, st *reconcile.State, obj
 		return true, true, false, s.store.SaveReconcileState(ctx, *st)
 	}
 	return true, false, false, s.store.SaveReconcileState(ctx, *st)
+}
+
+// recordEscalatedEnd writes how a loop ended onto the row of the pass that
+// escalated it (EB-013), which until then holds the score from before any work.
+// It is history only and moves no counter, so a row that cannot be read or
+// saved is logged and the stream goes on.
+func (s *Service) recordEscalatedEnd(
+	ctx context.Context,
+	obj objective.Objective,
+	ls coreloop.State,
+	choice string,
+	now time.Time,
+) {
+	// The stream records no further pass while it holds a loop, so the row is
+	// among the newest.
+	history, err := s.store.ListReconcileOutcomes(ctx, obj.ID, 50)
+	if err != nil {
+		slog.Warn("could not read the history of an escalated pass",
+			"objective", string(obj.ID), "loop", ls.LoopID, "error", err)
+		return
+	}
+	for _, o := range history {
+		if o.LoopID != ls.LoopID || !o.Escalated {
+			continue
+		}
+		// Until now ended_at has held when the pass escalated; keep that time
+		// before it is overwritten.
+		if o.EscalatedAt == nil {
+			at := o.EndedAt
+			o.EscalatedAt = &at
+		}
+		o.CriteriaMet = ls.CriteriaMet
+		o.Converged = metRequired(ls)
+		o.Decision = choice
+		o.EndedAt = now
+		if err := s.store.SaveReconcileOutcome(ctx, o); err != nil {
+			slog.Warn("could not record how an escalated pass ended",
+				"objective", string(obj.ID), "loop", ls.LoopID, "error", err)
+		}
+		return
+	}
+	slog.Warn("no history row for an escalated pass",
+		"objective", string(obj.ID), "loop", ls.LoopID)
 }
 
 // finish records the pass, moves the counters, and re-arms the schedule. It is

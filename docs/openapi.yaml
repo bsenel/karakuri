@@ -7705,6 +7705,9 @@ components:
           type: array
         criteria_met:
           type: number
+        decision:
+          description: The choice made on an escalated pass's checkpoint, set when its loop's end is read; converged and criteria_met then say how the loop ended.
+          type: string
         deferred:
           description: Why a pass that was due did not spend, empty when it did. One of budget_exhausted, waiting_for_quota, provider_rate_limited, stopped, quota_reserved (a stream below reconcile.quota_reserve_priority held because a quota window is projected to run out) or quota_window_full (a quota window of at most 24h is above reconcile.quota_short_window_max_share).
           type: string
@@ -7738,6 +7741,10 @@ components:
           type: string
         escalated:
           type: boolean
+        escalated_at:
+          description: When an escalated pass stopped to ask, set when its loop's end is read and ended_at moves to that time. Absent until then, and on a pass that never escalated.
+          format: date-time
+          type: string
         id:
           type: string
         inconclusive:

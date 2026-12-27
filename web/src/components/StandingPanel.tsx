@@ -198,7 +198,10 @@ export function describe(o: ReconcileOutcome): string {
     }
     return `deferred — ${o.deferred}${until}`;
   }
-  if (o.escalated) return 'escalated — waiting on a decision';
+  if (o.escalated) {
+    if (!o.decision) return 'escalated — waiting on a decision';
+    return `escalated — decided ${o.decision}, ${o.converged ? 'converged' : 'did not converge'}`;
+  }
   if (!o.loop_id) {
     if (o.drift.blind) return 'sensed; nothing could be hashed, so the schedule decides';
     if (o.drift.changed) return `drift in ${(o.drift.environments ?? []).join(', ')} — reported, not acted on`;

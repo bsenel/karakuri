@@ -141,8 +141,9 @@ type Outcome struct {
 	// Decision is the choice made on an escalated pass's checkpoint, set when
 	// its loop's end is read (EB-013).
 	Decision string `json:"decision,omitempty"`
-	// EscalatedAt is when such a pass escalated; EndedAt then holds when the
-	// loop's end was read. Nil on a pass that never escalated.
+	// EscalatedAt is when such a pass escalated, set as EndedAt moves to when
+	// the loop's end was read. Nil until then, and on a pass that never
+	// escalated.
 	EscalatedAt *time.Time `json:"escalated_at,omitempty"`
 
 	// Error is why the pass failed, empty when it did not.
