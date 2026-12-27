@@ -50,6 +50,10 @@ type Call struct {
 	AgentID     string
 	// Capability is the capability or tool name the call invokes.
 	Capability string
+	// ChangesOutside is the capability's declaration of that name, which the
+	// caller reads for the gateway: only such a call that the gateway's
+	// timeout cuts has an unknown outcome.
+	ChangesOutside bool
 	// EnvID is the environment or adapter that runs the call; empty when
 	// nothing could take it.
 	EnvID string

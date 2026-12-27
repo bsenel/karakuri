@@ -6189,6 +6189,8 @@ components:
     Capability:
       additionalProperties: false
       properties:
+        changes_outside:
+          type: boolean
         delegates:
           type: boolean
         description:
