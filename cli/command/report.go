@@ -71,7 +71,7 @@ func reportCreateCmd() *cobra.Command {
   # A weekly mail, covering the whole week whenever it goes out.
   krk report create --twin twin_1 --cron "0 17 * * 5" \
       --channel email --target lead@example.com --window 168h`,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(c *cobra.Command, _ []string) error {
 			cadence := map[string]any{}
 			for k, v := range map[string]string{
 				"every": every, "cron": cronExpr, "daily_at": dailyAt, "timezone": tz,
@@ -99,6 +99,9 @@ func reportCreateCmd() *cobra.Command {
 				return fmt.Errorf("create report: %s\nRun 'krk report create --help' for the flags and examples", refusal(data, status))
 			}
 			client.PrintOutput(data, output)
+			if r := created(data); r.ID != "" && r.TwinID != "" {
+				saySucceeded(c, status, "digest schedule %s created; see what it will say with: krk report preview --twin %s", r.ID, r.TwinID)
+			}
 			return nil
 		},
 	}
