@@ -66,6 +66,12 @@ func (b *Bootstrap) Close() {
 }
 
 func BootstrapServer(cfgPath string) (*Bootstrap, error) {
+	// Installed first, so that warnings from the startup itself are exported
+	// too (EB-006). The exporters are registered below, before the first flush.
+	exporters := observability.NewExporterRegistry()
+	otel := observability.NewOTel(exporters)
+	observability.InstallLogHandler(otel)
+
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
 		slog.Warn("config load failed, using defaults", "err", err)
@@ -115,7 +121,6 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	providers.Register(llm.NewCursorProvider())
 	providers.Register(llm.NewCopilotProvider())
 
-	exporters := observability.NewExporterRegistry()
 	// Hoisted so api.NewApp can mount /metrics when prometheus is registered.
 	var promExporter *observability.PrometheusExporter
 
@@ -130,18 +135,8 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 		}
 		switch ec.Name {
 		case "local":
-			mfmt, lfmt := "ndjson", "ndjson"
-			if ec.Formats != nil {
-				if v, ok := ec.Formats["metrics"]; ok {
-					mfmt = v
-				}
-				if v, ok := ec.Formats["logs"]; ok {
-					lfmt = v
-				}
-			}
 			// Local file writes are synchronous to disk — no retry wrapper.
-			exporters.Register(observability.NewLocalFileExporter(ec.Path, mfmt, lfmt).
-				WithRotation(ec.Rotation.MaxSizeMB, ec.Rotation.MaxAgeDays))
+			exporters.Register(localExporter(ec))
 		case "aws":
 			aws := observability.NewAWSExporter()
 			if aws.Active() {
@@ -193,7 +188,6 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 			exporters.Register(promExporter)
 		}
 	}
-	otel := observability.NewOTel(exporters)
 
 	toolReg := tools.NewRegistryFromConfig(cfg.Tools)
 	hub := event.NewHub()
@@ -592,6 +586,26 @@ func startAuditRetention(ctx context.Context, svc *audit.Service, r audit.Retent
 		}
 	}()
 	return true
+}
+
+// localExporter builds the local file exporter one configuration entry asks
+// for. A format the entry does not name is ndjson.
+func localExporter(ec config.ExporterConfig) observability.Exporter {
+	mfmt, lfmt := "ndjson", "ndjson"
+	if v, ok := ec.Formats["metrics"]; ok {
+		mfmt = v
+	}
+	if v, ok := ec.Formats["logs"]; ok {
+		lfmt = v
+	}
+	// Not inherited from metrics: spans cannot be written as csv or parquet.
+	sfmt := "ndjson"
+	if v, ok := ec.Formats["spans"]; ok {
+		sfmt = v
+	}
+	return observability.NewLocalFileExporter(ec.Path, mfmt, lfmt).
+		WithSpansFormat(sfmt).
+		WithRotation(ec.Rotation.MaxSizeMB, ec.Rotation.MaxAgeDays)
 }
 
 // startTelemetryFlush hands buffered metrics, logs and spans to the exporters

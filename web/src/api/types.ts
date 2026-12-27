@@ -253,6 +253,10 @@ export interface CheckpointModifications {
   removed_actions?: string[];
   added_constraints?: string[];
   revised_confidence?: number;
+  /** quota_tradeoff only: another reserve priority until the reset. */
+  quota_reserve_priority?: number;
+  /** quota_tradeoff only: objective IDs that run first until the reset. */
+  quota_order?: string[];
 }
 
 export interface CheckpointDecision {
@@ -296,6 +300,11 @@ export interface AuditEvent {
   approver?: string;
   bounds_violation?: boolean;
   payload_json?: string;
+  provider?: string;
+  // The model id that was requested, and the one the provider's response
+  // named; either is absent when unknown.
+  model?: string;
+  answered_model?: string;
   created_at: string;
 }
 

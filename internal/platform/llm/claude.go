@@ -3,15 +3,18 @@ package llm
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/tmc/langchaingo/llms"
 	"github.com/tmc/langchaingo/llms/anthropic"
 
 	coreerrors "github.com/bsenel/karakuri/internal/core/errors"
+	"github.com/bsenel/karakuri/internal/platform/claudelimit"
 )
 
 // ClaudeProvider wraps Anthropic's Claude models via LangChain Go's anthropic
@@ -21,8 +24,9 @@ import (
 // env-var API key, apiKeyHelper). When neither path is wired, Available()
 // returns false and Complete() returns a clear error.
 type ClaudeProvider struct {
-	model llms.Model
-	cli   *claudeCLI // non-nil when the CLI fallback is wired
+	model   llms.Model
+	modelID string     // the id the API path requests
+	cli     *claudeCLI // non-nil when the CLI fallback is wired
 }
 
 // ClaudeOption configures NewClaudeProvider.
@@ -65,16 +69,18 @@ func NewClaudeProvider(opts ...ClaudeOption) (*ClaudeProvider, error) {
 		// so pointing both at one gateway takes a single setting. The client
 		// stamps the customer header per call, which is how the gateway
 		// attributes spend to a twin without anything being provisioned.
+		client := &http.Client{}
 		if base := os.Getenv("ANTHROPIC_BASE_URL"); base != "" {
-			opts = append(opts,
-				anthropic.WithBaseURL(base),
-				anthropic.WithHTTPClient(WithCustomerAttribution(nil, customerPrefix)))
+			opts = append(opts, anthropic.WithBaseURL(base))
+			client = WithCustomerAttribution(client, customerPrefix)
 		}
+		client.Transport = newAnsweredModelTransport(client.Transport, "model")
+		opts = append(opts, anthropic.WithHTTPClient(client))
 		model, err := anthropic.New(opts...)
 		if err != nil {
 			return nil, err
 		}
-		return &ClaudeProvider{model: model}, nil
+		return &ClaudeProvider{model: model, modelID: o.model}, nil
 	}
 	// No API key — try the CLI fallback.
 	if path, err := exec.LookPath("claude"); err == nil {
@@ -85,6 +91,10 @@ func NewClaudeProvider(opts ...ClaudeOption) (*ClaudeProvider, error) {
 }
 
 func (c *ClaudeProvider) Name() string { return "claude" }
+
+// Model is the model id a call requests. It is empty on the CLI fallback,
+// which is not told which model to use.
+func (c *ClaudeProvider) Model() string { return c.modelID }
 
 func (c *ClaudeProvider) Available(_ context.Context) bool {
 	return c.model != nil || c.cli != nil
@@ -107,6 +117,7 @@ func (c *ClaudeProvider) AsLLM() llms.Model { return c.model }
 func (c *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (CompletionResponse, error) {
 	if c.model != nil {
 		prompt := req.SystemPrompt + "\n\n" + lastUserMessage(req.Messages)
+		ctx, answered := captureAnsweredModel(ctx)
 		resp, err := llms.GenerateFromSinglePrompt(ctx, c.model, prompt,
 			llms.WithTemperature(req.Temperature),
 			llms.WithMaxTokens(req.MaxTokens),
@@ -114,7 +125,7 @@ func (c *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (C
 		if err != nil {
 			return CompletionResponse{}, classifyClaudeError(err)
 		}
-		return CompletionResponse{Content: resp, TokensUsed: len(resp) / 4}, nil
+		return CompletionResponse{Content: resp, TokensUsed: len(resp) / 4, AnsweredModel: *answered}, nil
 	}
 	if c.cli != nil {
 		return c.cli.complete(ctx, req)
@@ -152,26 +163,28 @@ var rateLimitMarkers = []string{"rate limit", "rate_limit", "quota exceeded", "u
 // failure was then filed as a deferral the breaker never counts.
 var rateLimitStatus = regexp.MustCompile(`\b429\b`)
 
-// planLimit matches the Claude CLI's plan-limit refusal by its shape, "you've
-// hit your <window> limit · resets <time>", so a new window name needs no new
-// marker: "session" and "weekly" were listed one at a time, and "5-hour"
-// reached a person as a placeholder plan for weeks before anyone added it
-// (EB-008). The reset is what makes it a usage limit; a limit that does not
-// reset (a file size, a context window) is a real failure.
-var planLimit = regexp.MustCompile(`hit your [^.]{0,40}\blimit\b.*\bresets\b`)
+// rateLimitClock is the time a refusal is read at, which the reset it names is
+// measured from; a variable so a test can fix it.
+var rateLimitClock = time.Now
 
 // classifyRateLimit names a rate limit from provider as the domain's
 // ErrProviderRateLimited (Phase 36) and returns any other error unchanged, the
 // same value. langchaingo v0.1.14 reports a non-200 as text holding the status
 // code, which the provider's MapError may turn into an *llms.Error, and the
-// CLI fallbacks only have what the subprocess printed; none keeps a
-// Retry-After value, so RetryAfter stays zero.
+// CLI fallbacks only have what the subprocess printed. None keeps a
+// Retry-After value: RetryAfter is set only from the reset the Claude CLI's
+// plan-limit refusal names, and stays zero when there is none to read.
 func classifyRateLimit(provider string, err error) error {
+	text := strings.ToLower(err.Error())
+	if provider == "claude" && claudelimit.Refusal.MatchString(text) {
+		// The original text: a time zone's name is case-sensitive.
+		retry, _ := claudelimit.UntilReset(err.Error(), rateLimitClock())
+		return &coreerrors.ProviderRateLimitError{Provider: provider, RetryAfter: retry, Cause: err}
+	}
 	if llms.IsRateLimitError(err) {
 		return &coreerrors.ProviderRateLimitError{Provider: provider, Cause: err}
 	}
-	text := strings.ToLower(err.Error())
-	if rateLimitStatus.MatchString(text) || planLimit.MatchString(text) {
+	if rateLimitStatus.MatchString(text) || claudelimit.Refusal.MatchString(text) {
 		return &coreerrors.ProviderRateLimitError{Provider: provider, Cause: err}
 	}
 	for _, m := range rateLimitMarkers {

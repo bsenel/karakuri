@@ -134,6 +134,7 @@ type ExportRow struct {
 	BoundsViolation   bool            `json:"bounds_violation"`
 	Provider          string          `json:"provider"`
 	Model             string          `json:"model"`
+	AnsweredModel     string          `json:"answered_model"`
 	TemplateID        string          `json:"template_id"`
 	AutonomyRung      string          `json:"autonomy_rung"`
 	AgentDefinitionID string          `json:"agent_definition_id"`
@@ -226,7 +227,11 @@ func (e *Exporter) Export(ctx context.Context, from, to, now time.Time) ([]byte,
 				doc.Decisions.WithoutProvenance++
 			}
 		case storage.ToolEventApproval, storage.ToolEventRejection, storage.ToolEventModification:
-			doc.Oversight.Interventions = append(doc.Oversight.Interventions, row)
+			// A quota question the sweep closed: nobody intervened. It is
+			// still in the counts by kind.
+			if ev.EscalationReason != checkpoint.ReasonQuotaUnanswered {
+				doc.Oversight.Interventions = append(doc.Oversight.Interventions, row)
+			}
 		case storage.ToolEventStop:
 			// A stop is somebody acting on a run, not a checkpoint's answer, so
 			// it has a list of its own and never counts as an intervention.
@@ -275,7 +280,9 @@ func (e *Exporter) checkpoints(ctx context.Context, from, to time.Time, doc *Exp
 	}
 	for _, c := range resolved {
 		resolvedInside := c.ResolvedAt != nil && inWindow(*c.ResolvedAt)
-		if resolvedInside {
+		unanswered := c.Reason == checkpoint.ReasonQuotaTradeoff && c.Decision != nil &&
+			c.Decision.Approver == checkpoint.ApproverTimeout
+		if resolvedInside && !unanswered {
 			o.CheckpointsResolved++
 		}
 		if !inWindow(c.CreatedAt) {
@@ -406,7 +413,8 @@ func exportRow(ev storage.ToolEvent) ExportRow {
 		AgentID: ev.AgentID, Capability: ev.Capability, Adapter: ev.Adapter, Success: ev.Success,
 		Confidence: ev.Confidence, EscalationReason: ev.EscalationReason, Approver: ev.Approver,
 		BoundsViolation: ev.BoundsViolation, Provider: ev.Provider, Model: ev.Model,
-		TemplateID: ev.TemplateID, AutonomyRung: ev.AutonomyRung,
+		AnsweredModel: ev.AnsweredModel,
+		TemplateID:    ev.TemplateID, AutonomyRung: ev.AutonomyRung,
 		Payload: canonicalJSON(ev.PayloadJSON),
 	}
 	var p struct {

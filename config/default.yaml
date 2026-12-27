@@ -20,6 +20,7 @@ observability:
       formats:
         metrics: ndjson
         logs: ndjson
+        spans: ndjson # ndjson | json
       rotation:
         max_size_mb: 100
         max_age_days: 30
@@ -274,6 +275,10 @@ loop:
   # Actions of one plan that may run at once. Actions that depend on each
   # other never overlap; 1 runs a plan one action at a time.
   max_parallel_actions: 1
+  # One deadline for the model calls of a reason step, its rate-limit wait and
+  # retries included. Generous, because planning through a coding-agent CLI
+  # takes minutes; 0 or less means the default, 1800.
+  reason_timeout_seconds: 1800
 
 reconcile:
   enabled: true
@@ -322,6 +327,12 @@ reconcile:
   # No stream starts a pass while a window of a day or less is used above this
   # share. 0 turns the rule off.
   quota_short_window_max_share: 0.9
+
+  # Ask the owner, through one checkpoint, when a quota_reserved hold would last
+  # longer than this, or the streams at or above the reserve priority are
+  # projected to run out before the reset. The hold stands without an answer.
+  # 0 asks nothing. It needs quota_reserve_priority.
+  quota_checkpoint_after: 24h
 
   # The floor between reconciles for an objective whose cadence did not name
   # one. Sensing is unaffected — it is free, and a busy repository should still

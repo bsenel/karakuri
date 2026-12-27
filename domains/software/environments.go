@@ -192,6 +192,8 @@ func softwareEnvironmentFactories(toolsFor func(environment.BuildContext) tenant
 				"software.act.delegate_to_cli",
 				"software.act.write_code",
 				"software.act.write_test",
+				// The reviewer's read-only judge of a diff (EB-018).
+				CapJudgeDiff,
 			},
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
 				t := toolsFor(ctx)
@@ -971,6 +973,9 @@ const (
 )
 
 func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
+	if a.CapabilityID == CapJudgeDiff {
+		return e.judgeDiff(ctx, a)
+	}
 	if e.cli == nil || !e.cli.Active() {
 		return noopAct(a), nil
 	}
@@ -1158,6 +1163,9 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 		}
 	}
 	pushed, pushedErr := checkPushedRefs(ctx, worktree, declared, refsBefore, refsBeforeErr, pushes)
+	// Read before the paths check joins its own violation, which is not about
+	// refs.
+	refsViolated := pushed != nil
 	if pushedErr == nil {
 		// A proposal stream's action declares the files it writes, and a
 		// push to its branch that changed any other fails (ADR 030).
@@ -1210,6 +1218,9 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 		if pushed != nil {
 			msg = pushed.Reason + "; the run itself failed: " + msg
 		}
+		if refsViolated {
+			delta["declared_refs"] = declaredBranches(declared, worktree)
+		}
 		failed := environment.ActionResult{Success: false, Trust: trust, Error: scrub(msg), StateDelta: delta, BoundsViolation: pushed}
 		// A quota refusal is not a failure of the work, and the loop's act
 		// step can only tell it apart by errors.Is, so it is returned as well
@@ -1242,6 +1253,11 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	}
 	if logErr != nil {
 		delta["push_log_error"] = scrub(logErr.Error())
+	}
+	// Only a result that returns the violation says what was declared: a
+	// paths check that could not be made returns none.
+	if refsViolated && (checkFailure != "" || pushedErr == nil) {
+		delta["declared_refs"] = declaredBranches(declared, worktree)
 	}
 	if checkFailure != "" {
 		if pushedErr != nil {
@@ -1383,6 +1399,10 @@ func (e *verifyEnv) Act(ctx context.Context, a environment.Action) (environment.
 			fmt.Sprintf("%s needs params.cmd: the command that decides it, e.g. 'go test ./... -count=1'", a.CapabilityID),
 			nil), nil
 	}
+	unpushed, held, branchCheckErr := e.unpushedBranch(ctx, a.CapabilityID, a.Params)
+	if held {
+		return unpushed, nil
+	}
 	// Reuse the shell executor wholesale: the denylist, the workdir
 	// confinement and the timeout are the same guarantees a verification
 	// command needs, and a second copy of them would be a second set of bugs.
@@ -1403,6 +1423,9 @@ func (e *verifyEnv) Act(ctx context.Context, a environment.Action) (environment.
 		res.StateDelta = map[string]any{}
 	}
 	res.StateDelta["verifier"] = string(a.CapabilityID)
+	if branchCheckErr != nil {
+		res.StateDelta["branch_check_error"] = truncate(branchCheckErr.Error(), 500)
+	}
 	if asString(params, "cmd") != asString(a.Params, "cmd") {
 		// The command was rewritten for -json, whose events crowd a failure's
 		// message out of the 4000-byte head: carry the failures instead.
