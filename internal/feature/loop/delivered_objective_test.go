@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"reflect"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -13,8 +15,10 @@ import (
 	"github.com/bsenel/karakuri/internal/core/capability"
 	corecheckpoint "github.com/bsenel/karakuri/internal/core/checkpoint"
 	"github.com/bsenel/karakuri/internal/core/environment"
+	coreerrors "github.com/bsenel/karakuri/internal/core/errors"
 	"github.com/bsenel/karakuri/internal/core/loop"
 	"github.com/bsenel/karakuri/internal/core/objective"
+	featurecp "github.com/bsenel/karakuri/internal/feature/checkpoint"
 	platformagent "github.com/bsenel/karakuri/internal/platform/agent"
 	"github.com/bsenel/karakuri/internal/platform/llm"
 	"github.com/bsenel/karakuri/internal/platform/storage"
@@ -214,7 +218,9 @@ func TestDeliveredObjectiveEndsAsDoneNotAsARejection(t *testing.T) {
 		t.Fatalf("list tool events: %v", err)
 	}
 	var ends []string
+	kinds := map[string]int{}
 	for _, r := range rows {
+		kinds[r.Kind]++
 		if r.Kind == storage.ToolEventRejection {
 			t.Errorf("the audit log counts a delivery as a rejection: %s", r.PayloadJSON)
 		}
@@ -231,6 +237,132 @@ func TestDeliveredObjectiveEndsAsDoneNotAsARejection(t *testing.T) {
 	}
 	if !slices.Equal(ends, []string{choiceAlreadyDelivered}) {
 		t.Errorf("run end outcomes = %v, want [%s]", ends, choiceAlreadyDelivered)
+	}
+	if n := kinds[storage.ToolEventAlreadyDelivered]; n != 1 {
+		t.Errorf("already_delivered rows = %d, want 1", n)
+	}
+	if n := kinds[storage.ToolEventApproval]; n != 0 {
+		t.Errorf("approval rows = %d, want 0", n)
+	}
+}
+
+// deliveredEnding is what a run answered already_delivered leaves behind, less
+// the IDs and times that differ from one run to the next.
+type deliveredEnding struct {
+	Loop, Objective objective.ObjectiveStatus
+	Outcome         loop.RunOutcome
+	Error           string
+	Paused          bool
+	Rows            []string
+	RunEnd          map[string]any
+}
+
+func endingOf(t *testing.T, store storage.StorageAdapter, obj objective.Objective, loopID string) deliveredEnding {
+	t.Helper()
+	st := finalLoopState(t, store, loopID)
+	got, err := store.GetObjective(context.Background(), obj.ID)
+	if err != nil {
+		t.Fatalf("get objective: %v", err)
+	}
+	end := deliveredEnding{Loop: st.Status, Objective: got.Status, Outcome: st.Outcome, Error: st.Error, Paused: st.Paused}
+	rows, err := store.ListToolEvents(context.Background(), storage.ToolEventFilter{ObjectiveID: string(obj.ID)})
+	if err != nil {
+		t.Fatalf("list tool events: %v", err)
+	}
+	for _, r := range rows {
+		end.Rows = append(end.Rows, fmt.Sprintf("%s success=%t approver=%s reason=%s",
+			r.Kind, r.Success, r.Approver, r.EscalationReason))
+		if r.Kind == storage.ToolEventRunEnd {
+			if err := json.Unmarshal([]byte(r.PayloadJSON), &end.RunEnd); err != nil {
+				t.Fatalf("run end payload: %v", err)
+			}
+			delete(end.RunEnd, "loop_id")
+		}
+	}
+	slices.Sort(end.Rows)
+	return end
+}
+
+// rateLimitedPlanner refuses every call, and counts them.
+type rateLimitedPlanner struct {
+	traceProvider
+	calls atomic.Int32
+}
+
+func (p *rateLimitedPlanner) Complete(context.Context, llm.CompletionRequest) (llm.CompletionResponse, error) {
+	p.calls.Add(1)
+	return llm.CompletionResponse{}, &coreerrors.ProviderRateLimitError{Provider: p.Name(), Cause: errors.New("429")}
+}
+
+// The same answer given after a restart ends the run as it does without one,
+// and asks the model for nothing: a replan that is refused would fail an
+// objective the person has just called done.
+func TestDeliveredAnswerAfterARestartEndsWithoutANewPlan(t *testing.T) {
+	answer := corecheckpoint.Decision{Choice: choiceAlreadyDelivered, Approver: "ada", Note: "merged"}
+	ctx := context.Background()
+	obj := deliveredObjective(deliveredCriteria())
+	const loopID = "loop-delivered-restart"
+
+	live, liveStore, _ := deliveryFixture(t, &deliveryWorld{}, deliveredRedoPlan, obj)
+	cp, done := runToCheckpoint(t, live, liveStore, loopID, obj)
+	if err := live.cpSvc.Resolve(ctx, cp.ID, answer); err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the live loop did not end")
+	}
+	want := endingOf(t, liveStore, obj, loopID)
+
+	world := &deliveryWorld{}
+	before, store, _ := deliveryFixture(t, world, deliveredRedoPlan, obj)
+	cp, _ = runToCheckpoint(t, before, store, loopID, obj)
+
+	planner := &rateLimitedPlanner{}
+	providers := llm.NewRegistry(nil)
+	providers.Register(planner)
+	after := &serviceImpl{
+		store:   store,
+		hub:     before.hub,
+		cpSvc:   featurecp.NewService(store, before.hub),
+		otel:    before.otel,
+		memSvc:  before.memSvc,
+		envReg:  before.envReg,
+		factory: platformagent.NewFactory(providers, before.hub, before.otel, nil),
+		sleep:   func(context.Context, time.Duration) {},
+		states:  map[string]*loopState{},
+	}
+	after.cpSvc.SetResumer(after)
+	if err := after.ResumeStoredLoops(ctx); err != nil {
+		t.Fatalf("ResumeStoredLoops: %v", err)
+	}
+	if err := after.cpSvc.Resolve(ctx, cp.ID, answer); err != nil {
+		t.Fatalf("resolve after the restart: %v", err)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		st, err := store.GetLoopState(ctx, loopID)
+		if err != nil {
+			t.Fatalf("get loop state: %v", err)
+		}
+		if st.Completed {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the restored loop did not end")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	if n := planner.calls.Load(); n != 0 {
+		t.Errorf("the planner was called %d times after the restart, want none", n)
+	}
+	if n := world.writes.Load(); n != 0 {
+		t.Errorf("the delivered work was redone %d times", n)
+	}
+	if got := endingOf(t, store, obj, loopID); !reflect.DeepEqual(got, want) {
+		t.Errorf("ending after a restart:\n got %+v\nwant %+v", got, want)
 	}
 }
 
