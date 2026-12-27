@@ -7744,6 +7744,7 @@ components:
         escalated_at:
           description: When an escalated pass stopped to ask, set when its loop's end is read and ended_at moves to that time. Absent until then, and on a pass that never escalated.
           format: date-time
+          nullable: true
           type: string
         id:
           type: string
