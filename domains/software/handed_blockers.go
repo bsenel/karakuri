@@ -49,7 +49,29 @@ type HandedBlocker struct {
 	// filed for the kind covers, nil while none is. The kind is the owner's
 	// turn, and gives the stream no work, while it is not before EvidenceAt.
 	FiledThrough *time.Time `json:"filed_through,omitempty"`
+	// Evidence are the newest audit rows behind the blocker, newest first
+	// (EB-020).
+	Evidence []HandedEvidence `json:"evidence,omitempty"`
 }
+
+// HandedEvidence is one audit row behind a handed-over blocker.
+type HandedEvidence struct {
+	ID         string    `json:"id"`
+	At         time.Time `json:"at"`
+	Kind       string    `json:"kind"`
+	Capability string    `json:"capability,omitempty"`
+	Reason     string    `json:"reason"`
+}
+
+const (
+	// handedEvidenceRows is how many rows a blocker carries at most.
+	handedEvidenceRows = 5
+	// handedEvidenceReasonBytes is how much of a row's reason is kept, the
+	// cut mark not counted.
+	handedEvidenceReasonBytes = 300
+	// handedEvidenceCut ends a reason that was cut.
+	handedEvidenceCut = "…[cut]"
+)
 
 // filed reports whether an entry filed for the kind covers all its evidence.
 func (h HandedBlocker) filed() bool {
