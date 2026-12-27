@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"time"
 
 	"github.com/bsenel/karakuri/internal/core/capability"
@@ -131,6 +132,8 @@ func (e *Environment) Act(ctx context.Context, a environment.Action) (environmen
 		return fail("capability %q names no tool", a.CapabilityID)
 	}
 
+	// A context already ended sends nothing, so its cut leaves nothing unknown.
+	sent := ctx.Err() == nil
 	res, err := e.inst.Call(ctx, tool, a.Params)
 	if err != nil {
 		// A tool that asked for input instead of answering is told apart from
@@ -151,7 +154,9 @@ func (e *Environment) Act(ctx context.Context, a environment.Action) (environmen
 				},
 			}, nil
 		}
-		return fail("%s", err.Error())
+		failed, _ := fail("%s", err.Error())
+		failed.OutcomeUnknown = sent && cutCall(ctx, err)
+		return failed, nil
 	}
 
 	// A tool that ran and failed is a result, not a transport error: the
@@ -169,6 +174,19 @@ func (e *Environment) Act(ctx context.Context, a environment.Action) (environmen
 		},
 		Measurements: measurementsOf(res, a.CapabilityID),
 	}, nil
+}
+
+// cutCall reports whether err says a tools/call that may have been sent ended
+// by deadline or cancellation (Phase 55 step 2). A connection never dialled
+// sent nothing. A stop cancels with its own cause, which an HTTP client returns
+// instead of context.Canceled. The instance's own refusals wrap none of these.
+func cutCall(ctx context.Context, err error) bool {
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "dial" {
+		return false
+	}
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
+		(ctx.Err() != nil && errors.Is(err, context.Cause(ctx)))
 }
 
 // wireMeasurement is one entry of structuredContent's "measurements". Value is

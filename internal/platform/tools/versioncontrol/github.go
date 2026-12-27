@@ -340,7 +340,9 @@ func (g *GitHub) MarkReady(ctx context.Context, repo, prID string) error {
 		NodeID string `json:"node_id"`
 	}
 	if err := g.do(ctx, "GET", fmt.Sprintf("/repos/%s/pulls/%s", repo, url.PathEscape(prID)), nil, &pr); err != nil {
-		return fmt.Errorf("github: mark ready: %w", err)
+		// Not %w: this read failed before the write, so its deadline must not
+		// reach a caller as a cut write's (Phase 55 step 2).
+		return fmt.Errorf("github: mark ready: %v", err)
 	}
 	if pr.NodeID == "" {
 		return fmt.Errorf("github: mark ready: pull request %s has no node ID", prID)

@@ -195,8 +195,11 @@ func (e *cliEnv) judgeDiff(ctx context.Context, a environment.Action) (environme
 	if refusal != "" {
 		return refuse(refusal)
 	}
-	if err := forge.publishReview(ctx, repo, current, body); err != nil {
-		return refuse(err.Error())
+	unknown, err := sendWrite(ctx, func() error { return forge.publishReview(ctx, repo, current, body) })
+	if err != nil {
+		res, _ := refuse(err.Error())
+		res.OutcomeUnknown = unknown
+		return res, nil
 	}
 	delta["review_posted"] = true
 	// Third party although the pull request may be the deployment's own: the

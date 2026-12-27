@@ -132,7 +132,8 @@ type ActionResult struct {
 
 	// OutcomeUnknown is set when a write's request may have been sent and the
 	// call ended by deadline or cancellation, so whether it happened is not
-	// known (Phase 55 step 2). Success is false whenever it is set.
+	// known (Phase 55 step 2). Success is false whenever it is set, so an
+	// unknown outcome never counts as success.
 	OutcomeUnknown bool
 }
 
