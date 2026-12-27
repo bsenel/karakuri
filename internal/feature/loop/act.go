@@ -145,6 +145,9 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 	produced := make([]bool, n)
 	slots := make([]actionOutcome, n)
 	failed := make([]bool, n) // read only after done[i] is closed
+	// Which of the failed ones may have written all the same (Phase 55); read
+	// as failed is.
+	unknown := make([]bool, n)
 	// Set for an action refused for quota after another one was; each slot is
 	// written by its own goroutine and read after wg.Wait.
 	laterRefusal := make([]bool, n)
@@ -240,6 +243,9 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 				if result.Error == "" {
 					result.Error = err.Error()
 				}
+			}
+			if result.OutcomeUnknown {
+				result.Success = false
 			}
 			if !result.Success {
 				span.SetError(result.Error)
@@ -490,6 +496,9 @@ dispatch:
 				Errored:      true,
 				Err:          fmt.Errorf("skipped: it depends on action %d, which failed", skippedFor),
 			}
+			if unknown[skippedFor] {
+				slots[i].Err = fmt.Errorf("skipped: it depends on action %d, whose outcome is unknown", skippedFor)
+			}
 			slots[i].Result = environment.ActionResult{Success: false, Error: slots[i].Err.Error()}
 			produced[i], failed[i] = true, true
 			close(done[i])
@@ -512,6 +521,7 @@ dispatch:
 			out := runAction(i, action)
 			slots[i] = out
 			failed[i] = out.Errored || !out.Result.Success
+			unknown[i] = out.Result.OutcomeUnknown
 		}(i, action)
 	}
 	wg.Wait()

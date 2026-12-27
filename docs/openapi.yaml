@@ -5629,6 +5629,8 @@ components:
           type: string
         objective_id:
           type: string
+        outcome_unknown:
+          type: boolean
         payload_json:
           type: string
         provider:
@@ -5694,6 +5696,8 @@ components:
               modifications: {}
               objective_id:
                 type: string
+              outcome_unknown:
+                type: boolean
               payload: {}
               provider:
                 type: string
@@ -5775,6 +5779,8 @@ components:
                   modifications: {}
                   objective_id:
                     type: string
+                  outcome_unknown:
+                    type: boolean
                   payload: {}
                   provider:
                     type: string
@@ -5854,6 +5860,8 @@ components:
                   modifications: {}
                   objective_id:
                     type: string
+                  outcome_unknown:
+                    type: boolean
                   payload: {}
                   provider:
                     type: string
@@ -5926,6 +5934,8 @@ components:
                   modifications: {}
                   objective_id:
                     type: string
+                  outcome_unknown:
+                    type: boolean
                   payload: {}
                   provider:
                     type: string

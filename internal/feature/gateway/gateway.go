@@ -462,6 +462,11 @@ func (g *Gateway) Call(ctx context.Context, call Call, perform Perform) (environ
 			result.Error = err.Error()
 		}
 	}
+	// A result that cannot say whether its write happened never counts as a
+	// success, whatever else it claims (Phase 55).
+	if result.OutcomeUnknown {
+		result.Success = false
+	}
 
 	record := func() {
 		g.audit(ctx, call, result, cred)
@@ -546,6 +551,8 @@ func (g *Gateway) audit(ctx context.Context, call Call, result environment.Actio
 		Success:     result.Success,
 		Confidence:  call.Confidence,
 		CreatedAt:   time.Now().UTC(),
+
+		OutcomeUnknown: result.OutcomeUnknown,
 	}
 	g.save(ctx, call, row, payload)
 
