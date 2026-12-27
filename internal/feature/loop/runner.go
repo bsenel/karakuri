@@ -58,6 +58,9 @@ type stepContext struct {
 	resume *loop.Resume
 	// unblock is the blocker the request asked this pass to diagnose (step 14b).
 	unblock *loop.Unblock
+	// held is what the request said the provider's quota held back (Phase 53
+	// step 6). Nil for a pass that follows no held one.
+	held *loop.Held
 
 	// threshold is the confidence bar stepDecide last applied, which an
 	// operator's modify may have lowered below the one the agent declares.
@@ -164,6 +167,7 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 		rung:     req.AutonomyRung,
 		resume:   req.Resume,
 		unblock:  req.Unblock,
+		held:     req.Held,
 		sleep:    s.sleep,
 	}
 

@@ -323,6 +323,12 @@ reconcile:
   # share. 0 turns the rule off.
   quota_short_window_max_share: 0.9
 
+  # Ask the owner, through one checkpoint, when a quota_reserved hold would last
+  # longer than this, or the streams at or above the reserve priority are
+  # projected to run out before the reset. The hold stands without an answer.
+  # 0 asks nothing. It needs quota_reserve_priority.
+  quota_checkpoint_after: 24h
+
   # The floor between reconciles for an objective whose cadence did not name
   # one. Sensing is unaffected — it is free, and a busy repository should still
   # be watched closely even when it may only be acted on every ten minutes.

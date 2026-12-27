@@ -154,6 +154,7 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 			provenance +
 			parallelGroupsNotice(sc.obj.Description, sc.svc.maxParallelActions) +
 			buildResumeNotice(sc) +
+			buildHeldNotice(sc) +
 			buildUnblockNotice(sc) +
 			buildObservationLines(ws) +
 			catalog,
@@ -601,6 +602,24 @@ func buildResumeNotice(sc *stepContext) string {
 	}
 	b.WriteString("\n")
 	return b.String()
+}
+
+// buildHeldNotice tells the planner that the provider's quota held the passes
+// before this one (Phase 53 step 6). Empty when it held none, so the ordinary
+// prompt is byte-identical.
+func buildHeldNotice(sc *stepContext) string {
+	if sc == nil || sc.held == nil {
+		return ""
+	}
+	h := sc.held
+	due := h.Trigger
+	if h.Drift {
+		due += ", with drift"
+	}
+	return fmt.Sprintf("Earlier passes on this objective did not start: the provider's quota held them (%s) "+
+		"from %s, until %s. Due then: %s. The world may have moved since; "+
+		"read the ref and the proposal before planning.\n\n",
+		h.Reason, h.Since.UTC().Format(time.RFC3339), h.Until.UTC().Format(time.RFC3339), due)
 }
 
 // buildUnblockNotice shows the planner the one blocker the request carries and

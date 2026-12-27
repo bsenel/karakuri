@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"math"
 	"os"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -94,6 +95,8 @@ type Config struct {
 	QuotaReservePriority     int
 	QuotaProjectionMargin    float64
 	QuotaShortWindowMaxShare float64
+	// QuotaCheckpointAfter is as in config.ReconcileConfig (step 6).
+	QuotaCheckpointAfter time.Duration
 }
 
 func (c Config) withDefaults() Config {
@@ -186,6 +189,18 @@ type Service struct {
 	// pass since, under the same lock (Phase 53 step 5). Held in memory only,
 	// like quotaOut.
 	quotaHeld map[objective.ObjectiveID]heldStream
+	// quotaCheckpoints is the IDs of the quota checkpoints this replica knows
+	// of whose reset is ahead, quotaLooked says the store has been searched for
+	// them since the start, and quotaWoken is the decision whose released
+	// streams have been woken (Phase 53 step 6). Under the same lock.
+	quotaCheckpoints []string
+	quotaLooked      bool
+	quotaWoken       string
+
+	// quotaAskMu makes looking for the quota checkpoint and creating it one
+	// step (Phase 53 step 6). It is apart from mu, which is never held over a
+	// store call.
+	quotaAskMu sync.Mutex
 
 	// sweeper expires unanswered checkpoints on the tick. Nil means expiry is
 	// off, which is what a deployment that configured no duration gets.
@@ -312,12 +327,14 @@ func (s *Service) Tick(ctx context.Context) {
 			slog.Info("expired unanswered checkpoints", "count", n)
 		}
 	}
-	due, err := s.store.ListDueReconcileStates(ctx, s.holder, now, s.dueLimit())
+	rule := s.quotaRuleInForce(ctx, now)
+	s.wakeReleased(ctx, now, rule)
+	due, err := s.store.ListDueReconcileStates(ctx, s.holder, now, s.dueLimit(rule.order))
 	if err != nil {
 		slog.Warn("reconcile due query failed", "err", err)
 		return
 	}
-	ids := s.byPriority(ctx, due)
+	ids := s.byPriority(ctx, due, rule.order)
 	if probe, until, held := s.quotaHold(now, ids); held {
 		s.deferHeld(ctx, now, until, probe, due)
 		if probe == "" {
@@ -364,11 +381,12 @@ func (s *Service) wakeHeld(ctx context.Context, id objective.ObjectiveID, now ti
 
 // dueLimit caps the due query. While a stream is held, many share one due
 // time, and a cut by that time could drop the highest-priority one before
-// byPriority sees it, so then every due row is read (Phase 53 step 5).
-func (s *Service) dueLimit() int {
+// byPriority sees it, so then every due row is read (Phase 53 step 5). The same
+// goes while the owner's order is in force (step 6).
+func (s *Service) dueLimit(order []string) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.quotaOut || len(s.quotaHeld) > 0 {
+	if s.quotaOut || len(s.quotaHeld) > 0 || len(order) > 0 {
 		return math.MaxInt32
 	}
 	return s.cfg.MaxConcurrent * 4
@@ -518,7 +536,9 @@ func (s *Service) noteQuota(ctx context.Context, outcome reconcile.Outcome, now 
 // priority first, and among equals the most overdue first, which is the order
 // ListDueReconcileStates returns them in (Phase 40 step 9). An objective that
 // cannot be read keeps its place among priority 0; its pass reports the error.
-func (s *Service) byPriority(ctx context.Context, due []reconcile.State) []objective.ObjectiveID {
+// The streams in order, the owner's decision at the quota checkpoint, come
+// first, in that order (Phase 53 step 6).
+func (s *Service) byPriority(ctx context.Context, due []reconcile.State, order []string) []objective.ObjectiveID {
 	ids := make([]objective.ObjectiveID, len(due))
 	priority := make(map[objective.ObjectiveID]int, len(due))
 	for i, st := range due {
@@ -527,7 +547,19 @@ func (s *Service) byPriority(ctx context.Context, due []reconcile.State) []objec
 			priority[st.ObjectiveID] = obj.Priority
 		}
 	}
-	sort.SliceStable(ids, func(i, j int) bool { return priority[ids[i]] > priority[ids[j]] })
+	// rank is a stream's place in the owner's order; the rest share the last.
+	rank := func(id objective.ObjectiveID) int {
+		if i := slices.Index(order, string(id)); i >= 0 {
+			return i
+		}
+		return len(order)
+	}
+	sort.SliceStable(ids, func(i, j int) bool {
+		if a, b := rank(ids[i]), rank(ids[j]); a != b {
+			return a < b
+		}
+		return priority[ids[i]] > priority[ids[j]]
+	})
 	return ids
 }
 
