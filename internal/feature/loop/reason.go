@@ -99,6 +99,9 @@ type plan struct {
 	// and a guessed name would be a false record.
 	provider string
 	model    string
+	// answeredModel is the model id the response named; empty when it named
+	// none.
+	answeredModel string
 
 	// endReason is set when the iteration ends without a plan, and says why
 	// (Phase 36: the provider's rate limit; Phase 51: the step's model call
@@ -232,7 +235,7 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 			// No plan: the deadline ended the retry.
 		case parseErr == nil:
 			p = parsed
-			p.provider, p.model = output.Provider, output.Model
+			p.provider, p.model, p.answeredModel = output.Provider, output.Model, output.AnsweredModel
 		default:
 			// Fallback: create default plan
 			p = plan{
@@ -246,7 +249,7 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 				Confidence: 0.7,
 				Reasoning:  output.Content,
 			}
-			p.provider, p.model = output.Provider, output.Model
+			p.provider, p.model, p.answeredModel = output.Provider, output.Model, output.AnsweredModel
 		}
 	} else if p.endReason == "" {
 		// On error create a minimal plan
@@ -414,7 +417,7 @@ func reflexionPass(ctx context.Context, sc *stepContext, draft plan) (plan, stri
 	if revised.Confidence == 0 {
 		revised.Confidence = revOut.Confidence
 	}
-	revised.provider, revised.model = revOut.Provider, revOut.Model
+	revised.provider, revised.model, revised.answeredModel = revOut.Provider, revOut.Model, revOut.AnsweredModel
 	return revised, critOut.Content, true
 }
 
@@ -505,7 +508,7 @@ func stepReasonRevise(ctx context.Context, sc *stepContext, draft plan, dec core
 	if revised.Confidence == 0 {
 		revised.Confidence = revOut.Confidence
 	}
-	revised.provider, revised.model = revOut.Provider, revOut.Model
+	revised.provider, revised.model, revised.answeredModel = revOut.Provider, revOut.Model, revOut.AnsweredModel
 	return revised, true
 }
 
