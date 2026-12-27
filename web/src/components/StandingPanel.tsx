@@ -45,7 +45,14 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
     }
   }, [objectiveID]);
 
-  useEffect(() => { void load(); }, [load]);
+  // A new objective starts from nothing: what was read about the last one must
+  // not stay on screen if the first read of this one fails.
+  useEffect(() => {
+    setView(null);
+    setStanding(true);
+    setErr(null);
+    void load();
+  }, [load]);
 
   // Poll while something is happening. Idle objectives are left alone: a
   // standing objective can sit converged for weeks, and polling it every few
@@ -79,7 +86,9 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
   };
 
   if (!standing) return null;
-  if (err) {
+  // Only before the first answer: a later failed read keeps the panel and its
+  // controls.
+  if (err && !view) {
     return (
       <div className="row" style={{ marginTop: 16 }}>
         <p className="pill red" role="alert">Could not read this objective's control loop: {err}</p>
@@ -100,6 +109,15 @@ export function StandingPanel({ objectiveID, budget }: { objectiveID: string; bu
         </span>
         {state.autonomy && <AutonomyPill level={state.autonomy} />}
       </div>
+
+      {err && (
+        <div className="row">
+          <p className="pill red" role="alert">
+            Could not refresh the control loop: {err}. What is shown may be out of date.
+          </p>
+          <button onClick={() => void load()}>Retry</button>
+        </div>
+      )}
 
       {/* Who paused it, when and why, shown to anybody who can read the
           objective, whether or not they may resume it (Phase 37 step 6). */}
