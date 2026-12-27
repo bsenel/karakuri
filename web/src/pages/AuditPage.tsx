@@ -88,6 +88,14 @@ export function AuditPage() {
     setParams(next, { replace: true });
   };
 
+  // One update for all of them: each setParam starts from the same URL, so
+  // calling it per filter would keep only the last removal. The limit stays.
+  const clearFilters = () => {
+    const next = new URLSearchParams(params);
+    for (const k of ['objective', 'agent', 'kind', 'bounds_violation', 'since']) next.delete(k);
+    setParams(next, { replace: true });
+  };
+
   return (
     <>
       <h1>Audit Log</h1>
@@ -131,6 +139,10 @@ export function AuditPage() {
             />
             <span style={{ marginLeft: 6 }}>violations only</span>
           </label>
+          {/* A since that is not applied counts too: it is still in the field. */}
+          {(filtered || since !== '') && (
+            <button type="button" style={{ alignSelf: 'flex-end' }} onClick={clearFilters}>Clear filters</button>
+          )}
         </div>
         {/* Not a live region: it changes on each key while a timestamp is typed. */}
         {sinceIgnored && (

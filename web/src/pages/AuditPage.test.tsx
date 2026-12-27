@@ -171,6 +171,33 @@ describe('AuditPage', () => {
     expect(document.getElementById('audit-since-hint')).not.toBeInTheDocument();
   });
 
+  it('clears every filter at once and keeps the limit', async () => {
+    get.mockResolvedValue([]);
+
+    const url = '/audit?objective=o&agent=a&kind=rejection&bounds_violation=true&since=2026-06-01T00%3A00%3A00Z&limit=20';
+    render(<MemoryRouter initialEntries={[url]}><AuditPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith('/audit?limit=20'));
+    expect(screen.getByPlaceholderText('objective ID')).toHaveValue('');
+    expect(screen.getByPlaceholderText('agent ID')).toHaveValue('');
+    expect(screen.getByRole('combobox')).toHaveValue('');
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(screen.getByPlaceholderText('2026-06-01T00:00:00Z')).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+  });
+
+  it('offers to clear a since that is not applied, but not a limit alone', async () => {
+    get.mockResolvedValue([]);
+
+    render(<MemoryRouter initialEntries={['/audit?since=2026-06-01&limit=20']}><AuditPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+    expect(screen.getByPlaceholderText('2026-06-01T00:00:00Z')).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+    expect(await screen.findByText(/No audit events yet/)).toBeInTheDocument();
+  });
+
   it('ignores an answer for an older filter that arrives late', async () => {
     const event = (id: string) => ({ id, kind: 'approval', created_at: '2026-10-01T10:00:00Z', payload_json: '' });
     let answerOld: (v: unknown) => void = () => {};
