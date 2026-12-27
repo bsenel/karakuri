@@ -698,12 +698,18 @@ func (g *GitHub) do(ctx context.Context, method, path string, body any, out any)
 	}
 	defer resp.Body.Close()
 
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, readErr := io.ReadAll(resp.Body)
 	if resp.StatusCode >= 400 {
 		return fmt.Errorf("github: %s %s -> %d: %s", method, path, resp.StatusCode, string(respBody))
 	}
-	if out == nil || len(respBody) == 0 {
+	// The status alone answers a call that wants nothing from the body.
+	if out == nil {
 		return nil
 	}
+	if readErr != nil {
+		// %w: a deadline that cut a sent write's reply must reach the caller.
+		return fmt.Errorf("github: %s %s -> %d: read reply: %w", method, path, resp.StatusCode, readErr)
+	}
+	// An empty body is an error here, not a zero value read as an answer.
 	return json.Unmarshal(respBody, out)
 }

@@ -8049,9 +8049,10 @@ retry rule was added.
 
 *Not verified.* No real write was cut against GitHub, Linear, Slack, a coding
 agent or an MCP server, and no running deployment was observed: the evidence is
-tests with fakes. A 5xx answer, a reply that cannot be read and a broken stream
-are not marked unknown, although they can leave a write unknown. A connection
-that never opened may be marked unknown. Karakuri's own push after a delegated
+tests with fakes. A 5xx answer, a reply that cannot be read or parsed and a
+broken stream are not marked unknown unless a deadline or cancellation ended the
+call, although they can leave a write unknown. A connection that never opened
+may be marked unknown. Karakuri's own push after a delegated
 run (`push_check.go`), cut by its context, is not marked. An MCP call whose
 context ends while it waits for another call on the same instance is marked
 unknown although it was not sent.
