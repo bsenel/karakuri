@@ -616,6 +616,13 @@ func (s *GORMStorage) SaveToolEvent(ctx context.Context, e ToolEvent) error {
 	if kind == "" {
 		kind = ToolEventExecute
 	}
+	// Stored in UTC because SQLite compares datetimes as text: an offset would
+	// be selected, ordered and pruned by its digits. Stamped here when zero, as
+	// the insert would otherwise stamp it in the host's zone.
+	if e.CreatedAt.IsZero() {
+		e.CreatedAt = time.Now()
+	}
+	e.CreatedAt = e.CreatedAt.UTC()
 	return s.db.WithContext(ctx).Save(&schema.ToolEventModel{
 		ID: e.ID, ObjectiveID: e.ObjectiveID, AgentID: e.AgentID, Capability: e.Capability,
 		Adapter: e.Adapter, Success: e.Success, Confidence: e.Confidence, PayloadJSON: e.PayloadJSON,
