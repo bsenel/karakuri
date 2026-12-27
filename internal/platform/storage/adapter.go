@@ -248,6 +248,26 @@ type ToolEventFilter struct {
 	Limit           int        // 0 = no cap (caller should usually set this)
 }
 
+// ToolEventCountFilter narrows a count of the audit log.
+//
+// The embedded fields narrow as they do for ListToolEvents. OldestFirst and
+// Limit are ignored: a count covers every matching row.
+type ToolEventCountFilter struct {
+	ToolEventFilter
+
+	// NoEscalationReason keeps only rows whose escalation reason is empty.
+	NoEscalationReason bool
+	// CreatedAtUntil counts events at or before this time (inclusive).
+	CreatedAtUntil *time.Time
+}
+
+// ToolEventCount is how many audit rows share a capability and an outcome.
+type ToolEventCount struct {
+	Capability string
+	Success    bool
+	Count      int
+}
+
 // Worktree is the storage DTO for worktree records.
 type Worktree struct {
 	TaskID      string
@@ -310,6 +330,10 @@ type StorageAdapter interface {
 	// Tool events
 	SaveToolEvent(ctx context.Context, e ToolEvent) error
 	ListToolEvents(ctx context.Context, f ToolEventFilter) ([]ToolEvent, error)
+
+	// CountToolEvents counts audit rows in the database, one entry for each
+	// capability and success that has rows, without reading their payloads.
+	CountToolEvents(ctx context.Context, f ToolEventCountFilter) ([]ToolEventCount, error)
 
 	// GetToolEvent returns one audit row by ID, for a detail view reached by
 	// link rather than by scrolling.

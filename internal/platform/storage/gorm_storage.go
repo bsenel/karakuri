@@ -696,6 +696,11 @@ func (s *GORMStorage) ListToolEvents(ctx context.Context, f ToolEventFilter) ([]
 	return out, nil
 }
 
+// CountToolEvents is not implemented yet (EB-015).
+func (s *GORMStorage) CountToolEvents(context.Context, ToolEventCountFilter) ([]ToolEventCount, error) {
+	return nil, errors.New("CountToolEvents: not implemented")
+}
+
 // GetToolEvent returns one audit row by ID.
 //
 // The list endpoint could have answered this with a filter, and deliberately
