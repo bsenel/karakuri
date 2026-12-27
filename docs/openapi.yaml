@@ -2345,6 +2345,81 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RateLimitError'
+  /cost/calls:
+    get:
+      operationId: getModelCallSums
+      tags:
+      - quota
+      summary: The server's model calls summed by kind
+      description: |
+        One row per kind of call, sorted by kind, and a total. A token type that
+        no call reported has a null sum, never 0; unknown_calls counts the calls
+        that did not report it. Only calls of objectives of twins the caller may
+        read are counted. A call without an objective is counted only for a
+        caller whose read is not narrowed to some twins.
+      x-karakuri-permission: cost:read
+      parameters:
+      - name: since
+        in: query
+        required: false
+        description: Start, RFC 3339; inclusive.
+        schema:
+          type: string
+      - name: until
+        in: query
+        required: false
+        description: End, RFC 3339; exclusive.
+        schema:
+          type: string
+      - name: objective
+        in: query
+        required: false
+        description: Only this objective's calls.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Sums by kind and in total.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelCallReport'
+        '400':
+          description: 'Bad request: the body or a parameter could not be read.'
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid credential.
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The principal lacks the permission.
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Over the caller's rate or quota limit.
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimitError'
   /domains:
     get:
       operationId: listDomains
@@ -7221,6 +7296,68 @@ components:
           type: array
         twin_id:
           type: string
+      type: object
+    ModelCallReport:
+      additionalProperties: false
+      properties:
+        kinds:
+          items:
+            $ref: '#/components/schemas/ModelCallSum'
+          nullable: true
+          type: array
+        total:
+          $ref: '#/components/schemas/ModelCallTotals'
+      type: object
+    ModelCallSum:
+      additionalProperties: false
+      properties:
+        cache_read_tokens:
+          $ref: '#/components/schemas/ModelCallTokenSum'
+        cache_write_tokens:
+          $ref: '#/components/schemas/ModelCallTokenSum'
+        calls:
+          type: integer
+        failed:
+          type: integer
+        input_tokens:
+          $ref: '#/components/schemas/ModelCallTokenSum'
+        kind:
+          type: string
+        output_tokens:
+          $ref: '#/components/schemas/ModelCallTokenSum'
+        system_bytes:
+          type: integer
+        user_bytes:
+          type: integer
+      type: object
+    ModelCallTokenSum:
+      additionalProperties: false
+      properties:
+        sum:
+          nullable: true
+          type: integer
+        unknown_calls:
+          type: integer
+      type: object
+    ModelCallTotals:
+      additionalProperties: false
+      properties:
+        cache_read_tokens:
+          $ref: '#/components/schemas/ModelCallTokenSum'
+        cache_write_tokens:
+          $ref: '#/components/schemas/ModelCallTokenSum'
+        calls:
+          type: integer
+        failed:
+          type: integer
+        input_tokens:
+          $ref: '#/components/schemas/ModelCallTokenSum'
+        output_tokens:
+          $ref: '#/components/schemas/ModelCallTokenSum'
+        system_bytes:
+          type: integer
+        user_bytes:
+          type: integer
       type: object
     NotReachedRun:
       additionalProperties: false

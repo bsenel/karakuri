@@ -285,6 +285,8 @@ type Worktree struct {
 type StorageAdapter interface {
 	// Model calls (Phase 54 step 1a)
 	RecordModelCall(ctx context.Context, record coreagent.ModelCallRecord) error
+	// SumModelCalls returns one row per kind, sorted by kind.
+	SumModelCalls(ctx context.Context, filter coreagent.ModelCallFilter) ([]coreagent.ModelCallSum, error)
 
 	// Blobs (VFS)
 	SaveBlob(ctx context.Context, sha string, content []byte, meta vfs.BlobMetadata) error

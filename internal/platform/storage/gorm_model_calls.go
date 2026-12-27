@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 
 	coreagent "github.com/bsenel/karakuri/internal/core/agent"
 	"github.com/bsenel/karakuri/internal/platform/db/schema"
@@ -18,4 +19,9 @@ func (s *GORMStorage) RecordModelCall(ctx context.Context, r coreagent.ModelCall
 		CacheWriteTokens: r.CacheWriteTokens, OutputTokens: r.OutputTokens,
 		Failed: r.Failed, CreatedAt: r.At.UTC(),
 	}).Error
+}
+
+// SumModelCalls adds the records up by kind. Not written yet.
+func (s *GORMStorage) SumModelCalls(context.Context, coreagent.ModelCallFilter) ([]coreagent.ModelCallSum, error) {
+	return nil, errors.New("sum model calls: not implemented")
 }

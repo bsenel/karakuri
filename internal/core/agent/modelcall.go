@@ -41,3 +41,47 @@ type ModelCallRecord struct {
 	Failed           bool
 	At               time.Time
 }
+
+// ModelCallFilter says which records a sum adds up.
+type ModelCallFilter struct {
+	// Since is inclusive and Until exclusive; a zero time does not bound.
+	Since time.Time
+	Until time.Time
+	// ObjectiveID keeps one objective's calls. Empty keeps all.
+	ObjectiveID string
+	// ObjectiveIDs is what the caller may see. Nil does not narrow, so records
+	// without an objective are counted; an empty set matches nothing.
+	ObjectiveIDs []string
+}
+
+// ModelCallTokenSum is one token type over many calls.
+type ModelCallTokenSum struct {
+	// Sum adds the reported counts. It is nil when no call reported one.
+	Sum          *int64 `json:"sum"`
+	UnknownCalls int64  `json:"unknown_calls"`
+}
+
+// ModelCallTotals is what a set of calls adds up to.
+type ModelCallTotals struct {
+	Calls            int64             `json:"calls"`
+	Failed           int64             `json:"failed"`
+	SystemBytes      int64             `json:"system_bytes"`
+	UserBytes        int64             `json:"user_bytes"`
+	InputTokens      ModelCallTokenSum `json:"input_tokens"`
+	CacheReadTokens  ModelCallTokenSum `json:"cache_read_tokens"`
+	CacheWriteTokens ModelCallTokenSum `json:"cache_write_tokens"`
+	OutputTokens     ModelCallTokenSum `json:"output_tokens"`
+}
+
+// ModelCallSum is the totals of one kind of call.
+type ModelCallSum struct {
+	Kind string `json:"kind"`
+	ModelCallTotals
+}
+
+// ModelCallReport is the sum of the records: one row per kind, sorted by kind,
+// and their total.
+type ModelCallReport struct {
+	Kinds []ModelCallSum  `json:"kinds"`
+	Total ModelCallTotals `json:"total"`
+}
