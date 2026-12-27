@@ -58,7 +58,7 @@ loses its binding, so list all the slots to keep. <twin-id> is an ID shown by
 			bindings := map[string]string{}
 			for _, pair := range set {
 				k, v, ok := strings.Cut(pair, "=")
-				if !ok || k == "" {
+				if !ok || k == "" || strings.TrimSpace(v) == "" {
 					return fmt.Errorf("invalid --set %q: expected slot=instance, e.g. --set versioncontrol=acme_github\nRun 'krk twin bindings %s' without --set to see the current bindings", pair, args[0])
 				}
 				bindings[k] = v
