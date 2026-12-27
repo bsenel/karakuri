@@ -878,7 +878,11 @@ func (s *Service) recordEscalatedEnd(
 		}
 		o.CriteriaMet = ls.CriteriaMet
 		o.Converged = metRequired(ls)
-		o.Decision = choice
+		// A loop can stop at more than one checkpoint and then holds the last,
+		// so the row takes the one this choice answered.
+		if choice != "" {
+			o.CheckpointID, o.Decision = ls.CheckpointID, choice
+		}
 		o.EndedAt = now
 		if err := s.store.SaveReconcileOutcome(ctx, o); err != nil {
 			slog.Warn("could not record how an escalated pass ended",

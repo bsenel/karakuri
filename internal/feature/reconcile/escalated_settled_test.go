@@ -133,6 +133,75 @@ func TestTheEscalatedRowRecordsHowTheLoopEnded(t *testing.T) {
 	}
 }
 
+// A loop can stop at more than one checkpoint. It then holds the last one, and
+// the row must show that checkpoint beside its choice.
+func TestTheEscalatedRowShowsTheCheckpointItsDecisionAnswered(t *testing.T) {
+	f := newFixture(t, Config{})
+	obj, before, _ := escalatedPass(t, f)
+	ctx := context.Background()
+	second, err := featurecp.NewService(f.store, event.NewHub()).Create(
+		ctx, obj.ID, obj.TwinID, "authority_exceeded", "wants to merge again",
+		[]string{"approve", "reject"}, featurecp.CreateOptions{})
+	if err != nil {
+		t.Fatalf("create checkpoint: %v", err)
+	}
+	ls, err := f.store.GetLoopState(ctx, before.LoopID)
+	if err != nil {
+		t.Fatalf("get loop state: %v", err)
+	}
+	ls.CheckpointID = second.ID
+	if err := f.store.SaveLoopState(ctx, ls); err != nil {
+		t.Fatalf("save loop state: %v", err)
+	}
+	answerAndFinish(t, f, before.LoopID, second.ID, "approve", 1)
+
+	f.clock = f.clock.Add(6 * time.Minute)
+	f.pass(t, obj.ID, "")
+
+	row := onlyRow(t, f, obj, before.LoopID)
+	if row.CheckpointID != second.ID || row.Decision != "approve" {
+		t.Errorf("checkpoint = %q decision = %q, want %q and approve", row.CheckpointID, row.Decision, second.ID)
+	}
+}
+
+// A checkpoint answered before the supervisor saw the loop wait leaves the
+// finished loop holding its ID. That is not an escalation, and a failed pass
+// names the checkpoint.
+func TestAFinishedLoopWithACheckpointIsNotRecordedAsEscalated(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		status    objective.ObjectiveStatus
+		score     float64
+		converged bool
+		wantError string
+	}{
+		{"converged", objective.StatusCompleted, 1, true, ""},
+		{"failed", objective.StatusFailed, 0, false, "loop ended failed after checkpoint cp-answered"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t, Config{})
+			obj := declareClimber(t, f)
+			f.loops.checkpoint = "cp-answered"
+			f.loops.status, f.loops.criteriaMet = tc.status, tc.score
+
+			f.pass(t, obj.ID, reconcile.TriggerManual)
+
+			history, err := f.svc.History(context.Background(), obj.ID, 50)
+			if err != nil || len(history) != 1 {
+				t.Fatalf("history = %+v, %v; want one row", history, err)
+			}
+			row := history[0]
+			if row.Escalated || row.Converged != tc.converged || row.Error != tc.wantError ||
+				row.CheckpointID != "cp-answered" {
+				t.Errorf("row = %+v", row)
+			}
+			if st := f.state(t, obj.ID); st.ActiveLoopID != "" || st.Phase == reconcile.PhaseWaiting {
+				t.Errorf("state = %+v, want nothing waiting", st)
+			}
+		})
+	}
+}
+
 func TestALoopStillWaitingLeavesTheRowUnchanged(t *testing.T) {
 	f := newFixture(t, Config{})
 	obj, before, _ := escalatedPass(t, f)

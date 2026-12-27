@@ -100,10 +100,16 @@ func (r *realLoops) last(t *testing.T) coreloop.Request {
 
 func useRealLoop(t *testing.T, f *fixture) *realLoops {
 	t.Helper()
+	return useRealLoopPlanning(t, f, remedyPlanner{})
+}
+
+// useRealLoopPlanning is useRealLoop with the planner the test gives.
+func useRealLoopPlanning(t *testing.T, f *fixture, planner llm.ProviderAdapter) *realLoops {
+	t.Helper()
 	hub := event.NewHub()
 	otel := observability.NewOTel(nil)
 	providers := llm.NewRegistry(nil)
-	providers.Register(remedyPlanner{})
+	providers.Register(planner)
 	envReg := environment.NewRegistry()
 	if err := envReg.Register(environment.Factory{
 		EnvID: "test.env.ok", Domain: "test",
