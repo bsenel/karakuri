@@ -116,7 +116,12 @@ export function ArtifactsPage() {
           {items.map((a) => (
             <tr key={a.sha}>
               <td className="mono small">
-                <code>{a.sha.slice(0, 16)}…</code>{' '}
+                {/* krk takes the whole SHA. A summary is reached by keyboard and
+                    screen reader, unlike a title attribute. */}
+                <details>
+                  <summary><code>{a.sha.slice(0, 16)}…</code></summary>
+                  <code style={{ wordBreak: 'break-all' }}>{a.sha}</code>
+                </details>
                 {/* "A" alone names nothing out of context; the name says which
                     artifact goes into which side of the diff below. */}
                 <button onClick={() => changeSha(setSha1, sha1, a.sha)} className="small" aria-label={`Use ${a.sha.slice(0, 16)} as SHA A`}>A</button>{' '}

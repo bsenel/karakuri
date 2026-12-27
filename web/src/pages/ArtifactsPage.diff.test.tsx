@@ -85,4 +85,16 @@ describe('ArtifactsPage diff', () => {
     await act(async () => answer({ diff: '+old pair' }));
     expect(screen.queryByText('+old pair')).not.toBeInTheDocument();
   });
+
+  it('gives the full SHA behind the shortened one', async () => {
+    const sha = 'abcdef0123456789abcdef';
+    get.mockResolvedValue([
+      { sha, objective_id: 'obj-1', agent_id: 'agent-1', created_at: '2026-03-04T12:00:00Z' },
+    ]);
+
+    render(<ArtifactsPage />);
+    const summary = (await screen.findByText('abcdef0123456789…')).closest('summary');
+    expect(summary).not.toBeNull();
+    expect(screen.getByText(sha).closest('details')).toBe(summary?.parentElement);
+  });
 });
