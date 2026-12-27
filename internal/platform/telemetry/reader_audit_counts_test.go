@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	corecheckpoint "github.com/bsenel/karakuri/internal/core/checkpoint"
 	coretelemetry "github.com/bsenel/karakuri/internal/core/telemetry"
 	"github.com/bsenel/karakuri/internal/platform/storage"
 )
@@ -55,6 +56,10 @@ func seedAudit(t *testing.T, r *Reader, store storage.StorageAdapter) {
 	terminal := row("obj-a", storage.ToolEventRejection, inside)
 	terminal.EscalationReason = "rejected_at_checkpoint"
 	save(3, terminal)
+	// A quota question that expired is nobody's rejection.
+	expired := row("obj-a", storage.ToolEventRejection, inside)
+	expired.EscalationReason = corecheckpoint.ReasonQuotaUnanswered
+	save(1, expired)
 
 	// Three failures make a bottleneck; the third is stamped at the
 	// snapshot's own time.

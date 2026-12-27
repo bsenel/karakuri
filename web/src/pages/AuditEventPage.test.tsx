@@ -78,6 +78,23 @@ describe('AuditEventPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('does not call an expired quota question escalated or approved', async () => {
+    get.mockResolvedValue({
+      ...auditEvent,
+      kind: 'rejection',
+      success: false,
+      escalation_reason: 'quota_question_expired',
+      approver: 'system:timeout',
+    });
+
+    renderPage();
+    const details = await screen.findByRole('region', { name: 'Audit event details' });
+    expect(details).toHaveTextContent('Closed becausequota_question_expired');
+    expect(details).toHaveTextContent('Closed bysystem:timeout');
+    expect(details).not.toHaveTextContent('Escalated because');
+    expect(details).not.toHaveTextContent('Approved by');
+  });
+
   it('names the region that holds the event details', async () => {
     get.mockResolvedValue(auditEvent);
 
