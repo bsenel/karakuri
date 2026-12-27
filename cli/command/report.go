@@ -322,7 +322,7 @@ func reportSendCmd() *cobra.Command {
 		Example: `  # Find the schedule's ID, then send its digest.
   krk report list
   krk report send <id>`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "digest schedule ID", "krk report list"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			data, status, err := api.Post("/reports/"+args[0]+"/send", map[string]any{})
 			if err != nil {
@@ -347,7 +347,7 @@ func reportDeleteCmd() *cobra.Command {
 		Example: `  # Find the schedule's ID, then delete it.
   krk report list
   krk report delete <id>`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "digest schedule ID", "krk report list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Delete("/reports/" + args[0])
 			if err != nil {

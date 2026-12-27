@@ -72,7 +72,7 @@ is reformatted, and on a terminal control characters other than newline and tab
 are shown escaped.`,
 		Example: `  # The SHA is the one printed by "krk artifact list"
   krk artifact get <sha>`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "artifact SHA", "krk artifact list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Get("/artifacts/" + args[0])
 			if err != nil {
@@ -92,7 +92,7 @@ func artifactDiffCmd() *cobra.Command {
 		Short: "Diff two artifacts",
 		Example: `  # Compare two artifacts by the SHAs printed by "krk artifact list"
   krk artifact diff <sha-a> <sha-b>`,
-		Args: cobra.ExactArgs(2),
+		Args: idArgs(2, "artifact SHA", "krk artifact list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Get("/artifacts/" + args[0] + "/diff/" + args[1])
 			if err != nil {

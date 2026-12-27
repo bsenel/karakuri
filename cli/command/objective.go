@@ -142,7 +142,7 @@ func objectiveGetCmd() *cobra.Command {
 		Short:   "Get an objective by ID",
 		Long:    "Get an objective by ID. krk objective list shows each objective's ID,\nand krk objective create prints the ID of the one it creates.",
 		Example: `  krk objective get obj_123`,
-		Args:    cobra.ExactArgs(1),
+		Args:    idArgs(1, "objective ID", "krk objective list"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			data, status, err := api.Get("/objectives/" + args[0])
 			if err != nil {
@@ -198,7 +198,7 @@ func objectiveCriteriaCmd() *cobra.Command {
 			"each one in. Required criteria are the gate; required: false criteria are\n" +
 			"printed apart as progress. krk objective list shows each objective's ID.",
 		Example: `  krk objective criteria obj_123`,
-		Args:    cobra.ExactArgs(1),
+		Args:    idArgs(1, "objective ID", "krk objective list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Get("/objectives/" + args[0])
 			if err != nil {
