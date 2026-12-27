@@ -20,6 +20,7 @@ observability:
       formats:
         metrics: ndjson
         logs: ndjson
+        spans: ndjson # ndjson | json
       rotation:
         max_size_mb: 100
         max_age_days: 30
