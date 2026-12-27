@@ -277,6 +277,10 @@ provider has not reported them.`,
 			}
 			path := fmt.Sprintf("/objectives/%s/reconcile?limit=%d", args[0], limit)
 			data, status, err := api.Get(path)
+			// The client has already named `krk objective list` on a 404.
+			if err != nil && status == http.StatusNotFound {
+				return fmt.Errorf("%w\nIf the objective exists but is not standing, `krk objective standing %s` makes it so", err, args[0])
+			}
 			if err != nil {
 				return err
 			}

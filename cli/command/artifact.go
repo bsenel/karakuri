@@ -99,7 +99,7 @@ func artifactDiffCmd() *cobra.Command {
 				return err
 			}
 			if status >= http.StatusBadRequest {
-				return fmt.Errorf("diff artifacts %s and %s: %s", args[0], args[1], refusal(data, status))
+				return refused(fmt.Sprintf("diff artifacts %s and %s", args[0], args[1]), data, status, "`krk artifact list` shows each artifact's SHA")
 			}
 			return printDiff(c, data)
 		},
