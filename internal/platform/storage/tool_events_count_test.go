@@ -190,3 +190,28 @@ func TestCountToolEventsGroupsWithoutReadingPayloads(t *testing.T) {
 		}
 	}
 }
+
+// A row stored with another zone's offset would sort by its digits in SQLite,
+// and a bound would drop or keep it wrongly. That includes a row saved with no
+// time of its own, which is stamped on the way in.
+func TestCountToolEventsUntilKeepsRowsSavedInAnotherZone(t *testing.T) {
+	local := time.Local
+	time.Local = time.FixedZone("east", 5*60*60)
+	t.Cleanup(func() { time.Local = local })
+
+	s, _ := newStoreWithDB(t)
+	for _, r := range []storage.ToolEvent{
+		{ID: "stamped-on-save"},
+		{ID: "stamped-east", CreatedAt: time.Now().Add(-time.Minute).In(time.Local)},
+	} {
+		if err := s.SaveToolEvent(context.Background(), r); err != nil {
+			t.Fatalf("save %s: %v", r.ID, err)
+		}
+	}
+
+	until := time.Now().Add(time.Minute).UTC()
+	got := countedGroups(t, s, storage.ToolEventCountFilter{CreatedAtUntil: &until})
+	if totalCount(got) != 2 {
+		t.Errorf("counted rows = %d, want 2", totalCount(got))
+	}
+}

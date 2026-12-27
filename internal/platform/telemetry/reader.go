@@ -164,43 +164,34 @@ func (r *Reader) Snapshot(ctx context.Context, q coretelemetry.Query) (coretelem
 // by a stop carries "closed_by_stop" for the same reason: nobody judged its
 // plan (Phase 37 step 5).
 func (r *Reader) readAudit(ctx context.Context, snap *coretelemetry.Snapshot, scope []string, since, until time.Time) {
-	count := func(kind string, decisionsOnly bool) int {
-		events, err := r.store.ListToolEvents(ctx, storage.ToolEventFilter{
-			Kind: kind, ObjectiveIDs: scope, CreatedAtSince: &since, Limit: 5000,
+	// A kind that cannot be read counts nothing.
+	counts := func(kind string, decisionsOnly bool) []storage.ToolEventCount {
+		rows, err := r.store.CountToolEvents(ctx, storage.ToolEventCountFilter{
+			ToolEventFilter:    storage.ToolEventFilter{Kind: kind, ObjectiveIDs: scope, CreatedAtSince: &since},
+			NoEscalationReason: decisionsOnly,
+			CreatedAtUntil:     &until,
 		})
 		if err != nil {
-			return 0
+			return nil
 		}
+		return rows
+	}
+	total := func(kind string, decisionsOnly bool) int {
 		n := 0
-		for _, e := range events {
-			if e.CreatedAt.After(until) {
-				continue
-			}
-			if decisionsOnly && e.EscalationReason != "" {
-				continue
-			}
-			n++
+		for _, c := range counts(kind, decisionsOnly) {
+			n += c.Count
 		}
 		return n
 	}
-	snap.Escalation.Escalations = count(storage.ToolEventEscalation, false)
-	snap.Escalation.Approvals = count(storage.ToolEventApproval, false)
-	snap.Escalation.Rejections = count(storage.ToolEventRejection, true)
+	snap.Escalation.Escalations = total(storage.ToolEventEscalation, false)
+	snap.Escalation.Approvals = total(storage.ToolEventApproval, false)
+	snap.Escalation.Rejections = total(storage.ToolEventRejection, true)
 
-	executes, err := r.store.ListToolEvents(ctx, storage.ToolEventFilter{
-		Kind: storage.ToolEventExecute, ObjectiveIDs: scope, CreatedAtSince: &since, Limit: 5000,
-	})
-	if err != nil {
-		return
-	}
 	failingCap := map[string]int{}
-	for _, e := range executes {
-		if e.CreatedAt.After(until) {
-			continue
-		}
-		snap.Work.Actions++
-		if !e.Success && e.Capability != "" {
-			failingCap[e.Capability]++
+	for _, c := range counts(storage.ToolEventExecute, false) {
+		snap.Work.Actions += c.Count
+		if !c.Success && c.Capability != "" {
+			failingCap[c.Capability] += c.Count
 		}
 	}
 	for capID, n := range failingCap {
