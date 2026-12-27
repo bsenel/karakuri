@@ -172,7 +172,11 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 	// a small cap and retry; if it refuses again, end the iteration with a
 	// reason that names the limit instead of a placeholder to approve.
 	var p plan
+	// refused is the first refusal, kept for the reset it may name (EB-012):
+	// the retry can end without naming one.
+	var refused *coreerrors.ProviderRateLimitError
 	if errors.Is(err, coreerrors.ErrProviderRateLimited) {
+		errors.As(err, &refused)
 		slog.Warn("model provider rate limited; retrying once",
 			"loop", sc.loopID, "objective", string(sc.obj.ID), "err", err)
 		sc.waitBeforeRetry(callCtx, rateLimitWait(err))
@@ -180,14 +184,12 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 			output, err = sc.agent.Run(callCtx, input)
 			if errors.Is(err, coreerrors.ErrProviderRateLimited) {
 				p.end(fmt.Errorf("model provider rate limit: %w", err))
-				// The reset the provider named goes on the run's row, where
-				// reconcile reads it (EB-012). The run still ends errored, not
-				// waiting_for_quota: outOfQuota stays unset.
-				var quota *coreerrors.ProviderRateLimitError
-				if errors.As(err, &quota) && sc.state != nil {
-					sc.state.mu.Lock()
-					sc.state.retryAfter = max(sc.state.retryAfter, quota.RetryAfter)
-					sc.state.mu.Unlock()
+				// The run still ends errored, not waiting_for_quota:
+				// outOfQuota stays unset.
+				sc.keepReset(refused)
+				var again *coreerrors.ProviderRateLimitError
+				if errors.As(err, &again) {
+					sc.keepReset(again)
 				}
 			}
 		}
@@ -195,8 +197,18 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 	// The error of a cut call is whatever the adapter made of it (a CLI
 	// reports a killed process), so the context says whether it was cut.
 	if err != nil && p.endReason == "" && reasonDeadlineHit(callCtx) {
-		p.end(sc.reasonDeadlineError())
+		if refused != nil && refused.RetryAfter > 0 {
+			// Reconcile defers by the reset only when the run's error
+			// names the rate limit, so this one names both.
+			p.end(fmt.Errorf("model provider rate limit: %w; %w", refused, sc.reasonDeadlineError()))
+			sc.keepReset(refused)
+		} else {
+			p.end(sc.reasonDeadlineError())
+		}
 	}
+	// A retry that fails any other way leaves the pass going on with the
+	// placeholder below. No reset is stored for it: reconcile would not read
+	// one from a run that did not end on the limit.
 
 	if err == nil {
 		// 4. Try to parse output as JSON plan. Tolerates Markdown code
@@ -310,6 +322,18 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 	})
 
 	return p
+}
+
+// keepReset puts the reset a refusal named on the run's row, where reconcile
+// reads it (EB-012). The later of two wins, and one that names none changes
+// nothing.
+func (sc *stepContext) keepReset(refusal *coreerrors.ProviderRateLimitError) {
+	if refusal == nil || sc.state == nil {
+		return
+	}
+	sc.state.mu.Lock()
+	defer sc.state.mu.Unlock()
+	sc.state.retryAfter = max(sc.state.retryAfter, refusal.RetryAfter)
 }
 
 // end marks p as an iteration that ends without a plan because of err.
