@@ -50,6 +50,13 @@ export function HealthPage() {
     bySlot.set(a.slot, cur);
   }
 
+  // "down" is not a failed connection: the server only reports whether it set up
+  // a way to call each provider (an API key or a command-line tool).
+  const down = Object.entries(h.providers ?? {}).filter(([, ok]) => !ok).map(([name]) => name);
+  // These two are never up: they run as CLI agents, not as providers.
+  const agentOnly = down.filter((n) => n === 'cursor' || n === 'copilot');
+  const unset = down.filter((n) => !agentOnly.includes(n));
+
   return (
     <>
       <h1>Health</h1>
@@ -69,6 +76,18 @@ export function HealthPage() {
           <span key={name} className={`pill ${ok ? 'green' : ''}`}>{name}: {ok ? 'up' : 'down'}</span>
         ))}
       </div>
+      {unset.length > 0 && (
+        <p className="muted">
+          Down: {unset.join(', ')}. The server has no API key or command-line tool for it. Set
+          one in the server's environment, then restart the server.
+        </p>
+      )}
+      {agentOnly.length > 0 && (
+        <p className="muted">
+          Always down here: {agentOnly.join(', ')}. They work only as CLI agents
+          (tools.cli_agents in the server's configuration).
+        </p>
+      )}
       {/* A bare heading over nothing reads as a page still loading. */}
       {Object.keys(h.providers ?? {}).length === 0 && (
         <p className="muted">No providers are configured.</p>
