@@ -45,6 +45,8 @@ export function AuditPage() {
   const limit = params.get('limit') ?? '100';
   const appliedSince = isRFC3339(since) ? since : '';
   const sinceIgnored = since !== '' && appliedSince === '';
+  // The server takes 100 for a limit that is not a positive whole number.
+  const limitInUse = /^\+?\d+$/.test(limit) && Number(limit) > 0 ? Number(limit) : 100;
   // Limit is not a filter: on its own it never hides every event.
   const filtered = Boolean(objective || agent || kind || violationsOnly || appliedSince);
 
@@ -162,6 +164,13 @@ export function AuditPage() {
       )}
       {/* A live region: text that appears on its own is silent to a screen reader. */}
       {loading && <p className="muted small" role="status" style={{ marginTop: 12 }}>Loading…</p>}
+
+      {/* A full page is not the whole log; the server does not say how much is left. */}
+      {!loading && events.length === limitInUse && (
+        <p className="muted small" role="status" style={{ marginTop: 12 }}>
+          Only {limitInUse} {limitInUse === 1 ? 'event is' : 'events are'} shown; there may be more. A filter narrows them.
+        </p>
+      )}
 
       {/* A named region, as TwinsPage names its table, so a screen reader can jump to the events. */}
       <section className="col" aria-label="Audit events" style={{ marginTop: 16 }}>

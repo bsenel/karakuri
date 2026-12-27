@@ -198,6 +198,26 @@ describe('AuditPage', () => {
     expect(await screen.findByText(/No audit events yet/)).toBeInTheDocument();
   });
 
+  it('says that a full page may not be the whole log', async () => {
+    const event = (id: string) => ({ id, kind: 'approval', created_at: '2026-10-01T10:00:00Z', payload_json: '' });
+    get.mockResolvedValue([event('ev-1'), event('ev-2')]);
+
+    render(<MemoryRouter initialEntries={['/audit?limit=2']}><AuditPage /></MemoryRouter>);
+    expect(
+      await screen.findByText('Only 2 events are shown; there may be more. A filter narrows them.'),
+    ).toHaveAttribute('role', 'status');
+  });
+
+  it('says nothing about a limit when the page is not full', async () => {
+    get.mockResolvedValue([
+      { id: 'ev-1', kind: 'approval', created_at: '2026-10-01T10:00:00Z', payload_json: '' },
+    ]);
+
+    renderPage();
+    await screen.findByRole('button', { name: /ev-1/ });
+    expect(screen.queryByText(/there may be more/)).not.toBeInTheDocument();
+  });
+
   it('ignores an answer for an older filter that arrives late', async () => {
     const event = (id: string) => ({ id, kind: 'approval', created_at: '2026-10-01T10:00:00Z', payload_json: '' });
     let answerOld: (v: unknown) => void = () => {};
