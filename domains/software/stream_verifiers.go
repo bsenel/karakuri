@@ -248,7 +248,7 @@ func (e *gitEnv) verifyCIGreen(ctx context.Context, repo, branch string, params 
 // check, or no green one, is inconclusive. mark_ready tries it on this forge's
 // own pull requests when a pull request changes this file (Phase 44 step 5).
 func ciGreenState(checks []versioncontrol.CheckRun) objective.CriterionState {
-	failing, pending, notRun, _, green := sortChecks(latestRuns(checks))
+	failing, pending, notRun, _, green := sortChecks(versioncontrol.LatestRuns(checks))
 	switch {
 	case len(failing) > 0:
 		return objective.CriterionNotMet
@@ -278,30 +278,8 @@ func (e *gitEnv) headChecks(ctx context.Context, repo, headSHA string) (failing,
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
-	failing, pending, notRun, nonBlocking, green = sortChecks(latestRuns(atHead(checks, headSHA)))
+	failing, pending, notRun, nonBlocking, green = sortChecks(versioncontrol.LatestRuns(atHead(checks, headSHA)))
 	return failing, pending, notRun, nonBlocking, green, nil
-}
-
-// latestRuns keeps the latest run of each check by name. The forge lists every
-// run on a commit, so a run that a newer one superseded, often cancelled when a
-// pull request is edited, would otherwise speak for the check.
-func latestRuns(checks []versioncontrol.CheckRun) []versioncontrol.CheckRun {
-	latest := make(map[string]int, len(checks))
-	var order []string
-	for i, c := range checks {
-		j, seen := latest[c.Name]
-		if !seen {
-			order = append(order, c.Name)
-		}
-		if !seen || c.ID > checks[j].ID {
-			latest[c.Name] = i
-		}
-	}
-	out := make([]versioncontrol.CheckRun, 0, len(order))
-	for _, name := range order {
-		out = append(out, checks[latest[name]])
-	}
-	return out
 }
 
 // sortChecks splits checks by what they say: failed, still running, completed
