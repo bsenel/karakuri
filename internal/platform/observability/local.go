@@ -45,10 +45,16 @@ func (l *LocalFileExporter) WithRotation(maxSizeMB, maxAgeDays int) *LocalFileEx
 func (l *LocalFileExporter) Name() string { return "local" }
 
 func (l *LocalFileExporter) ExportMetrics(ctx context.Context, records []MetricRecord) error {
+	if len(records) == 0 {
+		return nil
+	}
 	return l.write(ctx, "metrics", l.metricsFormat, records)
 }
 
 func (l *LocalFileExporter) ExportLogs(ctx context.Context, records []LogRecord) error {
+	if len(records) == 0 {
+		return nil
+	}
 	return l.write(ctx, "logs", l.logsFormat, records)
 }
 

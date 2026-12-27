@@ -66,6 +66,12 @@ func (b *Bootstrap) Close() {
 }
 
 func BootstrapServer(cfgPath string) (*Bootstrap, error) {
+	// Installed first, so that warnings from the startup itself are exported
+	// too (EB-006). The exporters are registered below, before the first flush.
+	exporters := observability.NewExporterRegistry()
+	otel := observability.NewOTel(exporters)
+	observability.InstallLogHandler(otel)
+
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
 		slog.Warn("config load failed, using defaults", "err", err)
@@ -115,7 +121,6 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 	providers.Register(llm.NewCursorProvider())
 	providers.Register(llm.NewCopilotProvider())
 
-	exporters := observability.NewExporterRegistry()
 	// Hoisted so api.NewApp can mount /metrics when prometheus is registered.
 	var promExporter *observability.PrometheusExporter
 
@@ -193,7 +198,6 @@ func BootstrapServer(cfgPath string) (*Bootstrap, error) {
 			exporters.Register(promExporter)
 		}
 	}
-	otel := observability.NewOTel(exporters)
 
 	toolReg := tools.NewRegistryFromConfig(cfg.Tools)
 	hub := event.NewHub()
