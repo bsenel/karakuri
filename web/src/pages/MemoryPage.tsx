@@ -65,7 +65,15 @@ export function MemoryPage() {
           </div>
           <div>
             <label htmlFor="memory-top-k">Top K</label>
-            <input id="memory-top-k" type="number" min={1} value={topK} onChange={(e) => setTopK(e.target.value)} />
+            <input
+              id="memory-top-k"
+              type="number"
+              min={1}
+              value={topK}
+              onChange={(e) => setTopK(e.target.value)}
+              aria-invalid={topKError !== null}
+              aria-describedby={topKError ? 'memory-top-k-error' : undefined}
+            />
           </div>
         </div>
         <div>
@@ -74,7 +82,12 @@ export function MemoryPage() {
         </div>
         <div>
           <label id="memory-tiers">Tiers</label>
-          <div className="row" role="group" aria-labelledby="memory-tiers">
+          <div
+            className="row"
+            role="group"
+            aria-labelledby="memory-tiers"
+            aria-describedby={tiersError ? 'memory-tiers-error' : undefined}
+          >
             {TIERS.map((t) => (
               <label key={t} className="row small" style={{ display: 'inline-flex', margin: 0 }}>
                 <input
@@ -90,8 +103,8 @@ export function MemoryPage() {
             ))}
           </div>
         </div>
-        {topKError && <p className="error" role="alert">{topKError}</p>}
-        {tiersError && <p className="error" role="alert">{tiersError}</p>}
+        {topKError && <p id="memory-top-k-error" className="error" role="alert">{topKError}</p>}
+        {tiersError && <p id="memory-tiers-error" className="error" role="alert">{tiersError}</p>}
         <button className="primary" type="submit" disabled={loading}>Recall</button>
       </form>
 

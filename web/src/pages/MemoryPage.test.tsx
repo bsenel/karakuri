@@ -94,6 +94,25 @@ describe('MemoryPage', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Recalling…'));
   });
 
+  it('ties each form error to its control', () => {
+    render(<MemoryPage />);
+    const topK = screen.getByLabelText('Top K');
+    const tiers = screen.getByRole('group', { name: 'Tiers' });
+    expect(topK).toHaveAttribute('aria-invalid', 'false');
+    expect(topK).not.toHaveAttribute('aria-describedby');
+    expect(tiers).not.toHaveAttribute('aria-describedby');
+
+    fireEvent.change(topK, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'episodic' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'semantic' }));
+
+    expect(topK).toHaveAttribute('aria-invalid', 'true');
+    expect(topK).toHaveAttribute('aria-describedby', 'memory-top-k-error');
+    expect(document.getElementById('memory-top-k-error')).toHaveTextContent('Enter a whole number of 1 or more for Top K.');
+    expect(tiers).toHaveAttribute('aria-describedby', 'memory-tiers-error');
+    expect(document.getElementById('memory-tiers-error')).toHaveTextContent('Tick at least one tier.');
+  });
+
   it('asks for a Top K rather than sending a cleared one', () => {
     render(<MemoryPage />);
     fireEvent.change(screen.getByLabelText('Top K'), { target: { value: '' } });
