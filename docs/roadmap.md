@@ -60,10 +60,10 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41, 47 and 50 to 53 are Completed) | **Completed** |
 | 48    | Independent Groups Run in Parallel         | **Completed** |
 | 49    | A Bound That Says No Delegation Is Kept     | **Completed** |
-| 50    | An Approved Action Is Re-checked When It Runs | **Planned** |
-| 51    | A Model Call Has One Deadline, Retries Included | **Planned** |
-| 52    | The Audit Row Records the Model That Answered | **Planned** |
-| 53    | Streams Plan Their Quota and Hand Off Through Checkpoints | **Planned** |
+| 50    | An Approved Action Is Re-checked When It Runs | **Completed** |
+| 51    | A Model Call Has One Deadline, Retries Included | **Completed** |
+| 52    | The Audit Row Records the Model That Answered | **Completed** |
+| 53    | Streams Plan Their Quota and Hand Off Through Checkpoints | **Completed** |
 | 54    | A Model Is Called Only When There Is a Decision | **Planned** |
 | 55    | An Action Whose Outcome Is Unknown Says So | **Planned** |
 
@@ -7481,7 +7481,7 @@ not investigated.
 
 ---
 
-## Phase 50 — An Approved Action Is Re-checked When It Runs (Planned)
+## Phase 50 — An Approved Action Is Re-checked When It Runs (Completed)
 
 **Kind: DEMAND.** From docs/research/discovery-2026-11-22.md, '## Fit and
 bets', ranking candidate 1 ('passes the bar'), resting on part 6 feasibility
@@ -7550,9 +7550,37 @@ checkpoint, which is built (Phase 40, `internal/feature/checkpoint/service.go:19
 It does not bind approvals to a call id across runs in the API; the sources
 name that neighbour and this phase leaves it to step 1's findings.
 
+**Shipped (steps 1 and 2, pull request #362, merge commit bd85479).** Step 1:
+after an approval on either path, a second approval after a modify included,
+the objective is read again and `recheckApproved`
+(`internal/feature/loop/decide.go`) checks the approved actions with
+`DecideActions` against the bounds `SelectAgent` returns then. Nothing is
+observed or reasoned again, and only a refusal stops the act, so an escalation
+counts as answered. If the objective cannot be read, the run ends with that
+error and nothing is acted on. Step 2: a refusal writes a `refusal` audit row
+naming the action and the bound, saying it was refused after approval, and the
+run ends as `refused_by_bounds` without acting. The cases are in
+`internal/feature/loop/approved_recheck_test.go`.
+
+*Correction to "Why" above.* A restart does not re-read the bounds of every
+restored loop. A loop started by reconcile carries its agent definition with
+the request, `SelectAgent` returns an explicit definition unchanged, and the
+request is persisted, so its bounds are fixed for the whole run and the
+re-check cannot refuse it on narrowed bounds. That is left as it is.
+
+*Not verified.* The refusal path was shown only with test definitions: a
+refusal needs `RefuseOutsideLimits`, which outside tests only the reconcile
+supervisor sets, and #362 found no shipped agent definition that declares it
+and no API route that edits an objective's `AgentID` after creation. A modify
+whose revision does not pause is not re-checked. An action cap that narrows
+during the wait does not trim the plan. A restored loop's refusal row does not
+name the third-party sources the first process read. No running deployment was
+observed. `go test ./...` was not run locally; #362's Test check passed
+(10m53s), on the pull request's head and not on main afterwards.
+
 ---
 
-## Phase 51 — A Model Call Has One Deadline, Retries Included (Planned)
+## Phase 51 — A Model Call Has One Deadline, Retries Included (Completed)
 
 **Kind: DEMAND.** From docs/research/discovery-2026-11-22.md, '## Fit and
 bets', ranking candidate 2 ('passes the bar'), resting on part 6 feasibility
@@ -7602,9 +7630,34 @@ langchaingo v0.1.15's own default (`httputil/transport.go:20-22`) sets a
 CLIs, whose timeouts already sit in config, and it does not change retry
 counts or backoff.
 
+**Shipped (steps 1 and 2, pull request #363, merge commit 643ba90).** Step 1:
+a reason step's model calls, its rate-limit wait and retry, parse retry and
+reflexion passes included, run under one deadline,
+`loop.reason_timeout_seconds` (default 1800; missing, zero or negative gives
+the default). Step 2: a step that hits it before it has a reply it can plan
+from ends without a plan, and the run fails with an error naming the model call
+deadline (`internal/feature/loop/reason.go`). A deadline during a critique or
+revision pass keeps the valid draft plan and the run goes on, as any reflexion
+failure does, so that step does not end with a timeout and its outcome does not
+say the pass was cut. The cases are in
+`internal/feature/loop/reason_deadline_test.go`, among them a model that never
+answers and a rate-limited call, wait and retry that together exceed the
+deadline.
+
+*Not verified.* The revise pass after a `modify` decision (`stepReasonRevise`)
+and the judge's call (`internal/feature/loop/verify.go`) have no deadline.
+A CLI child process that keeps an output pipe open may hold a call past the
+deadline, because `claude_cli.go` and `gemini_cli.go` set no `cmd.WaitDelay`;
+this was read, not tested. A rate limit cut by the deadline is reported as the
+deadline only, so its reset time does not reach the reconcile quota hold, and
+how reconcile treats a run failed on this deadline was not examined. No real
+provider or CLI was run: the tests use a fake model. `go test ./...` was not
+run locally; #363's Test check passed (11m9s), on the pull request's head and
+not on main afterwards.
+
 ---
 
-## Phase 52 — The Audit Row Records the Model That Answered (Planned)
+## Phase 52 — The Audit Row Records the Model That Answered (Completed)
 
 **Kind: FRONTIER BET.** From docs/research/discovery-2026-11-22.md, '## Fit
 and bets', ranking candidate 3 ('passes the bar'), resting on part 6
@@ -7659,9 +7712,36 @@ model, and an empty model cannot be compared (report part 5 C3).
 **What this is not.** It does not refuse a rerouted answer or pin models at
 the provider; whether a reroute should stop a run is a later question.
 
+**Shipped (steps 1 and 2, pull request #364, merge commit e417d5d).** Step 1:
+`ClaudeProvider` and `GeminiProvider` answer `Model()` on their API paths, so
+the row's `model` holds the requested id. A CLI fallback records no requested
+id. Step 2: a new `answered_model` field, beside `model` on the audit row and
+in the audit export, holds the id the provider's response named. It is empty
+when the response named none and is never filled from the requested id. An
+`http.RoundTripper` (`internal/platform/llm/answered_model.go`) reads the id
+from the response body, because #364 found that langchaingo does not surface
+it. This follows the steps rather than one reading of the goal: `model` stays
+the requested id, and a mismatch is seen by comparing the two. The tests are in
+`internal/platform/llm/answered_model_test.go`,
+`internal/platform/agent/answered_model_test.go`,
+`internal/feature/loop/answered_model_test.go` (the real `ClaudeProvider` on
+its API path, and a fake provider that answers with another id),
+`internal/platform/storage/tool_events_answered_model_test.go` and
+`internal/feature/audit/export_answered_model_test.go`.
+
+*Not verified.* `model` is the requested id and `answered_model` the one the
+response named. No real provider was called: local servers stand in for the
+Claude and Gemini APIs, so the response shapes are the tests' own. The Claude
+answered-id tests set `ANTHROPIC_BASE_URL` and do not show that the id is read
+when it is unset. The Gemini test covers the non-streaming JSON response only.
+The `claude` and `gemini` CLI fallbacks record neither id. A reroute is
+recorded and not refused. #364 did not type-check or build `web/` locally; its
+Frontend check passed. `go test ./...` was not run locally; #364's Test check
+passed (8m3s), on the pull request's head and not on main afterwards.
+
 ---
 
-## Phase 53 — Streams Plan Their Quota and Hand Off Through Checkpoints (Planned)
+## Phase 53 — Streams Plan Their Quota and Hand Off Through Checkpoints (Completed)
 
 **Goal:** the deployment manages its coding agent's quota on its own. It knows
 how much of each provider window is left. It spends the last of a long window
@@ -7797,6 +7877,78 @@ Planned phase or Engineering Backlog entry.
 **What this is not.** It does not change step 9's order, and it does not
 buy quota. It does not let the loop run past its convergence (rule 8): all
 of it is reconcile deciding *when* a pass starts.
+
+**Shipped.** Step 1 is the finding written under the step above, which came with
+pull request #339; it rests on documentation and recorded refusals, not on a
+live run.
+
+Step 2 (#343, merge commit 3f393c8): the port `providerquota.Reader`
+(`internal/core/providerquota`), answered by the coding agent's adapter from
+`rate_limit_event` lines (`internal/platform/tools/cliagent`). The reconcile
+status, the `reconcile_status` MCP tool, `krk objective reconcile-status` and
+the digest show each window, or `unknown` with a reason. Tests:
+`claude_quota_reader_test.go` in that package, `domains/software/quota_test.go`,
+`internal/api/handler/quota_status_test.go`,
+`cli/command/standing_quota_test.go` and
+`internal/feature/report/quota_test.go`.
+
+Step 3 (#339, merge commit 953bd2f): a refusal's reset is read as a time of
+day, a date or a weekday, with or without a zone, so a weekly hold lasts until
+the weekly reset. The acceptance case is held in two halves: the recorded text
+is read in `internal/platform/tools/cliagent/claude_quota_test.go`, and the
+hold and its single probe are checked in
+`internal/feature/reconcile/quota_hold_test.go`.
+
+Step 4 (#346, merge commit 64d30bc): `quota_reserved` holds streams below
+`reconcile.quota_reserve_priority` when a window's share, projected linearly
+with `quota_projection_margin`, would run out before its reset.
+`quota_window_full` holds every stream while a short window is above
+`quota_short_window_max_share`. Both write a `quota_deferral` audit row
+(`internal/feature/reconcile/quota_hold.go`, tests in
+`quota_reserve_test.go`).
+
+Step 5 (#355, merge commit 677c8ab, and #361, merge commit 55a375f): a held
+stream is scheduled at the time the hold ends, `quota_returned` is published
+once for each held stream, and if the quota returns early the streams the hold
+had postponed get their own earlier time back, or now. Tests:
+`internal/feature/reconcile/quota_resume_test.go`.
+
+Step 6 (#359, merge commit eb56080): reconcile raises one `quota_tradeoff`
+checkpoint for a reset, expiring at it. Approve keeps the hold, modify sets
+another priority or order until the reset (`krk checkpoint resolve
+--quota-priority`, `--quota-first`), reject lifts the reserve, and the pass
+after a held one is told what was held
+(`internal/feature/reconcile/quota_checkpoint.go` and `quota_decision.go`,
+tests in `quota_checkpoint_test.go`, `quota_window_checkpoint_test.go`,
+`quota_decision_test.go` and `quota_handoff_test.go`).
+
+*Not verified.* The step pull requests report no live run and no real quota
+data. #343 and #339 say that no real `rate_limit_event` line had been seen on
+this deployment, so the event's shape, and the key naming its window, come from
+documentation; no later step's pull request reports one. The early quota return
+was checked only with a fake clock. No real owner's answer was used, and no
+real planner has read the hand-off. As shipped, `quota_reserve_priority` is 0,
+so no stream is reserved against and, as the checkpoint needs it, none is raised
+until the operator sets it; the short window rule is on, at 0.9. The zone of the
+recorded weekly refusal was not recorded, so reading an unzoned reset in the
+server's zone is an inference, and the weekday form was taken from
+documentation. The planner's own refusal is not read by these steps (EB-012).
+
+Limits the pull requests name. Observed windows are held in memory, so a restart
+forgets them and an unknown quota holds nobody; windows of an instance with its
+own tenants are left out. A restart during a refusal's hold loses the hold:
+streams already held do not start before their stored times, but the single
+probe and `quota_returned` are not guaranteed, and an early return does not wake
+them. Several replicas were not tested. With no time from the provider, the
+refused stream keeps its cadence slot, and on an early return it stays at the
+old reset. The quota decision is deployment-wide though the checkpoint belongs
+to one twin; reject and modify do not lift the short window rule; the web's
+modify dialog has no quota fields. The hand-off covers `quota_reserved` and
+`quota_window_full` only, and is lost if another outcome is recorded, or the
+next pass fails, before that pass's loop starts. `go test ./...` did not pass as
+a whole in the local runs #343 reports: two packages hit the per-package timeout
+and passed alone, and tests in `domains/software` failed. Each step pull
+request's Test check passed on its head, not on main afterwards.
 
 ---
 
