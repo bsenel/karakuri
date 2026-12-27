@@ -29,6 +29,8 @@ export function MemoryPage() {
     e.preventDefault();
     if (topKError || tiersError) return;
     setLoading(true);
+    // The rows on screen answer the previous query, not this one.
+    setResults([]);
     try {
       const q: MemoryQuery = {
         agent_id: agent || undefined,
@@ -111,7 +113,8 @@ export function MemoryPage() {
       {/* Names the request, as the other pages do: the server's text alone may not say what was asked. */}
       {err && <p className="pill red" role="alert">Could not recall memories: {err}</p>}
 
-      <h2>Results ({results.length})</h2>
+      {/* No count while recalling: a 0 would read as the answer. */}
+      <h2>{loading ? 'Results' : `Results (${results.length})`}</h2>
       <table aria-label="Memory results">
         <thead><tr><th>Tier</th><th>Agent</th><th>Twin</th><th>Content</th><th>Confidence</th><th>When</th></tr></thead>
         <tbody>

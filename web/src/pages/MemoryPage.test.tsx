@@ -94,6 +94,24 @@ describe('MemoryPage', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Recalling…'));
   });
 
+  it('drops the previous rows and count while a new recall runs', async () => {
+    post.mockResolvedValueOnce([
+      { id: 'm-1', tier: 'episodic', agent_id: 'a_1', content: 'first memory', created_at: '2026-10-01T10:00:00Z' },
+    ]);
+    post.mockReturnValueOnce(new Promise(() => {}));
+
+    render(<MemoryPage />);
+    recall();
+    expect(await screen.findByText('first memory')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Results (1)' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Recall' })).toBeEnabled());
+
+    recall();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Recalling…'));
+    expect(screen.queryByText('first memory')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Results' })).toBeInTheDocument();
+  });
+
   it('ties each form error to its control', () => {
     render(<MemoryPage />);
     const topK = screen.getByLabelText('Top K');
