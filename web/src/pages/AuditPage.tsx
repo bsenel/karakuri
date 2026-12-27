@@ -8,7 +8,7 @@ import type { AuditEvent } from '@/api/types';
 const KINDS = [
   'execute', 'escalation', 'approval', 'modification', 'rejection', 'authz_denied',
   'promotion', 'demotion', 'stop', 'baseline', 'target', 'measurement',
-  'run_end', 'plan', 'refusal', 'supersession',
+  'run_end', 'plan', 'refusal', 'supersession', 'already_delivered',
 ];
 
 // The server ignores a since it cannot parse and answers with unfiltered rows,

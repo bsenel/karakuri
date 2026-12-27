@@ -136,7 +136,7 @@ describe('AuditPage', () => {
     expect(options.map((o) => o.textContent)).toEqual([
       'all', 'execute', 'escalation', 'approval', 'modification', 'rejection', 'authz_denied',
       'promotion', 'demotion', 'stop', 'baseline', 'target', 'measurement',
-      'run_end', 'plan', 'refusal', 'supersession',
+      'run_end', 'plan', 'refusal', 'supersession', 'already_delivered',
     ]);
   });
 

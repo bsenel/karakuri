@@ -306,7 +306,7 @@ func (e *Exporter) checkpoints(ctx context.Context, from, to time.Time, doc *Exp
 		// Says what the rows show and no more. A resolution is recorded under
 		// an approver account; whether a person, a script or another agent was
 		// operating that account is not something the log can know.
-		o.Statement = fmt.Sprintf("Decisions were asked for and given in this window: %d checkpoints were raised, %d were resolved and %d approvals, rejections or modifications were recorded, each under the approver named on it. The record shows which account decided; it cannot show who was operating that account.",
+		o.Statement = fmt.Sprintf("Decisions were asked for and given in this window: %d checkpoints were raised, %d were resolved and %d approvals, rejections, modifications or already-delivered answers were recorded, each under the approver named on it. The record shows which account decided; it cannot show who was operating that account.",
 			o.CheckpointsRaised, o.CheckpointsResolved, len(o.Interventions))
 	case o.CheckpointsRaised > 0:
 		o.Statement = fmt.Sprintf("A decision was asked for and not given in this window: %d checkpoints were raised and none was resolved in the window.", o.CheckpointsRaised)
