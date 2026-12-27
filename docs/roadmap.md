@@ -7950,6 +7950,70 @@ adapters were not read for this.
    repeat, stop there and mark the phase withdrawn with the reason.
    *Acceptance:* a table in this phase, one row per write adapter, with the
    file read; `go test ./...` still passes.
+
+   **Step 1 finding (2026-12-27).** Read from the code; no write was run or cut.
+   "Unknown" below means the request may have reached the far side.
+
+   | Write (files read) | When its call ends by deadline or cancellation | Tells "did not happen" from "do not know"? | Safe to repeat? | Certainly nothing written |
+   |---|---|---|---|---|
+   | `create_pr` (`domains/software/environments.go`, line 653; `internal/platform/tools/versioncontrol/github.go`, `CreatePR` and `do`) | `Success: false` with the error as text and a nil Go error; `do` also has a 30 s client timeout | No. The error chain reaches the environment and is flattened to a string there | Not shown. The code looks for no existing pull request; GitHub refusing a second one for the same head is not checked here | No adapter bound, no repository, request not built. A 4xx answer (inferred from HTTP, kept only as text) |
+   | `mark_ready`, which also edits the body (`domains/software/mark_ready.go`, lines 258 and 268; `github.go`, `MarkReady`, `EditPRBody`) | As above: `could not mark pull request N ready: …` | No | **Yes.** A pull request already out of draft returns `already_ready` (line 200); the body edit replaces its own section | Every refusal before line 258: no forge, no branch, no pull request, unticked checklist, checks not green |
+   | `post_review` (`domains/software/post_review.go`, line 130; `github.go`, `PostReview`) | As above: `could not post the review …` | No | **No.** It does not look for a review it already posted at this head, so two calls post two | Missing parameters or sections, stale `head_sha`, a failed run of the branch |
+   | `judge_diff`, which posts through the same call (`domains/software/judge_diff.go`, line 198) | During the agent run: `cut` and `group_exited`, nothing posted. During the post: as `post_review` | Yes for the agent run, which posts nothing; no for the post | **No**, as `post_review`; the agent may also answer differently | Everything before line 198 |
+   | `create_ticket` (`environments.go`, line 729; `internal/platform/tools/projectmgmt/linear.go`) | `Success: false` with the error as text, nil Go error; 30 s client timeout | No | **No.** Each call creates an issue | No adapter, no `team_id`, request not built. A 4xx or a GraphQL error (inferred) |
+   | `send_message` (`environments.go`, line 810; `internal/platform/tools/messaging/slack.go`) | As `create_ticket` | No | **No.** Each call posts a message | No adapter, no channel. An `ok: false` answer (inferred). The HTTP status is not checked |
+   | `write_code`, `write_test`, `delegate_to_cli` (`environments.go`, `cliEnv.Act`; `internal/platform/tools/cliagent/subprocess.go` and the four adapters; `domains/software/push_check.go`, `salvage.go`) | `Success: false`, `cut` and `group_exited` (line 1192), a salvage ref for uncommitted work; nil Go error except for a provider rate limit | It knows the run was cut, not what the run had already done. Reading origin's refs shows stray pushes, and posted comments are recorded; a pull request or other call the agent made is not seen | **No.** A second run is a new agent run. Karakuri's own push of the same commit (`push_check.go`, line 155) is | No prompt, no worktree, no allowed tools, credential not issued, CLI not started. A failed or timed-out push check pushes nothing itself |
+   | `shell_exec` (`domains/software/shell_env.go`, `run`) | Deadline: `timed_out: true`, `status: "timeout"`. Cancellation: reads as an ordinary non-zero exit, with nothing saying it was cut | For a deadline it knows it was cut, not what the command had done | **Unknown**: the command is arbitrary | Missing `cmd`, blocked pattern, workdir outside the root, shell not started |
+   | `run_remediation` (`domains/software/remediation_env.go`, line 63) | Whatever `shell_exec` returns | As `shell_exec` | **Unknown**, as `shell_exec` | Also a missing `alert_id` or `rationale` |
+   | Any MCP tool (`internal/platform/tools/mcp/environment.go`, lines 110 to 154; `client.go`, `exchange`; `instance.go`, `Call`) | `Success: false` with the error as text, nil Go error | No | **Unknown.** `client.go` line 300 itself sends the call a second time when a modern HTTP stream breaks, and says the tool may run twice | Instance not connected, tool not allowlisted, undeclared argument, request not built |
+   | The gateway, for any pack call (`internal/feature/gateway/gateway.go`, `servedBy`, `bounded`) | At its own timeout: `Success: false` and an error that **still does not wrap `context.DeadlineExceeded`** (line 269). The caller's cancellation does not end the wait | At its timeout it knows that it does not know. It cannot tell a write from a read | As the tool called | Quota refusal, unknown tenant, the served MCP surface refusal, credential not issued |
+   | `tally` set (`domains/tally/pack.go`, line 156) | Ignores its context; sets a value in memory | Not needed | **Yes** | A value that is not a whole number |
+
+   The other environments write nothing outside the process: the `noop`
+   environments of the software, agriculture and healthcare packs refuse, the
+   three drafting capabilities only record their text, and the consulting, legal
+   and mechanical packs have no `Act`. `run_tests` and `lint` run a plan's
+   command through `shell_exec`'s executor and behave as that row does.
+
+   Three things the table shows beyond the step's wording. A write can end
+   unknown with no deadline at all: a 5xx, a reply that cannot be read, a broken
+   stream. A deadline alone does not mean unknown: a context that ended before
+   the request was sent, or a connection never opened, wrote nothing. And the
+   pack's deadline falls before the gateway's timeout, so the usual cut write
+   comes back as the environment's own result, its error already only text.
+
+   **Telling a write from a read.** `capability.Capability.Writes`
+   (`internal/core/capability/capability.go`) is not enough. In the software pack
+   only `write_code`, `write_test`, `create_pr` and `delegate_to_cli` set it
+   (`domains/software/capabilities.go`); `mark_ready`, `post_review`,
+   `judge_diff`, `create_ticket`, `send_message`, `shell_exec`,
+   `run_remediation` do not, and the loop never counts an MCP tool as a write.
+   The loop's authority policy reads the field, so setting it on more
+   capabilities changes more than this phase. The `software.act.` prefix the
+   pack server checks is a name, not a declaration.
+
+   **Not read:** the email, calendar, design and testing adapters (no `Act`
+   found calling them); the report service's own email and chat delivery
+   (`internal/feature/report/deliver.go`), which is not a loop action; the
+   worktree keeper's branch writes; the served MCP surface's own tools; the
+   stream-parsing bodies of the CLI adapters beyond their error returns; and
+   how GitHub, Linear or Slack behave on a repeated or cut request.
+
+   **Kill criterion: not met.** Several writes are not safe to repeat, and the
+   two cases can be told apart where the call is made: refusals before sending
+   are their own code paths, and the gateway, the coding agent and the shell
+   (on a deadline) already know when a call was cut. No result records it today.
+
+   **For step 2:** set the field where the write is made, in the environment's
+   `Act` while the adapter's error chain is still there, and in
+   `Gateway.bounded` for its own timeout, only when the request may have been
+   sent. Set it for `create_pr`, `mark_ready`, `post_review`, `judge_diff`'s
+   post, `create_ticket`, `send_message`, the three delegating capabilities,
+   `shell_exec`, `run_remediation` and MCP calls; `mark_ready` is harmless to
+   repeat and is included only so that its record is true. The gateway needs a
+   write declaration it does not have today, so step 2 has to add one before
+   its timeout can say unknown for writes alone.
+
 2. **One typed field on `environment.ActionResult`,** "outcome unknown", set
    when a write's call ends by deadline or cancellation.
    *Acceptance:* the first failing test is a fake environment that acts and
