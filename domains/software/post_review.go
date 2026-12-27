@@ -74,7 +74,7 @@ func (e *gitEnv) postReview(ctx context.Context, a environment.Action) environme
 		}
 		if body == "" {
 			body = composeReviewBody(runs, files, tested)
-		} else if body, err = appendReviewRuns(body, runs, files); err != nil {
+		} else if body, err = appendReviewRuns(body, runs, files, false); err != nil {
 			return refuse(err.Error())
 		}
 	}
