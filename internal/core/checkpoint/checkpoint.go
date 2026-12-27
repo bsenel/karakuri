@@ -94,7 +94,28 @@ type Modifications struct {
 	// threshold returns on the next iteration. Recorded on the
 	// kind=modification audit row for attribution.
 	RevisedConfidence *float64 `json:"revised_confidence,omitempty"`
+	// QuotaReservePriority, on a quota_tradeoff checkpoint, is another
+	// reserve priority that applies until the reset (Phase 53 step 6).
+	QuotaReservePriority *int `json:"quota_reserve_priority,omitempty"`
+	// QuotaOrder, on a quota_tradeoff checkpoint, names the objectives that
+	// run first until the reset, in this order, and that the reserve does not
+	// hold (Phase 53 step 6).
+	QuotaOrder []string `json:"quota_order,omitempty"`
 }
+
+// ReasonQuotaTradeoff is the Reason of the checkpoint that asks about the
+// deployment's provider quota (Phase 53 step 6). It approves no plan, so a
+// newer plan does not supersede it.
+const ReasonQuotaTradeoff = "quota_tradeoff"
+
+// ApproverTimeout is the Approver of the rejection the expiry sweep closes an
+// unanswered checkpoint with (Phase 35).
+const ApproverTimeout = "system:timeout"
+
+// ReasonQuotaUnanswered is the EscalationReason on the audit row of a
+// quota_tradeoff checkpoint the sweep closed. The row keeps the rejection's
+// kind; the reason says no person decided anything (Phase 53 step 6).
+const ReasonQuotaUnanswered = "quota_question_expired"
 
 // The choices a person can make at a checkpoint.
 const (
@@ -126,6 +147,41 @@ func ValidateChoice(choice string, options []string) error {
 	}
 	return fmt.Errorf("%w: decision %q is not one of this checkpoint's options (%s)",
 		coreerrors.ErrInvalidInput, choice, strings.Join(options, ", "))
+}
+
+// ValidateQuotaDecision holds the quota fields to a modify on a quota_tradeoff
+// checkpoint, and that modify to the quota fields: it must set a reserve
+// priority of at least 1 or an order of distinct objectives, and nothing else
+// (Phase 53 step 6). reason is the checkpoint's. Whether the objectives exist
+// is the caller's to check.
+func ValidateQuotaDecision(reason string, d Decision) error {
+	var m Modifications
+	if d.Modifications != nil {
+		m = *d.Modifications
+	}
+	refuse := func(why string) error {
+		return fmt.Errorf("%w: %s", coreerrors.ErrInvalidInput, why)
+	}
+	if reason != ReasonQuotaTradeoff || d.Choice != ChoiceModify {
+		if m.QuotaReservePriority != nil || m.QuotaOrder != nil {
+			return refuse("quota_reserve_priority and quota_order are for a modify on a quota_tradeoff checkpoint")
+		}
+		return nil
+	}
+	switch {
+	case m.QuotaReservePriority == nil && len(m.QuotaOrder) == 0:
+		return refuse("a quota modify needs quota_reserve_priority or quota_order")
+	case m.QuotaReservePriority != nil && *m.QuotaReservePriority < 1:
+		return refuse("quota_reserve_priority must be at least 1")
+	case m.RemovedActions != nil || m.AddedConstraints != nil || m.RevisedConfidence != nil:
+		return refuse("a quota modify takes quota_reserve_priority and quota_order only")
+	}
+	for i, id := range m.QuotaOrder {
+		if strings.TrimSpace(id) == "" || slices.Contains(m.QuotaOrder[:i], id) {
+			return refuse("quota_order must list each objective once, by its ID")
+		}
+	}
+	return nil
 }
 
 type Decision struct {

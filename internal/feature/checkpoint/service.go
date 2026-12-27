@@ -11,6 +11,7 @@ import (
 
 	"github.com/bsenel/karakuri/internal/core/capability"
 	corecheckpoint "github.com/bsenel/karakuri/internal/core/checkpoint"
+	coreerrors "github.com/bsenel/karakuri/internal/core/errors"
 	"github.com/bsenel/karakuri/internal/core/event"
 	"github.com/bsenel/karakuri/internal/core/loop"
 	"github.com/bsenel/karakuri/internal/core/objective"
@@ -140,7 +141,12 @@ func (s *Service) ListPending(ctx context.Context, twinID string) ([]corecheckpo
 // checkpoint. The opposite order would leave a loop that had already acted on
 // a decision nothing recorded.
 func (s *Service) Resolve(ctx context.Context, id string, d corecheckpoint.Decision) error {
-	if err := s.Record(ctx, id, d); err != nil {
+	return s.resolve(ctx, id, d, "")
+}
+
+// resolve is Resolve with the EscalationReason the audit row is written with.
+func (s *Service) resolve(ctx context.Context, id string, d corecheckpoint.Decision, reason string) error {
+	if err := s.record(ctx, id, d, reason); err != nil {
 		return err
 	}
 	if s.resumer == nil {
@@ -190,14 +196,21 @@ func (s *Service) record(ctx context.Context, id string, d corecheckpoint.Decisi
 		if prior.Status == corecheckpoint.StatusResolved {
 			return fmt.Errorf("checkpoint %q is already resolved", id)
 		}
-		// A superseded checkpoint showed a plan nobody will run any more; a
-		// decision on it authorises nothing (Phase 40 step 5).
+		// A superseded checkpoint showed a plan nobody will run any more, or
+		// asked about a shorter quota window; a decision on it authorises
+		// nothing (Phase 40 step 5).
 		if prior.Status == corecheckpoint.StatusSuperseded {
-			return fmt.Errorf("checkpoint %q was superseded by a newer plan", id)
+			return fmt.Errorf("checkpoint %q was superseded by a newer checkpoint", id)
 		}
 		if err := corecheckpoint.ValidateChoice(d.Choice, prior.Options); err != nil {
 			return err
 		}
+		if err := s.validateQuota(ctx, prior.Reason, d); err != nil {
+			return err
+		}
+	} else if corecheckpoint.ValidateQuotaDecision("", d) != nil {
+		// Quota fields are never stored unchecked.
+		return err
 	}
 	if err := s.store.ResolveCheckpoint(ctx, id, d); err != nil {
 		return err
@@ -242,8 +255,31 @@ func (s *Service) record(ctx context.Context, id string, d corecheckpoint.Decisi
 	return nil
 }
 
-// Supersede closes the pending checkpoint id because newer was raised for the
-// same objective while it was open (Phase 40 step 5). It stores id as
+// validateQuota refuses a quota decision before it is stored, because nothing
+// reads it until a later tick.
+func (s *Service) validateQuota(ctx context.Context, reason string, d corecheckpoint.Decision) error {
+	if err := corecheckpoint.ValidateQuotaDecision(reason, d); err != nil {
+		return err
+	}
+	if d.Modifications == nil {
+		return nil
+	}
+	for _, id := range d.Modifications.QuotaOrder {
+		_, err := s.store.GetReconcileState(ctx, objective.ObjectiveID(id))
+		if errors.Is(err, coreerrors.ErrNotFound) {
+			return fmt.Errorf("%w: quota_order names %q, which is not a standing objective",
+				coreerrors.ErrInvalidInput, id)
+		}
+		if err != nil {
+			return fmt.Errorf("checkpoint: read standing objective %q: %w", id, err)
+		}
+	}
+	return nil
+}
+
+// Supersede closes the pending checkpoint id because newer replaces it: it was
+// raised for the same objective while id was open (Phase 40 step 5), or it asks
+// about a longer quota window (Phase 53 step 6). It stores id as
 // superseded with the time it was closed, and writes one supersession audit
 // row naming both checkpoints. A checkpoint that is no longer pending is left
 // as it is: it was decided, or superseded already.
@@ -279,10 +315,12 @@ func (s *Service) Supersede(ctx context.Context, id, newer string) error {
 // ExpiresAt is before now, and reports how many it rejected. Expiry never
 // approves.
 //
-// It goes through Resolve, so the audit row and the loop's reject path are the
-// ones a person's rejection takes; a checkpoint with no loop waiting is still
-// recorded. One checkpoint failing does not stop the rest: the failures come
-// back joined, alongside the count of those that did lapse.
+// It goes the way of Resolve, so the audit row and the loop's reject path are
+// the ones a person's rejection takes; a checkpoint with no loop waiting is
+// still recorded. The row of a quota_tradeoff checkpoint also carries
+// ReasonQuotaUnanswered: it asked about no plan and needed no answer, so its
+// lapse is nobody's judgement. One checkpoint failing does not stop the rest:
+// the failures come back joined, alongside the count of those that did lapse.
 func (s *Service) ExpireDue(ctx context.Context, now time.Time) (int, error) {
 	pending, err := s.store.ListPendingCheckpoints(ctx, "")
 	if err != nil {
@@ -298,11 +336,15 @@ func (s *Service) ExpireDue(ctx context.Context, now time.Time) (int, error) {
 		}
 		d := corecheckpoint.Decision{
 			Choice:   "reject",
-			Approver: "system:timeout",
+			Approver: corecheckpoint.ApproverTimeout,
 			Note: fmt.Sprintf("Nobody answered before the checkpoint expired at %s.",
 				cp.ExpiresAt.UTC().Format(time.RFC3339)),
 		}
-		if err := s.Resolve(ctx, cp.ID, d); err != nil {
+		reason := ""
+		if cp.Reason == corecheckpoint.ReasonQuotaTradeoff {
+			reason = corecheckpoint.ReasonQuotaUnanswered
+		}
+		if err := s.resolve(ctx, cp.ID, d, reason); err != nil {
 			errs = append(errs, fmt.Errorf("checkpoint: expire %s: %w", cp.ID, err))
 			continue
 		}

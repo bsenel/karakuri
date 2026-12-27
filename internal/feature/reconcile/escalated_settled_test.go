@@ -61,8 +61,8 @@ func onlyRow(t *testing.T, f *fixture, obj objective.Objective, loopID string) r
 	return rows[0]
 }
 
-// answer resolves the checkpoint and lets the loop run on to its end.
-func answer(t *testing.T, f *fixture, loopID, cpID, choice string, score float64) {
+// answerAndFinish resolves the checkpoint and lets the loop run on to its end.
+func answerAndFinish(t *testing.T, f *fixture, loopID, cpID, choice string, score float64) {
 	t.Helper()
 	ctx := context.Background()
 	if err := f.store.ResolveCheckpoint(ctx, cpID, corecheckpoint.Decision{Choice: choice}); err != nil {
@@ -98,7 +98,7 @@ func TestTheEscalatedRowRecordsHowTheLoopEnded(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t, Config{})
 			obj, before, cpID := escalatedPass(t, f)
-			answer(t, f, before.LoopID, cpID, tc.choice, tc.score)
+			answerAndFinish(t, f, before.LoopID, cpID, tc.choice, tc.score)
 
 			f.clock = f.clock.Add(6 * time.Minute)
 			readAt := f.clock
@@ -235,7 +235,7 @@ func TestSettlingAnEscalatedPassMovesTheCountersOnce(t *testing.T) {
 			if err := f.store.SaveReconcileState(context.Background(), st); err != nil {
 				t.Fatalf("save state: %v", err)
 			}
-			answer(t, f, before.LoopID, cpID, tc.choice, tc.score)
+			answerAndFinish(t, f, before.LoopID, cpID, tc.choice, tc.score)
 
 			for tick := 1; tick <= 2; tick++ {
 				f.clock = f.clock.Add(6 * time.Minute)

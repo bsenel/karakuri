@@ -17,6 +17,23 @@ type LoopConfig struct {
 	// 48). Actions that depend on each other never overlap whatever this is;
 	// one, the default, runs a plan one action at a time as before.
 	MaxParallelActions int `yaml:"max_parallel_actions"`
+	// ReasonTimeoutSeconds is the one deadline for the model calls of a reason
+	// step, its rate-limit wait and retries included (Phase 51).
+	ReasonTimeoutSeconds int `yaml:"reason_timeout_seconds"`
+}
+
+// defaultReasonTimeoutSeconds is the reason deadline when the configuration
+// names none: half an hour, because planning through a coding-agent CLI takes
+// minutes.
+const defaultReasonTimeoutSeconds = 1800
+
+// ReasonTimeout is ReasonTimeoutSeconds as a duration, the default when it is
+// zero or negative.
+func (l LoopConfig) ReasonTimeout() time.Duration {
+	if l.ReasonTimeoutSeconds <= 0 {
+		return defaultReasonTimeoutSeconds * time.Second
+	}
+	return time.Duration(l.ReasonTimeoutSeconds) * time.Second
 }
 
 type Config struct {
@@ -192,6 +209,12 @@ type ReconcileConfig struct {
 	// QuotaShortWindowMaxShare is the used share of a window of a day or less
 	// above which no stream starts a pass. 0 is off.
 	QuotaShortWindowMaxShare float64 `yaml:"quota_short_window_max_share"`
+
+	// QuotaCheckpointAfter is how long a quota_reserved hold may be expected
+	// to last before the owner is asked about it through a checkpoint. The
+	// owner is also asked when the streams at or above the reserve priority are
+	// projected to run out. Empty or 0 asks nothing; negative is refused.
+	QuotaCheckpointAfter string `yaml:"quota_checkpoint_after"`
 }
 
 // IsEnabled reports whether the supervisor should run. Nil means yes: the
@@ -218,6 +241,11 @@ func (r ReconcileConfig) MaxBackoffDuration() time.Duration {
 // CheckpointTTLDuration is zero when checkpoint expiry is off.
 func (r ReconcileConfig) CheckpointTTLDuration() time.Duration {
 	return parseDurationOr(r.CheckpointTTL, 0)
+}
+
+// QuotaCheckpointAfterDuration is zero when the owner is not asked.
+func (r ReconcileConfig) QuotaCheckpointAfterDuration() time.Duration {
+	return parseDurationOr(r.QuotaCheckpointAfter, 0)
 }
 
 // QuotaConfig configures rate limiting and quotas (ADR 008). Zero values mean
@@ -756,6 +784,9 @@ func validate(cfg *Config) error {
 	if s := cfg.Reconcile.QuotaShortWindowMaxShare; !(s >= 0 && s <= 1) {
 		return fmt.Errorf("reconcile.quota_short_window_max_share: %v is outside [0,1]", s)
 	}
+	if d, err := time.ParseDuration(cfg.Reconcile.QuotaCheckpointAfter); err == nil && d < 0 {
+		return fmt.Errorf("reconcile.quota_checkpoint_after: %v is negative", d)
+	}
 	return nil
 }
 
@@ -1064,6 +1095,9 @@ func setDefaults(cfg *Config) {
 	}
 	if cfg.Gateway.CallTimeoutSeconds <= 0 {
 		cfg.Gateway.CallTimeoutSeconds = defaultCallTimeoutSeconds
+	}
+	if cfg.Loop.ReasonTimeoutSeconds <= 0 {
+		cfg.Loop.ReasonTimeoutSeconds = defaultReasonTimeoutSeconds
 	}
 	if cfg.Reconcile.BreakerFailures <= 0 {
 		cfg.Reconcile.BreakerFailures = 3
