@@ -172,6 +172,11 @@ func objectiveListCmd() *cobra.Command {
 		Example: `  krk objective list
   krk objective list --twin t_7f2a --status active`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			switch status {
+			case "", "pending", "active", "blocked", "converged", "completed", "failed", "stopped":
+			default:
+				return fmt.Errorf("invalid --status %q: use pending, active, blocked, converged, completed, failed or stopped, e.g. `krk objective list --status active`", status)
+			}
 			path := "/objectives"
 			sep := "?"
 			if twinID != "" {
@@ -193,7 +198,7 @@ func objectiveListCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&twinID, "twin", "", "Filter by twin ID (see: krk twin list)")
-	cmd.Flags().StringVar(&status, "status", "", "Filter by status (pending|active|blocked|converged|completed|failed)")
+	cmd.Flags().StringVar(&status, "status", "", "Filter by status (pending|active|blocked|converged|completed|failed|stopped)")
 	return cmd
 }
 
