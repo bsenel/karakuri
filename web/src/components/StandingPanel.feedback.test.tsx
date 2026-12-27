@@ -59,4 +59,12 @@ describe('StandingPanel feedback', () => {
     fireEvent.click(button);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
+
+  it('shows what the autonomy level means without a hover', async () => {
+    get.mockResolvedValue({ ...view, state: { ...view.state, autonomy: 'propose' } });
+
+    render(<StandingPanel objectiveID="obj-1" />);
+    expect(await screen.findByText('proposes, never acts')).toBeVisible();
+    expect(screen.getByText('propose')).toBeInTheDocument();
+  });
 });

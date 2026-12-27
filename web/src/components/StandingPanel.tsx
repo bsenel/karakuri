@@ -244,7 +244,13 @@ function AutonomyPill({ level }: { level: AutonomyLevel }) {
     act_with_notice: 'acts, reports everything',
     act: 'acts',
   };
-  return <span className="pill" title={label[level]}>{level}</span>;
+  // The meaning is text, not a title: a keyboard or touch user cannot hover.
+  return (
+    <>
+      <span className="pill">{level}</span>
+      <span className="small muted">{label[level]}</span>
+    </>
+  );
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
