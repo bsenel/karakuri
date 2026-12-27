@@ -639,13 +639,9 @@ func (s *GORMStorage) SaveToolEvent(ctx context.Context, e ToolEvent) error {
 	}).Error
 }
 
-func (s *GORMStorage) ListToolEvents(ctx context.Context, f ToolEventFilter) ([]ToolEvent, error) {
-	q := s.db.WithContext(ctx)
-	if f.OldestFirst {
-		q = q.Order("created_at ASC").Order("id ASC")
-	} else {
-		q = q.Order("created_at DESC")
-	}
+// whereToolEvents narrows q to the rows a filter matches, for listing and for
+// counting alike. matchesNothing is true when no query should run at all.
+func whereToolEvents(q *gorm.DB, f ToolEventFilter) (_ *gorm.DB, matchesNothing bool) {
 	if f.ObjectiveID != "" {
 		q = q.Where("objective_id = ?", f.ObjectiveID)
 	}
@@ -653,7 +649,7 @@ func (s *GORMStorage) ListToolEvents(ctx context.Context, f ToolEventFilter) ([]
 		if len(f.ObjectiveIDs) == 0 {
 			// The caller's scope covers no objectives. Returning everything
 			// here is the leak this filter exists to prevent.
-			return []ToolEvent{}, nil
+			return q, true
 		}
 		q = q.Where("objective_id IN ?", f.ObjectiveIDs)
 	}
@@ -683,6 +679,20 @@ func (s *GORMStorage) ListToolEvents(ctx context.Context, f ToolEventFilter) ([]
 	if f.CreatedAtBefore != nil {
 		q = q.Where("created_at < ?", f.CreatedAtBefore.UTC())
 	}
+	return q, false
+}
+
+func (s *GORMStorage) ListToolEvents(ctx context.Context, f ToolEventFilter) ([]ToolEvent, error) {
+	q := s.db.WithContext(ctx)
+	if f.OldestFirst {
+		q = q.Order("created_at ASC").Order("id ASC")
+	} else {
+		q = q.Order("created_at DESC")
+	}
+	q, matchesNothing := whereToolEvents(q, f)
+	if matchesNothing {
+		return []ToolEvent{}, nil
+	}
 	if f.Limit > 0 {
 		q = q.Limit(f.Limit)
 	}
@@ -701,6 +711,27 @@ func (s *GORMStorage) ListToolEvents(ctx context.Context, f ToolEventFilter) ([]
 			AnsweredModel: m.AnsweredModel,
 			CreatedAt:     m.CreatedAt,
 		}
+	}
+	return out, nil
+}
+
+// CountToolEvents groups in the database and selects no other column, so no
+// payload is read to arrive at a number.
+func (s *GORMStorage) CountToolEvents(ctx context.Context, f ToolEventCountFilter) ([]ToolEventCount, error) {
+	q, matchesNothing := whereToolEvents(s.db.WithContext(ctx).Model(&schema.ToolEventModel{}), f.ToolEventFilter)
+	if matchesNothing {
+		return []ToolEventCount{}, nil
+	}
+	if f.NoEscalationReason {
+		q = q.Where("escalation_reason = ?", "")
+	}
+	if f.CreatedAtUntil != nil {
+		q = q.Where("created_at <= ?", f.CreatedAtUntil.UTC())
+	}
+	out := []ToolEventCount{}
+	err := q.Select("capability, success, COUNT(*) AS count").Group("capability, success").Scan(&out).Error
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }
