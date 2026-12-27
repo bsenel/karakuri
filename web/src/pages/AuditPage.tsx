@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '@/api/client';
 import { describe } from '@/api/useApi';
@@ -59,19 +59,26 @@ export function AuditPage() {
     return qs.toString();
   }, [objective, agent, kind, violationsOnly, appliedSince, limit]);
 
+  // Each request is numbered, so only the newest one may write to the page: an
+  // earlier answer can arrive later, and belongs to another filter.
+  const latest = useRef(0);
+
   const load = async () => {
+    const request = ++latest.current;
     setLoading(true);
     try {
       const list = await api.get<AuditEvent[]>('/audit' + (queryString ? '?' + queryString : ''));
+      if (request !== latest.current) return;
       setEvents(list ?? []);
       setErr(null);
     } catch (e) {
+      if (request !== latest.current) return;
       // Drop the previous answer: rows from another search under this error
       // would read as the result of the one that failed.
       setEvents([]);
       setErr(describe(e));
     }
-    finally { setLoading(false); }
+    finally { if (request === latest.current) setLoading(false); }
   };
   useEffect(() => { void load(); }, [queryString]);
 
