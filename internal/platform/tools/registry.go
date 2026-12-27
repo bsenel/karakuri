@@ -338,9 +338,13 @@ func buildVCSlot(cfg config.SlotConfig) SlotInstances[versioncontrol.VersionCont
 	for name, inst := range cfg.Instances {
 		switch inst.Type {
 		case "github":
+			token := inst.OptString("token")
+			if token == "" {
+				slog.Warn("versioncontrol instance has no token, so the forge cannot be reached", "instance", name)
+			}
 			s.instances[name] = instanceEntry[versioncontrol.VersionControlAdapter]{
 				typeName: "github",
-				adapter: versioncontrol.NewGitHub(inst.OptString("token"), inst.OptString("repo"),
+				adapter: versioncontrol.NewGitHub(token, inst.OptString("repo"),
 					inst.OptStrings("own_authors")...),
 			}
 		default:

@@ -178,7 +178,7 @@ func (e *gitEnv) markReady(ctx context.Context, a environment.Action) environmen
 	}
 	// No forge to ask is an error, never an empty success (rule 10).
 	if e.vc == nil || !e.vc.Active() {
-		return fail("no version control instance is bound", environment.TrustOperator, nil)
+		return fail(noForgeReason(e.vc), environment.TrustOperator, nil)
 	}
 	branch := asString(a.Params, "branch")
 	if branch == "" {

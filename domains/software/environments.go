@@ -612,7 +612,7 @@ func (e *gitEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 			// list: "no commits this week" and "no repository" are different
 			// facts, and noopAct would report the first.
 			return environment.ActionResult{Success: false,
-				Error: fmt.Sprintf("%s: no version control instance is bound", a.CapabilityID)}, nil
+				Error: fmt.Sprintf("%s: %s", a.CapabilityID, noForgeReason(adapter))}, nil
 		}
 		return noopAct(a), nil
 	}
