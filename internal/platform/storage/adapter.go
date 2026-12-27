@@ -126,11 +126,14 @@ type ToolEvent struct {
 	// model did; TemplateID is the template the objective was created from;
 	// AutonomyRung is the rung a standing run was started at, empty for a
 	// one-shot run.
-	Provider     string    `json:"provider,omitempty"`
-	Model        string    `json:"model,omitempty"`
-	TemplateID   string    `json:"template_id,omitempty"`
-	AutonomyRung string    `json:"autonomy_rung,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+	// AnsweredModel is the model id the response named, beside the requested
+	// one in Model. Empty when the response named none.
+	AnsweredModel string    `json:"answered_model,omitempty"`
+	TemplateID    string    `json:"template_id,omitempty"`
+	AutonomyRung  string    `json:"autonomy_rung,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 // ToolEventKind enumerates the audit-relevant event types.

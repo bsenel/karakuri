@@ -66,9 +66,11 @@ func savePlanAuditRow(ctx context.Context, sc *stepContext, p plan) {
 		Confidence:  p.Confidence,
 		Provider:    p.provider,
 		Model:       p.model,
-		TemplateID:  sc.obj.TemplateID,
-		PayloadJSON: string(pj),
-		CreatedAt:   now,
+		// Beside the requested id above; empty when the response named none.
+		AnsweredModel: p.answeredModel,
+		TemplateID:    sc.obj.TemplateID,
+		PayloadJSON:   string(pj),
+		CreatedAt:     now,
 	})
 }
 

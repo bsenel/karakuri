@@ -632,6 +632,7 @@ func (s *GORMStorage) SaveToolEvent(ctx context.Context, e ToolEvent) error {
 		BoundsViolation:  e.BoundsViolation,
 		Provider:         e.Provider,
 		Model:            e.Model,
+		AnsweredModel:    e.AnsweredModel,
 		TemplateID:       e.TemplateID,
 		AutonomyRung:     e.AutonomyRung,
 		CreatedAt:        e.CreatedAt,
@@ -697,7 +698,8 @@ func (s *GORMStorage) ListToolEvents(ctx context.Context, f ToolEventFilter) ([]
 			Kind: m.Kind, EscalationReason: m.EscalationReason, Approver: m.Approver,
 			BoundsViolation: m.BoundsViolation,
 			Provider:        m.Provider, Model: m.Model, TemplateID: m.TemplateID, AutonomyRung: m.AutonomyRung,
-			CreatedAt: m.CreatedAt,
+			AnsweredModel: m.AnsweredModel,
+			CreatedAt:     m.CreatedAt,
 		}
 	}
 	return out, nil
@@ -720,7 +722,8 @@ func (s *GORMStorage) GetToolEvent(ctx context.Context, id string) (ToolEvent, e
 		Kind: m.Kind, EscalationReason: m.EscalationReason, Approver: m.Approver,
 		BoundsViolation: m.BoundsViolation,
 		Provider:        m.Provider, Model: m.Model, TemplateID: m.TemplateID, AutonomyRung: m.AutonomyRung,
-		CreatedAt: m.CreatedAt,
+		AnsweredModel: m.AnsweredModel,
+		CreatedAt:     m.CreatedAt,
 	}, nil
 }
 
