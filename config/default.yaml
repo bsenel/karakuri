@@ -274,6 +274,10 @@ loop:
   # Actions of one plan that may run at once. Actions that depend on each
   # other never overlap; 1 runs a plan one action at a time.
   max_parallel_actions: 1
+  # One deadline for the model calls of a reason step, its rate-limit wait and
+  # retries included. Generous, because planning through a coding-agent CLI
+  # takes minutes; 0 or less means the default, 1800.
+  reason_timeout_seconds: 1800
 
 reconcile:
   enabled: true
