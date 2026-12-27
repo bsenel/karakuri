@@ -428,6 +428,7 @@ func evaluateWithAgent(ctx context.Context, sc *stepContext, criterion objective
 		WorldState: nil,
 		Memory:     nil,
 		Task:       task,
+		Call:       sc.modelCall(coreagent.CallJudge),
 	}
 
 	output, err := sc.agent.Run(ctx, input)

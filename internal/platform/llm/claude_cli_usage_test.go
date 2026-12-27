@@ -57,6 +57,20 @@ func TestModelCallUsage_CLIKeepsAReportedZeroAndLeavesTheRestUnknown(t *testing.
 	wantUsage(t, resp.Usage, n(0), nil, nil, n(7))
 }
 
+// A reply the CLI marked as failed can still have used tokens.
+func TestModelCallUsage_CLIKeepsTheUsageOfAFailedReply(t *testing.T) {
+	const reply = `{"result":"refused","is_error":true,"usage":{"input_tokens":12,"output_tokens":7}}`
+	for name, exit := range map[string]string{"exit 0": "0", "exit 1": "1"} {
+		bin, _ := writeStubBinary(t, "claude", "printf '%s\\n' '"+reply+"'; exit "+exit)
+		resp, err := newClaudeCLI(bin, nil).complete(context.Background(), CompletionRequest{})
+		if err == nil {
+			t.Fatalf("%s: want an error", name)
+		}
+		n := func(v int) *int { return &v }
+		wantUsage(t, resp.Usage, n(12), nil, nil, n(7))
+	}
+}
+
 func TestModelCallUsage_CLIWithNoUsageIsUnknownThoughTokensUsedIsEstimated(t *testing.T) {
 	resp := completeWithStubReply(t, `{"result":"twelve bytes"}`)
 	wantUsage(t, resp.Usage, nil, nil, nil, nil)

@@ -180,6 +180,16 @@ func TestModelCall_AFailedCallIsRecorded(t *testing.T) {
 	wantTokens(t, got, nil, nil, nil, nil)
 }
 
+func TestModelCall_AFailedCallKeepsTheUsageItReported(t *testing.T) {
+	rec := &callRecorder{}
+	p := newModeled(llm.CompletionResponse{Usage: llm.Usage{InputTokens: count(12)}}, errors.New("refused"))
+
+	if _, err := recordedAgent(t, p, rec).Run(context.Background(), coreagent.Input{Task: "t", Call: testCall}); err == nil {
+		t.Fatal("Run: want an error")
+	}
+	wantTokens(t, rec.only(t), count(12), nil, nil, nil)
+}
+
 // A call cut by its context is recorded, under a context that can still write.
 func TestModelCall_ACancelledCallIsStillRecorded(t *testing.T) {
 	rec := &callRecorder{}

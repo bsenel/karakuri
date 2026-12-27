@@ -47,6 +47,7 @@ func (f *Factory) New(ctx context.Context, def coreagent.Definition) (coreagent.
 		hub:      f.hub,
 		otel:     f.otel,
 		tracer:   f.tracer,
+		recorder: f.recorder,
 	}, nil
 }
 
@@ -56,6 +57,7 @@ type karakuriAgent struct {
 	hub      *event.Hub
 	otel     *observability.OTel
 	tracer   telemetry.Tracer
+	recorder ModelCallRecorder
 }
 
 func (a *karakuriAgent) Run(ctx context.Context, input coreagent.Input) (coreagent.Output, error) {
@@ -82,6 +84,20 @@ func (a *karakuriAgent) Run(ctx context.Context, input coreagent.Input) (coreage
 		Messages:     []llm.Message{{Role: "user", Content: userPrompt}},
 		Temperature:  a.def.LLMHints.TemperatureMax,
 		MaxTokens:    8192,
+	})
+	a.recordCall(ctx, coreagent.ModelCallRecord{
+		Call:     input.Call,
+		Provider: a.provider.Name(),
+		Model:    model,
+		// len of a string is its bytes, not its characters.
+		SystemBytes:      len(systemPrompt),
+		UserBytes:        len(userPrompt),
+		InputTokens:      resp.Usage.InputTokens,
+		CacheReadTokens:  resp.Usage.CacheReadTokens,
+		CacheWriteTokens: resp.Usage.CacheWriteTokens,
+		OutputTokens:     resp.Usage.OutputTokens,
+		Failed:           err != nil,
+		At:               start,
 	})
 	if err != nil {
 		span.SetError(err.Error())

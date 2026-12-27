@@ -195,6 +195,28 @@ type ToolEventModel struct {
 
 func (ToolEventModel) TableName() string { return "tool_events" }
 
+// ModelCallModel is one model call made by the server (Phase 54 step 1a). The
+// token columns are nullable: NULL is a count the provider did not report.
+type ModelCallModel struct {
+	ID               uint      `gorm:"primaryKey;column:id"`
+	ObjectiveID      string    `gorm:"column:objective_id;not null;default:'';index"`
+	LoopID           string    `gorm:"column:loop_id;not null;default:''"`
+	Iteration        int       `gorm:"column:iteration;not null;default:0"`
+	Kind             string    `gorm:"column:kind;not null;default:'unknown'"`
+	Provider         string    `gorm:"column:provider;not null;default:''"`
+	Model            string    `gorm:"column:model;not null;default:''"`
+	SystemBytes      int       `gorm:"column:system_bytes;not null;default:0"`
+	UserBytes        int       `gorm:"column:user_bytes;not null;default:0"`
+	InputTokens      *int      `gorm:"column:input_tokens"`
+	CacheReadTokens  *int      `gorm:"column:cache_read_tokens"`
+	CacheWriteTokens *int      `gorm:"column:cache_write_tokens"`
+	OutputTokens     *int      `gorm:"column:output_tokens"`
+	Failed           bool      `gorm:"column:failed;not null;default:false"`
+	CreatedAt        time.Time `gorm:"column:created_at;autoCreateTime;index"`
+}
+
+func (ModelCallModel) TableName() string { return "model_calls" }
+
 // LoopStateModel persists the per-loop progress slice that survives server
 // restarts (Phase 11). Transient per-process resources — the checkpoint
 // decision channel, the live agent — are NOT persisted; they're rebuilt by

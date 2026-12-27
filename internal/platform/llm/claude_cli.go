@@ -46,12 +46,32 @@ func (c *claudeCLI) args() []string {
 // --output-format json`. Extra fields are ignored.
 type claudeCLIResponse struct {
 	Result string `json:"result"`
-	Usage  struct {
-		InputTokens  int `json:"input_tokens"`
-		OutputTokens int `json:"output_tokens"`
+	// Pointers, so a count the reply left out is not read as zero.
+	Usage struct {
+		InputTokens      *int `json:"input_tokens"`
+		CacheReadTokens  *int `json:"cache_read_input_tokens"`
+		CacheWriteTokens *int `json:"cache_creation_input_tokens"`
+		OutputTokens     *int `json:"output_tokens"`
 	} `json:"usage"`
 	IsError bool   `json:"is_error,omitempty"`
 	Error   string `json:"error,omitempty"`
+}
+
+func (r claudeCLIResponse) usage() Usage {
+	return Usage{
+		InputTokens:      r.Usage.InputTokens,
+		CacheReadTokens:  r.Usage.CacheReadTokens,
+		CacheWriteTokens: r.Usage.CacheWriteTokens,
+		OutputTokens:     r.Usage.OutputTokens,
+	}
+}
+
+// reported is a count, or zero when the reply did not give it.
+func reported(n *int) int {
+	if n == nil {
+		return 0
+	}
+	return *n
 }
 
 // env is the environment the spawned CLI receives: the gateway attribution
@@ -89,7 +109,7 @@ func (c *claudeCLI) complete(ctx context.Context, req CompletionRequest) (Comple
 		// as the JSON result on stdout with stderr empty; without reading it
 		// every such exit read as a bare "exit status 1".
 		if resp, perr := parseClaudeCLIResponse(out); perr == nil && resp.IsError {
-			return CompletionResponse{}, classifyRateLimit("claude",
+			return CompletionResponse{Usage: resp.usage()}, classifyRateLimit("claude",
 				fmt.Errorf("claude CLI exited %w: %s", err, resp.errorMessage()))
 		}
 		return CompletionResponse{}, fmt.Errorf("claude CLI exited: %w", err)
@@ -100,18 +120,21 @@ func (c *claudeCLI) complete(ctx context.Context, req CompletionRequest) (Comple
 		return CompletionResponse{}, err
 	}
 	if resp.IsError {
-		return CompletionResponse{}, classifyRateLimit("claude", fmt.Errorf("claude CLI returned error: %s", resp.errorMessage()))
+		return CompletionResponse{Usage: resp.usage()},
+			classifyRateLimit("claude", fmt.Errorf("claude CLI returned error: %s", resp.errorMessage()))
 	}
 
-	used := resp.Usage.InputTokens + resp.Usage.OutputTokens
+	input, output := reported(resp.Usage.InputTokens), reported(resp.Usage.OutputTokens)
+	used := input + output
 	if used == 0 {
 		used = len(resp.Result) / 4
 	}
 	return CompletionResponse{
 		Content:      resp.Result,
 		TokensUsed:   used,
-		InputTokens:  resp.Usage.InputTokens,
-		OutputTokens: resp.Usage.OutputTokens,
+		InputTokens:  input,
+		OutputTokens: output,
+		Usage:        resp.usage(),
 	}, nil
 }
 
