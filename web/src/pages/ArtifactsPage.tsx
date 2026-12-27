@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@/api/client';
 import { describe } from '@/api/useApi';
 import type { Artifact } from '@/api/types';
@@ -56,20 +56,37 @@ export function ArtifactsPage() {
   const shaA = sha1.trim();
   const shaB = sha2.trim();
 
+  // Numbers the diff requests, so an answer for an older pair is ignored.
+  const diffRun = useRef(0);
+
+  // A diff answers for one pair: once either SHA changes it is dropped, as is
+  // the request still in flight.
+  const changeSha = (set: (v: string) => void, old: string, next: string) => {
+    set(next);
+    if (next.trim() === old.trim()) return;
+    diffRun.current += 1;
+    setDiff(null);
+    setDiffErr(null);
+    setDiffing(false);
+  };
+
   const runDiff = async () => {
     if (!shaA || !shaB) return;
+    const run = ++diffRun.current;
     setDiffing(true);
     setDiffErr(null);
     try {
       const res = await api.get<{ diff: string }>(
         `/artifacts/${encodeURIComponent(shaA)}/diff/${encodeURIComponent(shaB)}`,
       );
+      if (run !== diffRun.current) return;
       setDiff(res.diff);
     } catch (e) {
+      if (run !== diffRun.current) return;
       setDiff(null);
       setDiffErr(describe(e));
     } finally {
-      setDiffing(false);
+      if (run === diffRun.current) setDiffing(false);
     }
   };
 
@@ -102,8 +119,8 @@ export function ArtifactsPage() {
                 <code>{a.sha.slice(0, 16)}…</code>{' '}
                 {/* "A" alone names nothing out of context; the name says which
                     artifact goes into which side of the diff below. */}
-                <button onClick={() => setSha1(a.sha)} className="small" aria-label={`Use ${a.sha.slice(0, 16)} as SHA A`}>A</button>{' '}
-                <button onClick={() => setSha2(a.sha)} className="small" aria-label={`Use ${a.sha.slice(0, 16)} as SHA B`}>B</button>
+                <button onClick={() => changeSha(setSha1, sha1, a.sha)} className="small" aria-label={`Use ${a.sha.slice(0, 16)} as SHA A`}>A</button>{' '}
+                <button onClick={() => changeSha(setSha2, sha2, a.sha)} className="small" aria-label={`Use ${a.sha.slice(0, 16)} as SHA B`}>B</button>
               </td>
               <td className="mono small">{a.objective_id}</td>
               <td className="mono small">{a.agent_id}</td>
@@ -138,11 +155,11 @@ export function ArtifactsPage() {
         <div className="row">
           <div className="grow">
             <label htmlFor="artifact-sha-a">SHA A</label>
-            <input id="artifact-sha-a" value={sha1} onChange={(e) => setSha1(e.target.value)} className="mono" />
+            <input id="artifact-sha-a" value={sha1} onChange={(e) => changeSha(setSha1, sha1, e.target.value)} className="mono" />
           </div>
           <div className="grow">
             <label htmlFor="artifact-sha-b">SHA B</label>
-            <input id="artifact-sha-b" value={sha2} onChange={(e) => setSha2(e.target.value)} className="mono" />
+            <input id="artifact-sha-b" value={sha2} onChange={(e) => changeSha(setSha2, sha2, e.target.value)} className="mono" />
           </div>
           <button className="primary" onClick={() => void runDiff()} disabled={!shaA || !shaB || diffing}>Diff</button>
         </div>

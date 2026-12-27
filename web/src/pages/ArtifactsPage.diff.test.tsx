@@ -38,4 +38,51 @@ describe('ArtifactsPage diff', () => {
     await screen.findByText('No differences between these two artifacts.');
     expect(get).toHaveBeenLastCalledWith('/artifacts/a%2Fa/diff/bbb');
   });
+
+  it('drops a shown diff when a SHA changes, also through the A button', async () => {
+    const sha = 'abcdef0123456789abcdef';
+    get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/artifacts'
+          ? [{ sha, objective_id: 'obj-1', agent_id: 'agent-1', created_at: '2026-03-04T12:00:00Z' }]
+          : { diff: '+new line' },
+      ),
+    );
+
+    render(<ArtifactsPage />);
+    await screen.findByText('obj-1');
+    fill('SHA A', 'aaa');
+    fill('SHA B', 'bbb');
+    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
+    await screen.findByText('+new line');
+
+    fill('SHA B', 'ccc');
+    expect(screen.queryByText('+new line')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
+    await screen.findByText('+new line');
+    fireEvent.click(screen.getByRole('button', { name: 'Use abcdef0123456789 as SHA A' }));
+    expect(screen.queryByText('+new line')).not.toBeInTheDocument();
+  });
+
+  it('ignores an answer that arrives for an older pair', async () => {
+    let answer!: (v: { diff: string }) => void;
+    get.mockImplementation((path: string) =>
+      path === '/artifacts'
+        ? Promise.resolve([])
+        : new Promise<{ diff: string }>((resolve) => { answer = resolve; }),
+    );
+
+    render(<ArtifactsPage />);
+    await screen.findByText(/No artifacts yet/);
+    fill('SHA A', 'aaa');
+    fill('SHA B', 'bbb');
+    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
+    fill('SHA A', 'ccc');
+    expect(screen.queryByText('Diffing…')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Diff' })).not.toBeDisabled();
+
+    await act(async () => answer({ diff: '+old pair' }));
+    expect(screen.queryByText('+old pair')).not.toBeInTheDocument();
+  });
 });
