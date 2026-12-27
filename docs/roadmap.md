@@ -60,8 +60,8 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 47    | First Alpha Release (`v0.1.0-alpha.1`, tagged once 37 to 41, 47 and 50 to 53 are Completed) | **Completed** |
 | 48    | Independent Groups Run in Parallel         | **Completed** |
 | 49    | A Bound That Says No Delegation Is Kept     | **Completed** |
-| 50    | An Approved Action Is Re-checked When It Runs | **Planned** |
-| 51    | A Model Call Has One Deadline, Retries Included | **Planned** |
+| 50    | An Approved Action Is Re-checked When It Runs | **Completed** |
+| 51    | A Model Call Has One Deadline, Retries Included | **Completed** |
 | 52    | The Audit Row Records the Model That Answered | **Planned** |
 | 53    | Streams Plan Their Quota and Hand Off Through Checkpoints | **Planned** |
 | 54    | A Model Is Called Only When There Is a Decision | **Planned** |
@@ -7481,7 +7481,7 @@ not investigated.
 
 ---
 
-## Phase 50 — An Approved Action Is Re-checked When It Runs (Planned)
+## Phase 50 — An Approved Action Is Re-checked When It Runs (Completed)
 
 **Kind: DEMAND.** From docs/research/discovery-2026-11-22.md, '## Fit and
 bets', ranking candidate 1 ('passes the bar'), resting on part 6 feasibility
@@ -7550,9 +7550,37 @@ checkpoint, which is built (Phase 40, `internal/feature/checkpoint/service.go:19
 It does not bind approvals to a call id across runs in the API; the sources
 name that neighbour and this phase leaves it to step 1's findings.
 
+**Shipped (steps 1 and 2, pull request #362, merge commit bd85479).** Step 1:
+after an approval on either path, a second approval after a modify included,
+the objective is read again and `recheckApproved`
+(`internal/feature/loop/decide.go`) checks the approved actions with
+`DecideActions` against the bounds `SelectAgent` returns then. Nothing is
+observed or reasoned again, and only a refusal stops the act, so an escalation
+counts as answered. If the objective cannot be read, the run ends with that
+error and nothing is acted on. Step 2: a refusal writes a `refusal` audit row
+naming the action and the bound, saying it was refused after approval, and the
+run ends as `refused_by_bounds` without acting. The cases are in
+`internal/feature/loop/approved_recheck_test.go`.
+
+*Correction to "Why" above.* A restart does not re-read the bounds of every
+restored loop. A loop started by reconcile carries its agent definition with
+the request, `SelectAgent` returns an explicit definition unchanged, and the
+request is persisted, so its bounds are fixed for the whole run and the
+re-check cannot refuse it on narrowed bounds. That is left as it is.
+
+*Not verified.* The refusal path was shown only with test definitions: a
+refusal needs `RefuseOutsideLimits`, which outside tests only the reconcile
+supervisor sets, and #362 found no shipped agent definition that declares it
+and no API route that edits an objective's `AgentID` after creation. A modify
+whose revision does not pause is not re-checked. An action cap that narrows
+during the wait does not trim the plan. A restored loop's refusal row does not
+name the third-party sources the first process read. No running deployment was
+observed. `go test ./...` was not run locally; #362's Test check passed
+(10m53s), on the pull request's head and not on main afterwards.
+
 ---
 
-## Phase 51 — A Model Call Has One Deadline, Retries Included (Planned)
+## Phase 51 — A Model Call Has One Deadline, Retries Included (Completed)
 
 **Kind: DEMAND.** From docs/research/discovery-2026-11-22.md, '## Fit and
 bets', ranking candidate 2 ('passes the bar'), resting on part 6 feasibility
@@ -7601,6 +7629,31 @@ langchaingo v0.1.15's own default (`httputil/transport.go:20-22`) sets a
 **What this is not.** It does not add timeouts to tools, hooks or delegated
 CLIs, whose timeouts already sit in config, and it does not change retry
 counts or backoff.
+
+**Shipped (steps 1 and 2, pull request #363, merge commit 643ba90).** Step 1:
+a reason step's model calls, its rate-limit wait and retry, parse retry and
+reflexion passes included, run under one deadline,
+`loop.reason_timeout_seconds` (default 1800; missing, zero or negative gives
+the default). Step 2: a step that hits it before it has a reply it can plan
+from ends without a plan, and the run fails with an error naming the model call
+deadline (`internal/feature/loop/reason.go`). A deadline during a critique or
+revision pass keeps the valid draft plan and the run goes on, as any reflexion
+failure does, so that step does not end with a timeout and its outcome does not
+say the pass was cut. The cases are in
+`internal/feature/loop/reason_deadline_test.go`, among them a model that never
+answers and a rate-limited call, wait and retry that together exceed the
+deadline.
+
+*Not verified.* The revise pass after a `modify` decision (`stepReasonRevise`)
+and the judge's call (`internal/feature/loop/verify.go`) have no deadline.
+A CLI child process that keeps an output pipe open may hold a call past the
+deadline, because `claude_cli.go` and `gemini_cli.go` set no `cmd.WaitDelay`;
+this was read, not tested. A rate limit cut by the deadline is reported as the
+deadline only, so its reset time does not reach the reconcile quota hold, and
+how reconcile treats a run failed on this deadline was not examined. No real
+provider or CLI was run: the tests use a fake model. `go test ./...` was not
+run locally; #363's Test check passed (11m9s), on the pull request's head and
+not on main afterwards.
 
 ---
 
