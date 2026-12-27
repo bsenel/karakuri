@@ -1,0 +1,171 @@
+package software
+
+// The audit rows behind a handed-over blocker (EB-020). The backlog stream's
+// agent has no krk session, on purpose, so the server reads the audit log and
+// hands it the newest rows.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/bsenel/karakuri/internal/core/environment"
+	"github.com/bsenel/karakuri/internal/core/reconcile"
+	"github.com/bsenel/karakuri/internal/platform/storage"
+)
+
+// handedEvidenceWindow is how many rows one query reads before the ones that
+// explain nothing (a pass that ended well, another kind of refusal) are dropped.
+// A row older than the window is not found.
+const handedEvidenceWindow = 100
+
+// handedEvidence reads the rows behind h from the objectives that handed it
+// over, newest first, and reports whether any of them may carry text somebody
+// outside the deployment wrote. secrets are taken out of a reason before it is
+// cut: the pack's redactor cannot match half a secret.
+func handedEvidence(ctx context.Context, log storage.StorageAdapter, secrets *redactor, h HandedBlocker) ([]HandedEvidence, bool, error) {
+	var found []storage.ToolEvent
+	// The rows of the kind that states this blocker's reason, when one does.
+	var kind string
+	var explains func(storage.ToolEvent) bool
+	switch reconcile.BlockerKind(h.Kind) {
+	case reconcile.BlockerPlanRefused:
+		kind, explains = storage.ToolEventRefusal, func(e storage.ToolEvent) bool { return e.Capability == "" }
+	case reconcile.BlockerPushedRefsViolation:
+		kind, explains = storage.ToolEventRefusal, func(e storage.ToolEvent) bool { return e.Capability != "" }
+	case reconcile.BlockerPlanError:
+		kind, explains = storage.ToolEventRunEnd, func(e storage.ToolEvent) bool { return !e.Success }
+	}
+	if kind != "" {
+		rows, err := log.ListToolEvents(ctx, storage.ToolEventFilter{ObjectiveIDs: h.Streams, Kind: kind, Limit: handedEvidenceWindow})
+		if err != nil {
+			return nil, false, err
+		}
+		for _, row := range rows {
+			if explains(row) {
+				found = append(found, row)
+			}
+		}
+	}
+	// The rows the attempts name were written by the time of the newest one.
+	var named []string
+	var until time.Time
+	for _, a := range h.Attempts {
+		named = append(named, a.AuditRows...)
+		if a.At.After(until) {
+			until = a.At
+		}
+	}
+	if len(named) > 0 {
+		before := until.Add(time.Second)
+		rows, err := log.ListToolEvents(ctx, storage.ToolEventFilter{ObjectiveIDs: h.Streams, CreatedAtBefore: &before, Limit: handedEvidenceWindow})
+		if err != nil {
+			return nil, false, err
+		}
+		for _, row := range rows {
+			if slices.Contains(named, row.ID) {
+				found = append(found, row)
+			}
+		}
+	}
+	sort.Slice(found, func(i, j int) bool {
+		if !found[i].CreatedAt.Equal(found[j].CreatedAt) {
+			return found[i].CreatedAt.After(found[j].CreatedAt)
+		}
+		return found[i].ID > found[j].ID
+	})
+
+	var out []HandedEvidence
+	thirdParty := false
+	seen := map[string]bool{}
+	for _, row := range found {
+		reason := auditReason(row)
+		if reason == "" || seen[row.ID] {
+			continue
+		}
+		seen[row.ID] = true
+		out = append(out, HandedEvidence{
+			ID: row.ID, At: row.CreatedAt.UTC(), Kind: row.Kind, Capability: row.Capability,
+			Reason: cutReason(secrets.text(reason)),
+		})
+		thirdParty = thirdParty || !ownText(row)
+		if len(out) == handedEvidenceRows {
+			break
+		}
+	}
+	return out, thirdParty, nil
+}
+
+// auditReason is why a row says something failed: its escalation reason, else
+// the error of its payload (a run's end) or of its action's result.
+func auditReason(row storage.ToolEvent) string {
+	if row.EscalationReason != "" {
+		return row.EscalationReason
+	}
+	var payload struct {
+		Error  string                   `json:"error"`
+		Result environment.ActionResult `json:"result"`
+	}
+	// A payload that does not parse states no reason.
+	if err := json.Unmarshal([]byte(row.PayloadJSON), &payload); err != nil {
+		return ""
+	}
+	if payload.Error != "" {
+		return payload.Error
+	}
+	return payload.Result.Error
+}
+
+// ownText reports that a row says its text is the deployment's own: its
+// payload lists the third-party sources read, and lists none. A row that does
+// not say is not taken to be.
+func ownText(row storage.ToolEvent) bool {
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(row.PayloadJSON), &payload); err != nil {
+		return false
+	}
+	raw, ok := payload["third_party_sources"]
+	if !ok {
+		return false
+	}
+	var sources []string
+	return json.Unmarshal(raw, &sources) == nil && len(sources) == 0
+}
+
+// cutReason keeps at most handedEvidenceReasonBytes of a reason, whole runes.
+func cutReason(reason string) string {
+	if len(reason) <= handedEvidenceReasonBytes {
+		return reason
+	}
+	end := handedEvidenceReasonBytes
+	for end > 0 && !utf8.RuneStart(reason[end]) {
+		end--
+	}
+	return reason[:end] + handedEvidenceCut
+}
+
+// evidenceSentence is what a blocker's line says of its audit rows. A reason's
+// line breaks are flattened, so no row can start a line of its own.
+func evidenceSentence(rows []HandedEvidence) string {
+	const noSession = "do not run krk: you have no session."
+	if len(rows) == 0 {
+		return " In the audit log no audit row was found for it; " + noSession
+	}
+	flat := strings.NewReplacer("\r", " ", "\n", " ")
+	var b strings.Builder
+	b.WriteString(" Audit rows behind it, newest first:")
+	for _, r := range rows {
+		capability := ""
+		if r.Capability != "" {
+			capability = ", " + r.Capability
+		}
+		fmt.Fprintf(&b, " [%s, %s, %s%s: %s]", r.ID, r.At.Format(time.RFC3339), r.Kind, capability, flat.Replace(r.Reason))
+	}
+	b.WriteString(" Quote these rows, with their IDs, as your evidence; " + noSession)
+	return b.String()
+}

@@ -177,7 +177,10 @@ func (p *Pack) handedBlockersFactory() environment.Factory {
 			if p.store == nil {
 				return NewHandedBlockersEnvironment(EnvHandedBlockers, nil, vc), nil
 			}
-			return NewHandedBlockersEnvironment(EnvHandedBlockers, readTwinHandovers(p.store, ctx.TwinID), vc), nil
+			return &handedBlockersEnv{
+				id: EnvHandedBlockers, read: readTwinHandovers(p.store, ctx.TwinID), vc: vc,
+				log: p.store, redact: p.redact,
+			}, nil
 		},
 	}
 }
