@@ -1163,6 +1163,9 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 		}
 	}
 	pushed, pushedErr := checkPushedRefs(ctx, worktree, declared, refsBefore, refsBeforeErr, pushes)
+	// Read before the paths check joins its own violation, which is not about
+	// refs.
+	refsViolated := pushed != nil
 	if pushedErr == nil {
 		// A proposal stream's action declares the files it writes, and a
 		// push to its branch that changed any other fails (ADR 030).
@@ -1215,6 +1218,9 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 		if pushed != nil {
 			msg = pushed.Reason + "; the run itself failed: " + msg
 		}
+		if refsViolated {
+			delta["declared_refs"] = declaredBranches(declared, worktree)
+		}
 		failed := environment.ActionResult{Success: false, Trust: trust, Error: scrub(msg), StateDelta: delta, BoundsViolation: pushed}
 		// A quota refusal is not a failure of the work, and the loop's act
 		// step can only tell it apart by errors.Is, so it is returned as well
@@ -1247,6 +1253,11 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	}
 	if logErr != nil {
 		delta["push_log_error"] = scrub(logErr.Error())
+	}
+	// Only a result that returns the violation says what was declared: a
+	// paths check that could not be made returns none.
+	if refsViolated && (checkFailure != "" || pushedErr == nil) {
+		delta["declared_refs"] = declaredBranches(declared, worktree)
 	}
 	if checkFailure != "" {
 		if pushedErr != nil {
