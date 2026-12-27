@@ -65,7 +65,7 @@ Phases 27–32 were proposed from two kinds of evidence: what this repository de
 | 52    | The Audit Row Records the Model That Answered | **Planned** |
 | 53    | Streams Plan Their Quota and Hand Off Through Checkpoints | **Planned** |
 | 54    | A Model Is Called Only When There Is a Decision | **Planned** |
-| 55    | An Action Whose Outcome Is Unknown Says So | **Planned** |
+| 55    | An Action Whose Outcome Is Unknown Says So | **Completed** |
 
 
 ---
@@ -7913,7 +7913,7 @@ blind environment is never treated as quiet (ADR 026).
 
 ---
 
-## Phase 55 — An Action Whose Outcome Is Unknown Says So (Planned)
+## Phase 55 — An Action Whose Outcome Is Unknown Says So (Completed)
 
 **Kind: DEMAND, and the demand is thin.** One organisation asks for "unknown"
 by name: openai-agents-python #6735, 0 reactions
@@ -8034,6 +8034,27 @@ not happen; or every write is safe to repeat.
 
 **What this is not.** No automatic retry rule. No change to how an
 inconclusive verifier works.
+
+**Shipped (steps 1 to 3, pull request #381).** Step 1, #381: the table above of
+which writes can end unknown, read from the code. Step 2, #381:
+`environment.ActionResult.OutcomeUnknown` is set for a write whose request may
+have been sent and whose call ended by deadline or cancellation, by the write's
+environment, by the gateway at its own call timeout and by the loop;
+`capability.Capability.ChangesOutside` declares which calls can change
+something. Step 3, #381: the audit row has an `outcome_unknown` column, returned
+by every read path and by the audit export; the judge's evidence line says
+`UNKNOWN`; an action that depends on an unknown one is skipped, with a reason
+that says the outcome is unknown; an unknown result is never a success. No
+retry rule was added.
+
+*Not verified.* No real write was cut against GitHub, Linear, Slack, a coding
+agent or an MCP server, and no running deployment was observed: the evidence is
+tests with fakes. A 5xx answer, a reply that cannot be read and a broken stream
+are not marked unknown, although they can leave a write unknown. A connection
+that never opened may be marked unknown. Karakuri's own push after a delegated
+run (`push_check.go`), cut by its context, is not marked. An MCP call whose
+context ends while it waits for another call on the same instance is marked
+unknown although it was not sent.
 
 ## Engineering Backlog
 
