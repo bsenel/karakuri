@@ -7999,6 +7999,14 @@ of steps 2 to 4 is inferred; the numbers from 1a and 1b may change it.
   *Acceptance:* a test with a fake provider writes one record for each kind; a
   reply without a usage field gives `unknown`, not 0; a test runs the sum
   command over known records and checks its totals.
+
+  **Shipped (1a)** (pull request #384). One record per model call the server
+  makes, failed calls included, in the `model_calls` table, with its kind;
+  `GET /api/v1/cost/calls` and `krk cost calls`, which sum the records by kind
+  within what the caller may see. Only the `claude` CLI path reports token
+  counts; the other providers' records have them unknown.
+  *Not verified:* the cache field names were not compared with a real CLI reply;
+  no record was read on the running deployment. The table is not pruned.
 - **1b. The coding agent's own usage in the same record,** with kind
   `coding agent`. Its calls do **not** pass through `factory.go`: they run in
   `internal/platform/tools/cliagent/claude.go`, whose stream parser
