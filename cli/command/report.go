@@ -18,10 +18,16 @@ const windowFormat = "in hours, minutes or seconds, e.g. 24h; there is no day un
 
 // refusedRead is the error for a report read the server turned down.
 func refusedRead(what string, data []byte, status int) error {
-	if status == http.StatusBadRequest {
-		return fmt.Errorf("%s: %s\nThe window is given in hours, minutes or seconds; there is no day unit, so a week is --window 168h", what, refusal(data, status))
+	// The server answers 400 for two things, a missing twin_id and a window it
+	// cannot use; any other status is its own failure to assemble the digest.
+	hint := "The server could not build the digest; its log says why"
+	switch {
+	case status == http.StatusBadRequest && strings.Contains(string(data), "twin_id"):
+		hint = "Give --twin a twin ID; `krk twin list` shows them"
+	case status == http.StatusBadRequest:
+		hint = "The window is given in hours, minutes or seconds; there is no day unit, so a week is --window 168h"
 	}
-	return fmt.Errorf("%s: %s", what, refusal(data, status))
+	return refused(what, data, status, hint)
 }
 
 // reportCmd groups the digest commands: what a twin's standing objectives did,
