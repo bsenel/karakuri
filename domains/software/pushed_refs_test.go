@@ -857,3 +857,164 @@ func TestPushedRefsNoVerifyCommitOnAnUndeclaredBranchIsAViolation(t *testing.T) 
 		t.Errorf("Reason = %q, want it to name %s and the action's commit %s", violation.Reason, notMine, ranSHA)
 	}
 }
+
+// EB-014: a violation for a ref outside the declared refs also says what the
+// action declared, so the audit record shows both sides: the message ends
+// `(declared: <refs>)`, sorted branch names, and the failed result's StateDelta
+// holds the same names as declared_refs. The pack's own salvage branch, which
+// declaredRefs adds for every action, is not something the action declared.
+
+// declaredSuffix is the violation text for an action that declared refs.
+func declaredSuffix(refs string) string {
+	return "outside the action's declared refs (declared: " + refs + ")"
+}
+
+// A run that pushed an undeclared ref, whether it then succeeded or failed,
+// names the declared refs in its message and in declared_refs.
+func TestPushedRefsViolationNamesTheDeclaredRefs(t *testing.T) {
+	const notMine = "karakuri/ux-not-mine"
+	cases := []struct {
+		name     string
+		noBranch bool  // the action has no params.branch
+		runErr   error // what the delegated run returns after its push
+		message  string
+		declared []string
+	}{
+		{
+			name:     "the run succeeded",
+			message:  salvageItemBranch,
+			declared: []string{salvageItemBranch},
+		},
+		{
+			name:     "the run itself failed",
+			runErr:   errExit1,
+			message:  salvageItemBranch,
+			declared: []string{salvageItemBranch},
+		},
+		{
+			name:     "no params.branch and the run succeeded",
+			noBranch: true,
+			message:  "none",
+		},
+		{
+			name:     "no params.branch and the run itself failed",
+			noBranch: true,
+			runErr:   errExit1,
+			message:  "none",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPushedRefsFixture(t)
+			action := salvageAction(f.worktree)
+			if tc.noBranch {
+				delete(action.Params, "branch")
+			}
+			res := actWith(t, f.worktree, action, func(t *testing.T, wt string) error {
+				commitIn(t, wt, "elsewhere.txt")
+				gitIn(t, wt, "push", "origin", "HEAD:refs/heads/"+notMine)
+				return tc.runErr
+			})
+
+			if res.Success || res.BoundsViolation == nil {
+				t.Fatalf("fixture: want a failed result with a bounds violation, got success=%v violation=%+v (Error %q)",
+					res.Success, res.BoundsViolation, res.Error)
+			}
+			want := declaredSuffix(tc.message)
+			if !strings.Contains(res.Error, want) {
+				t.Errorf("Error = %q, want it to contain %q", res.Error, want)
+			}
+			if !strings.Contains(res.BoundsViolation.Reason, want) {
+				t.Errorf("BoundsViolation.Reason = %q, want it to contain %q", res.BoundsViolation.Reason, want)
+			}
+			if strings.Contains(res.BoundsViolation.Reason, salvageBranchPrefix) {
+				t.Errorf("BoundsViolation.Reason = %q, want it not to name the pack's salvage branch", res.BoundsViolation.Reason)
+			}
+			got, ok := res.StateDelta["declared_refs"].([]string)
+			if !ok {
+				t.Fatalf("StateDelta[declared_refs] is %T, want []string %v (delta %v)",
+					res.StateDelta["declared_refs"], tc.declared, res.StateDelta)
+			}
+			if !slices.Equal(got, tc.declared) {
+				t.Errorf("StateDelta[declared_refs] = %v, want %v", got, tc.declared)
+			}
+		})
+	}
+}
+
+// Several declared refs are listed sorted, without the salvage branch.
+func TestPushedRefsViolationListsTheDeclaredRefsSorted(t *testing.T) {
+	const notMine = "karakuri/ux-not-mine"
+	f := newSharedWorktreeFixture(t)
+	ctx := context.Background()
+	log := installPushLog(ctx, f.action, false)
+	t.Cleanup(func() {
+		if err := log.remove(); err != nil {
+			t.Errorf("removing the push log: %v", err)
+		}
+	})
+	declared := declaredRefs("karakuri/zeta", f.action)
+	for _, branch := range []string{"karakuri/mu", "karakuri/alpha"} {
+		declared[headsPrefix+branch] = true
+	}
+	before, beforeErr := readRemoteRefs(ctx, f.action)
+	withEnv(f.action, log.env(nil), func() {
+		commitIn(t, f.action, "elsewhere.txt")
+		gitIn(t, f.action, "push", "origin", "HEAD:refs/heads/"+notMine)
+	})
+
+	violation, err := checkPushedRefs(ctx, f.action, declared, before, beforeErr, log)
+	if err != nil || violation == nil {
+		t.Fatalf("fixture: want a bounds violation, got %+v (err %v)", violation, err)
+	}
+	if want := declaredSuffix("karakuri/alpha, karakuri/mu, karakuri/zeta"); !strings.HasSuffix(violation.Reason, want) {
+		t.Errorf("Reason = %q, want it to end %q", violation.Reason, want)
+	}
+}
+
+// What EB-014 does not change: the text of a declared ref that drops its
+// previous tip and of a deletion, and a run inside its declared refs, which
+// carries neither a violation nor declared_refs.
+func TestPushedRefsDeclaredRefsLeaveOtherResultsAlone(t *testing.T) {
+	t.Run("a declared ref drops its previous tip", func(t *testing.T) {
+		f := newPushedRefsFixture(t)
+		var ranSHA string
+		res := actWith(t, f.worktree, salvageAction(f.worktree), func(t *testing.T, wt string) error {
+			gitIn(t, wt, "commit", "--amend", "-m", "item commit, rewritten")
+			gitIn(t, wt, "push", "--force", "origin", "HEAD:refs/heads/"+salvageItemBranch)
+			ranSHA = gitIn(t, wt, "rev-parse", "HEAD")
+			return nil
+		})
+		want := "bounds violation: " + salvageItemBranch + " moved from " + f.itemSHA + " to " + ranSHA +
+			", which drops its previous tip"
+		if res.Error != want {
+			t.Errorf("Error = %q, want %q", res.Error, want)
+		}
+	})
+	t.Run("a deletion", func(t *testing.T) {
+		f := newPushedRefsFixture(t)
+		res := actWith(t, f.worktree, salvageAction(f.worktree), func(t *testing.T, wt string) error {
+			gitIn(t, wt, "push", "origin", "--delete", pushedRefsOther)
+			return nil
+		})
+		want := "bounds violation: " + pushedRefsOther + " was deleted (was " + f.otherSHA +
+			"), outside the action's declared refs"
+		if !strings.HasPrefix(res.Error, want) {
+			t.Errorf("Error = %q, want it to start %q", res.Error, want)
+		}
+	})
+	t.Run("a run inside its declared refs", func(t *testing.T) {
+		f := newPushedRefsFixture(t)
+		res := actWith(t, f.worktree, salvageAction(f.worktree), func(t *testing.T, wt string) error {
+			commitIn(t, wt, "step.txt")
+			gitIn(t, wt, "push", "origin", "HEAD:refs/heads/"+salvageItemBranch)
+			return nil
+		})
+		if !res.Success || res.BoundsViolation != nil {
+			t.Fatalf("success=%v violation=%+v (Error %q), want a pass with no violation", res.Success, res.BoundsViolation, res.Error)
+		}
+		if got, ok := res.StateDelta["declared_refs"]; ok {
+			t.Errorf("StateDelta[declared_refs] = %v, want it absent", got)
+		}
+	})
+}

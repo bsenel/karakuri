@@ -116,6 +116,7 @@ observability:
   formats:
     metrics: ndjson      # ndjson | csv | parquet | json
     logs:    ndjson
+    spans:   ndjson      # ndjson | json
   rotation:
     maxSizeMB:  100
     maxAgeDays: 30
