@@ -54,7 +54,7 @@ export function HealthPage() {
   // a way to call each provider (an API key or a command-line tool).
   const down = Object.entries(h.providers ?? {}).filter(([, ok]) => !ok).map(([name]) => name);
   // These two are never up: they run as CLI agents, not as providers.
-  const agentOnly = down.filter((n) => n === 'cursor' || n === 'copilot');
+  const agentOnly: string[] = down.filter((n) => n === 'cursor' || n === 'copilot');
   const unset = down.filter((n) => !agentOnly.includes(n));
 
   return (
