@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/tmc/langchaingo/llms"
 	"github.com/tmc/langchaingo/llms/anthropic"
@@ -159,6 +160,10 @@ var rateLimitStatus = regexp.MustCompile(`\b429\b`)
 // (EB-008). The reset is what makes it a usage limit; a limit that does not
 // reset (a file size, a context window) is a real failure.
 var planLimit = regexp.MustCompile(`hit your [^.]{0,40}\blimit\b.*\bresets\b`)
+
+// rateLimitClock is the time a refusal is read at, which the reset it names is
+// measured from; a variable so a test can fix it.
+var rateLimitClock = time.Now
 
 // classifyRateLimit names a rate limit from provider as the domain's
 // ErrProviderRateLimited (Phase 36) and returns any other error unchanged, the
