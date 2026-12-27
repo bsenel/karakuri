@@ -134,6 +134,11 @@ func (s *Service) Calibrate(ctx context.Context, f storage.ResolvedCheckpointFil
 			rep.Skipped++
 			continue
 		}
+		// Nobody judged anything when a quota question lapsed.
+		if cp.Reason == checkpoint.ReasonQuotaTradeoff && cp.Decision.Approver == checkpoint.ApproverTimeout {
+			rep.Skipped++
+			continue
+		}
 		choice := cp.Decision.Choice
 		if choice != decisionApprove && choice != decisionReject && choice != decisionModify {
 			rep.Skipped++
