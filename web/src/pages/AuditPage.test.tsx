@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -169,5 +169,84 @@ describe('AuditPage', () => {
     );
     expect(input).toHaveAttribute('aria-invalid', 'false');
     expect(document.getElementById('audit-since-hint')).not.toBeInTheDocument();
+  });
+
+  it('clears every filter at once and keeps the limit', async () => {
+    get.mockResolvedValue([]);
+
+    const url = '/audit?objective=o&agent=a&kind=rejection&bounds_violation=true&since=2026-06-01T00%3A00%3A00Z&limit=20';
+    render(<MemoryRouter initialEntries={[url]}><AuditPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith('/audit?limit=20'));
+    expect(screen.getByPlaceholderText('objective ID')).toHaveValue('');
+    expect(screen.getByPlaceholderText('agent ID')).toHaveValue('');
+    expect(screen.getByRole('combobox')).toHaveValue('');
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(screen.getByPlaceholderText('2026-06-01T00:00:00Z')).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+  });
+
+  it('offers to clear a since that is not applied, but not a limit alone', async () => {
+    get.mockResolvedValue([]);
+
+    render(<MemoryRouter initialEntries={['/audit?since=2026-06-01&limit=20']}><AuditPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+    expect(screen.getByPlaceholderText('2026-06-01T00:00:00Z')).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+    expect(await screen.findByText(/No audit events yet/)).toBeInTheDocument();
+  });
+
+  it('says that a full page may not be the whole log', async () => {
+    const event = (id: string) => ({ id, kind: 'approval', created_at: '2026-10-01T10:00:00Z', payload_json: '' });
+    get.mockResolvedValue([event('ev-1'), event('ev-2')]);
+
+    render(<MemoryRouter initialEntries={['/audit?limit=2']}><AuditPage /></MemoryRouter>);
+    expect(
+      await screen.findByText('Only 2 events are shown; there may be more. A filter narrows them.'),
+    ).toHaveAttribute('role', 'status');
+  });
+
+  it('says nothing about a limit when the page is not full', async () => {
+    get.mockResolvedValue([
+      { id: 'ev-1', kind: 'approval', created_at: '2026-10-01T10:00:00Z', payload_json: '' },
+    ]);
+
+    renderPage();
+    await screen.findByRole('button', { name: /ev-1/ });
+    expect(screen.queryByText(/there may be more/)).not.toBeInTheDocument();
+  });
+
+  it('ignores an answer for an older filter that arrives late', async () => {
+    const event = (id: string) => ({ id, kind: 'approval', created_at: '2026-10-01T10:00:00Z', payload_json: '' });
+    let answerOld: (v: unknown) => void = () => {};
+    let answerNew: (v: unknown) => void = () => {};
+    get.mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve; }));
+    get.mockReturnValueOnce(new Promise((resolve) => { answerNew = resolve; }));
+
+    renderPage();
+    fireEvent.change(screen.getByPlaceholderText('objective ID'), { target: { value: 'o' } });
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+
+    await act(async () => { answerNew([event('ev-new')]); });
+    await act(async () => { answerOld([event('ev-old')]); });
+
+    expect(screen.getByRole('button', { name: /ev-new/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ev-old/ })).not.toBeInTheDocument();
+  });
+
+  it('ignores a failure for an older filter, and keeps loading the newer one', async () => {
+    let failOld: (e: unknown) => void = () => {};
+    get.mockReturnValueOnce(new Promise((_, reject) => { failOld = reject; }));
+    get.mockReturnValueOnce(new Promise(() => {}));
+
+    renderPage();
+    fireEvent.change(screen.getByPlaceholderText('objective ID'), { target: { value: 'o' } });
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    await act(async () => { failOld(new Error('API 500: boom')); });
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
   });
 });

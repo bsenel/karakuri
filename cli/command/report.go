@@ -18,10 +18,16 @@ const windowFormat = "in hours, minutes or seconds, e.g. 24h; there is no day un
 
 // refusedRead is the error for a report read the server turned down.
 func refusedRead(what string, data []byte, status int) error {
-	if status == http.StatusBadRequest {
-		return fmt.Errorf("%s: %s\nThe window is given in hours, minutes or seconds; there is no day unit, so a week is --window 168h", what, refusal(data, status))
+	// The server answers 400 for two things, a missing twin_id and a window it
+	// cannot use; any other status is its own failure to assemble the digest.
+	hint := "The server could not build the digest; its log says why"
+	switch {
+	case status == http.StatusBadRequest && strings.Contains(string(data), "twin_id"):
+		hint = "Give --twin a twin ID; `krk twin list` shows them"
+	case status == http.StatusBadRequest:
+		hint = "The window is given in hours, minutes or seconds; there is no day unit, so a week is --window 168h"
 	}
-	return fmt.Errorf("%s: %s", what, refusal(data, status))
+	return refused(what, data, status, hint)
 }
 
 // reportCmd groups the digest commands: what a twin's standing objectives did,
@@ -65,7 +71,7 @@ func reportCreateCmd() *cobra.Command {
   # A weekly mail, covering the whole week whenever it goes out.
   krk report create --twin twin_1 --cron "0 17 * * 5" \
       --channel email --target lead@example.com --window 168h`,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(c *cobra.Command, _ []string) error {
 			cadence := map[string]any{}
 			for k, v := range map[string]string{
 				"every": every, "cron": cronExpr, "daily_at": dailyAt, "timezone": tz,
@@ -93,6 +99,9 @@ func reportCreateCmd() *cobra.Command {
 				return fmt.Errorf("create report: %s\nRun 'krk report create --help' for the flags and examples", refusal(data, status))
 			}
 			client.PrintOutput(data, output)
+			if r := created(data); r.ID != "" && r.TwinID != "" {
+				saySucceeded(c, status, "digest schedule %s created; see what it will say with: krk report preview --twin %s", r.ID, r.TwinID)
+			}
 			return nil
 		},
 	}
@@ -322,8 +331,8 @@ func reportSendCmd() *cobra.Command {
 		Example: `  # Find the schedule's ID, then send its digest.
   krk report list
   krk report send <id>`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		Args: idArgs(1, "digest schedule ID", "krk report list"),
+		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Post("/reports/"+args[0]+"/send", map[string]any{})
 			if err != nil {
 				return err
@@ -332,6 +341,8 @@ func reportSendCmd() *cobra.Command {
 				return fmt.Errorf("send report %s: %s\nCheck the ID and the schedule's channel and target with 'krk report list'", args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
+			// "sent" is also the answer when there was nothing to report.
+			saySucceeded(c, status, "digest schedule %s run; an empty digest is not delivered unless the schedule was created with --send-when-empty", args[0])
 			return nil
 		},
 	}
@@ -347,7 +358,7 @@ func reportDeleteCmd() *cobra.Command {
 		Example: `  # Find the schedule's ID, then delete it.
   krk report list
   krk report delete <id>`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "digest schedule ID", "krk report list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Delete("/reports/" + args[0])
 			if err != nil {
