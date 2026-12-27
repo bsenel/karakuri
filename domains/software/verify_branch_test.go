@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -216,6 +217,50 @@ func TestVerifyRunsTheCommandWhenOriginCannotBeRead(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Which operands of a command name a branch that is taken from origin.
+func TestOriginOperandsNamesTheBranchesACommandTakesFromOrigin(t *testing.T) {
+	for cmd, want := range map[string][]string{
+		"git reset -q --hard origin/karakuri/x && go test ./...": {"karakuri/x"},
+		"(git checkout -q 'origin/karakuri/x'); make lint":       {"karakuri/x"},
+		"git checkout -B work origin/karakuri/x~1":               {"karakuri/x"},
+		"git reset --hard origin/$BRANCH":                        nil,
+		"git reset --hard origin/$(cat name)":                    nil,
+		"git reset --hard origin/`cat name`":                     nil,
+		"git reset origin/karakuri/x":                            nil,
+		"git log origin/karakuri/x":                              nil,
+		"go test ./...":                                          nil,
+	} {
+		if got := originOperands(cmd); !slices.Equal(got, want) {
+			t.Errorf("originOperands(%q) = %q, want %q", cmd, got, want)
+		}
+	}
+}
+
+// With params.repo set, params.branch belongs to that repository: only a branch
+// the command takes from the workdir's origin is checked.
+func TestVerifyChecksOnlyTheCommandBranchWhenARepoIsNamed(t *testing.T) {
+	for _, id := range verifyCommandCapabilities {
+		t.Run(string(id), func(t *testing.T) {
+			f := newSalvageFixture(t)
+			act := func(cmd string) environment.ActionResult {
+				res, err := newTestVerifyEnv().Act(context.Background(), environment.Action{CapabilityID: id, Params: map[string]any{
+					"workdir": f.clone, "repo": "acme/widgets", "branch": absentBranch, "cmd": cmd,
+				}})
+				if err != nil {
+					t.Fatalf("Act: %v", err)
+				}
+				return res
+			}
+			touch, marker := markerCommand(t)
+			if res := act(touch); !res.Success || !ran(t, marker) {
+				t.Errorf("another repository's branch is not checked: error %q StateDelta %v", res.Error, res.StateDelta)
+			}
+			touch, marker = markerCommand(t)
+			requireNotPushed(t, act(resettingCommand(absentBranch, touch)), id, absentBranch, marker)
+		})
 	}
 }
 
