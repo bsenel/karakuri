@@ -234,9 +234,7 @@ func (s *Service) pass(ctx context.Context, id objective.ObjectiveID, forced rec
 	// A re-run of the pass a restart cut off is that pass finishing, and the
 	// floor was already measured from it, so the floor does not hold it back.
 	if !allowed && !rerun {
-		st.NextDueAt = nilOrTime(deferUntil)
-		st.NextReconcileAt = nilOrTime(deferUntil)
-		st.Phase = reconcile.PhaseIdle
+		putOff(&st, trigger, deferUntil)
 		return s.store.SaveReconcileState(ctx, st)
 	}
 
@@ -250,9 +248,7 @@ func (s *Service) pass(ctx context.Context, id objective.ObjectiveID, forced rec
 			"resets_at": resetsAt,
 			"daily":     obj.BudgetDeclaration().Daily,
 		})
-		st.NextDueAt = nilOrTime(resetsAt)
-		st.NextReconcileAt = nilOrTime(resetsAt)
-		st.Phase = reconcile.PhaseIdle
+		putOff(&st, trigger, resetsAt)
 		// Recorded as an outcome so the history and the digest can say why a
 		// reconcile that was due did not happen. Deliberately not a failure:
 		// finish() would count it against the breaker, and an objective that
@@ -305,6 +301,18 @@ func (s *Service) pass(ctx context.Context, id objective.ObjectiveID, forced rec
 	}
 
 	return s.reconcileNow(ctx, &st, obj, decl, level, cadence, trigger, drift, fp, started)
+}
+
+// putOff re-arms a pass that may not run before until. A drift keeps its cause
+// (EB-019): only the due time moves and the reconcile slot stays the cadence's,
+// so the tick at until senses again and runs under drift if the change is still
+// there. On the budget's path, finish's reschedule recomputes that same slot.
+func putOff(st *reconcile.State, trigger reconcile.Trigger, until time.Time) {
+	st.NextDueAt = nilOrTime(until)
+	if trigger != reconcile.TriggerDrift {
+		st.NextReconcileAt = nilOrTime(until)
+	}
+	st.Phase = reconcile.PhaseIdle
 }
 
 // reconcileNow is the expensive half: start a loop under the objective's
