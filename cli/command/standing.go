@@ -272,6 +272,9 @@ provider has not reported them.`,
   krk objective reconcile-status obj_123 --limit 5 --output json`,
 		Args: idArgs(1, "objective ID", "krk objective list"),
 		RunE: func(c *cobra.Command, args []string) error {
+			if c.Flags().Changed("limit") && limit < 1 {
+				return fmt.Errorf("invalid --limit %d: give 1 or more, e.g. --limit 5, or leave it out for 20", limit)
+			}
 			path := fmt.Sprintf("/objectives/%s/reconcile?limit=%d", args[0], limit)
 			data, status, err := api.Get(path)
 			if err != nil {
