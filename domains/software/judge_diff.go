@@ -90,7 +90,7 @@ func (e *cliEnv) judgeDiff(ctx context.Context, a environment.Action) (environme
 	case e.cli == nil || !e.cli.Active():
 		return stated("no coding agent instance is bound")
 	case e.vc == nil || !e.vc.Active():
-		return stated("no version control instance is bound")
+		return stated(noForgeReason(e.vc))
 	// The fixed tool list limits only an adapter that refuses what it leaves out.
 	case !deniesUnlistedTools(e.cli.Name()):
 		return stated("the coding agent adapter " + e.cli.Name() + " does not enforce the tool list, so it cannot be held to reading")

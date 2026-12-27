@@ -31,13 +31,22 @@ var forgeReaders = []struct {
 	{"software.observe.fetch_prs", false},
 	{capMarkReady, false},
 	{CapPostReview, false},
+	{CapJudgeDiff, false},
 }
 
 // actUnbound runs one capability against an adapter that cannot act and checks
 // what holds in both cases: a failure, and for a verifier an inconclusive one.
 func actUnbound(t *testing.T, vc versioncontrol.VersionControlAdapter, id capability.CapabilityID, verifier bool) environment.ActionResult {
 	t.Helper()
-	res, err := (&gitEnv{id: EnvGit, vc: vc}).Act(context.Background(), environment.Action{CapabilityID: id})
+	var env environment.Environment = &gitEnv{id: EnvGit, vc: vc}
+	a := environment.Action{CapabilityID: id}
+	// judge_diff belongs to the coding agent's environment, and reaches the
+	// forge only once it has its params and an agent to hand the diff to.
+	if id == CapJudgeDiff {
+		env = &cliEnv{cli: &recordingCLI{name: "claude_code"}, vc: vc}
+		a.Params = map[string]any{"branch": "feature", "head_sha": "abc123", "workdir": t.TempDir()}
+	}
+	res, err := env.Act(context.Background(), a)
 	if err != nil {
 		t.Fatalf("act %s: %v", id, err)
 	}
