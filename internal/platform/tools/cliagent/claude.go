@@ -75,6 +75,9 @@ func (c *ClaudeCode) Delegate(ctx context.Context, in DelegateInput) (DelegateOu
 	// configuration, which holds the credential, before it closes the channel.
 	var runErr error
 	var sessionID string
+	// Where each call sits in ToolUses, by id: several can be in flight, and
+	// their results arrive in any order.
+	calls := map[string]int{}
 	for chunk := range stream {
 		if runErr != nil {
 			continue
@@ -89,7 +92,19 @@ func (c *ClaudeCode) Delegate(ctx context.Context, in DelegateInput) (DelegateOu
 			out.Summary += chunk.Content
 		case "tool_use":
 			if chunk.Tool != nil {
+				if chunk.ToolUseID != "" {
+					calls[chunk.ToolUseID] = len(out.ToolUses)
+				}
 				out.ToolUses = append(out.ToolUses, *chunk.Tool)
+			}
+		case "tool_result":
+			// A call is reported before its outcome, so a failure is put on it
+			// here; the use stays, as it was still made. A result's Tool.Name is
+			// the id of its call.
+			if chunk.Tool != nil && !chunk.Tool.OK {
+				if i, ok := calls[chunk.Tool.Name]; ok {
+					out.ToolUses[i].OK = false
+				}
 			}
 		case "error":
 			if chunk.Err != nil {
@@ -146,9 +161,10 @@ func (c *ClaudeCode) Stream(ctx context.Context, in DelegateInput) (<-chan Deleg
 		args = append(args, in.Prompt)
 
 		in.providerEnv = claudeEnv
+		var said strings.Builder
 		exitCode, stderr, err := runStreaming(ctx, in, c.bin, args, func(line string) {
 			c.observeRateLimit(line)
-			parseClaudeStreamLine(line, ch)
+			parseClaudeStreamLine(line, &said, ch)
 		})
 
 		if err != nil {
@@ -242,7 +258,10 @@ func withOutputTail(err error, output string) error {
 	return fmt.Errorf("%w; last output: %s", err, tail)
 }
 
-func parseClaudeStreamLine(line string, ch chan<- DelegateChunk) {
+// said holds the assistant text of the run so far: each block starts on a line
+// of its own, and the closing result, which repeats the last one, is not
+// emitted again.
+func parseClaudeStreamLine(line string, said *strings.Builder, ch chan<- DelegateChunk) {
 	line = strings.TrimSpace(line)
 	if line == "" {
 		return
@@ -263,10 +282,15 @@ func parseClaudeStreamLine(line string, ch chan<- DelegateChunk) {
 			switch block.Type {
 			case "text":
 				if block.Text != "" {
-					ch <- DelegateChunk{Kind: "text", Content: block.Text}
+					text := block.Text
+					if s := said.String(); s != "" && !strings.HasSuffix(s, "\n") {
+						text = "\n" + text
+					}
+					said.WriteString(text)
+					ch <- DelegateChunk{Kind: "text", Content: text}
 				}
 			case "tool_use":
-				ch <- DelegateChunk{Kind: "tool_use", Tool: &ToolUse{
+				ch <- DelegateChunk{Kind: "tool_use", ToolUseID: block.ID, Tool: &ToolUse{
 					Name: block.Name, Input: block.Input, OK: true,
 				}}
 			}
@@ -284,9 +308,9 @@ func parseClaudeStreamLine(line string, ch chan<- DelegateChunk) {
 			}
 		}
 	case "result":
-		// Final summary line — already accumulated via "assistant" text blocks,
-		// but emit explicitly so callers don't depend on internal accumulation.
-		if evt.Result != "" {
+		// The closing line repeats the last assistant text; emitted only when
+		// it says something no assistant block did, as a refusal to run does.
+		if evt.Result != "" && !strings.HasSuffix(strings.TrimSpace(said.String()), strings.TrimSpace(evt.Result)) {
 			ch <- DelegateChunk{Kind: "text", Content: evt.Result}
 		}
 	}
@@ -308,6 +332,7 @@ type claudeMessage struct {
 type claudeBlock struct {
 	Type      string         `json:"type"`
 	Text      string         `json:"text,omitempty"`
+	ID        string         `json:"id,omitempty"` // a tool_use block's own
 	Name      string         `json:"name,omitempty"`
 	Input     map[string]any `json:"input,omitempty"`
 	ToolUseID string         `json:"tool_use_id,omitempty"`

@@ -8,7 +8,7 @@ import (
 
 // The ceiling the operator configured reaches the service that enforces it.
 func TestNewServiceKeepsTheConfiguredActionCeiling(t *testing.T) {
-	svc := NewService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, karakuriquota.Deps{}, nil, nil, 0, 3)
+	svc := NewService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, karakuriquota.Deps{}, nil, nil, 0, 3, 0)
 	impl, ok := svc.(*serviceImpl)
 	if !ok {
 		t.Fatalf("NewService returned %T, want *serviceImpl", svc)

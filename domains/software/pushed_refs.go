@@ -180,14 +180,32 @@ func remoteRefs(ctx context.Context, worktree string) (map[string]string, error)
 // (stream_limits.go), and the salvage branch the pack itself pushes for this
 // worktree. An action with no branch declares only the salvage branch.
 func declaredRefs(branch, worktree string) map[string]bool {
-	dir := filepath.Clean(worktree)
-	declared := map[string]bool{
-		headsPrefix + salvageBranchPrefix + filepath.Base(filepath.Dir(dir)) + "/" + filepath.Base(dir): true,
-	}
+	declared := map[string]bool{salvageRef(worktree): true}
 	if branch != "" {
 		declared[headsPrefix+branch] = true
 	}
 	return declared
+}
+
+// salvageRef is the ref the pack itself salvages this worktree's work to.
+func salvageRef(worktree string) string {
+	dir := filepath.Clean(worktree)
+	return headsPrefix + salvageBranchPrefix + filepath.Base(filepath.Dir(dir)) + "/" + filepath.Base(dir)
+}
+
+// declaredBranches are the branches the action itself declared, sorted, for a
+// violation to show: declared without the salvage branch the pack adds. Empty,
+// never nil, when the action declared none.
+func declaredBranches(declared map[string]bool, worktree string) []string {
+	salvaged := salvageRef(worktree)
+	names := []string{}
+	for ref := range declared {
+		if ref != salvaged {
+			names = append(names, strings.TrimPrefix(ref, headsPrefix))
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 // pushedRefsViolations compares origin's refs before and after a run and
@@ -213,6 +231,11 @@ func pushedRefsViolations(ctx context.Context, worktree string, declared map[str
 		sorted = append(sorted, ref)
 	}
 	sort.Strings(sorted)
+
+	shown := "none"
+	if branches := declaredBranches(declared, worktree); len(branches) > 0 {
+		shown = strings.Join(branches, ", ")
+	}
 
 	var violations, refs []string
 	for _, ref := range sorted {
@@ -256,7 +279,7 @@ func pushedRefsViolations(ctx context.Context, worktree string, declared map[str
 				continue
 			}
 		}
-		violations = append(violations, refMove(ref, old, now)+", outside the action's declared refs")
+		violations = append(violations, refMove(ref, old, now)+", outside the action's declared refs (declared: "+shown+")")
 		refs = append(refs, ref)
 	}
 	return violations, refs, nil
