@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/bsenel/karakuri/cli/client"
@@ -160,6 +161,9 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 			case output == "quiet":
 			default:
 				writeCalibrationSummary(w, rep)
+				if rep.N == 0 {
+					saySucceeded(c, status, "%s", nothingJudged(since, twin))
+				}
 			}
 			if export != "" && output != "quiet" {
 				fmt.Fprintf(c.ErrOrStderr(), "wrote %s\n", export)
@@ -197,6 +201,23 @@ func checkExportPath(path string) error {
 		return fmt.Errorf("--export %s: %s is not a directory\nGive a path in a directory that exists", path, dir)
 	}
 	return nil
+}
+
+// nothingJudged says why a summary is all dashes and which of the flags given
+// can be widened.
+func nothingJudged(since time.Duration, twin string) string {
+	var try []string
+	if since > 0 {
+		try = append(try, "a longer --since, --since 0 for all history")
+	}
+	if twin != "" {
+		try = append(try, "no --twin")
+	}
+	msg := "No resolved checkpoint was judged in this window."
+	if len(try) == 0 {
+		return msg + " All history of every twin was asked for; `krk checkpoint list` shows what still waits for a decision."
+	}
+	return msg + " Try " + strings.Join(try, ", or ") + "."
 }
 
 // The human decisions a report breaks agreement down by, in the order and with
