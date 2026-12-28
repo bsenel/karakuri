@@ -118,6 +118,11 @@ func quotaRequestsListCmd() *cobra.Command {
 		Example: `  krk quota requests list --status pending
   krk quota requests list --mine`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			switch status {
+			case "", "pending", "approved", "rejected":
+			default:
+				return fmt.Errorf("invalid --status %q: use pending, approved or rejected, e.g. `krk quota requests list --status pending`", status)
+			}
 			q := url.Values{}
 			if status != "" {
 				q.Set("status", status)
