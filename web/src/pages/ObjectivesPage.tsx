@@ -8,9 +8,12 @@ export function ObjectivesPage() {
   const [items, setItems] = useState<Objective[]>([]);
   const [templates, setTemplates] = useState<ObjectiveTemplate[]>([]);
   const [twins, setTwins] = useState<Twin[]>([]);
-  const [err, setErr] = useState<string | null>(null);
-  // Whether the list has been read at least once. `err` alone cannot say:
-  // a failed create sets it too, and the list is still known then.
+  // Separate, because only a failed load is worth a Retry: loading again does
+  // not repeat a create.
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [createErr, setCreateErr] = useState<string | null>(null);
+  // Whether the list has been read at least once. `loadErr` alone cannot say:
+  // a reload can fail after a read that worked.
   const [loaded, setLoaded] = useState(false);
   // Title of the objective just created, so a successful create is announced
   // rather than leaving the user to spot a new row in the table.
@@ -41,11 +44,10 @@ export function ObjectivesPage() {
       setItems(obj ?? []);
       setTemplates(tpl ?? []);
       setTwins(tw ?? []);
-      setErr(null);
+      setLoadErr(null);
       setLoaded(true);
     } catch (e) {
-      // The load and the create share one alert, so each says which it was.
-      setErr(`Could not load objectives: ${describe(e)}`);
+      setLoadErr(`Could not load objectives: ${describe(e)}`);
     }
   };
 
@@ -54,7 +56,7 @@ export function ObjectivesPage() {
   // Clears the alert first, so the table shows "Loading…" while the retry is
   // in flight; leaving it up made a second failure look like the click did nothing.
   const retry = () => {
-    setErr(null);
+    setLoadErr(null);
     void load();
   };
 
@@ -69,6 +71,7 @@ export function ObjectivesPage() {
     setMaxIterRefused(badMaxIter);
     if (blankTitle || badMaxIter) return;
     setCreating(true);
+    setCreateErr(null);
     try {
       await api.post<Objective>('/objectives/', {
         title,
@@ -81,7 +84,7 @@ export function ObjectivesPage() {
       setTitle('');
       await load();
     } catch (e) {
-      setErr(`Could not create objective “${title}”: ${describe(e)}`);
+      setCreateErr(`Could not create objective “${title}”: ${describe(e)}`);
     } finally {
       setCreating(false);
     }
@@ -162,12 +165,13 @@ export function ObjectivesPage() {
         </form>
       </div>
 
-      {err && (
+      {/* Live regions: text that appears on its own is silent to a screen
+          reader, so a failed load or create would go unnoticed. */}
+      {createErr && <p><span className="pill red" role="alert">{createErr}</span></p>}
+      {loadErr && (
         <p>
-          {/* Live regions: text that appears on its own is silent to a screen
-              reader, so a failed load or create would go unnoticed. */}
-          <span className="pill red" role="alert">{err}</span>{' '}
-          {!loaded && <button onClick={retry}>Retry</button>}
+          <span className="pill red" role="alert">{loadErr}</span>{' '}
+          <button onClick={retry}>Retry</button>
         </p>
       )}
       <table aria-label="Objectives">
@@ -183,7 +187,7 @@ export function ObjectivesPage() {
             </tr>
           ))}
           {/* Neither "not loaded yet" nor "could not load" is "no objectives". */}
-          {!loaded && !err && (
+          {!loaded && !loadErr && (
             <tr><td colSpan={5} className="muted"><span role="status">Loading…</span></td></tr>
           )}
           {loaded && items.length === 0 && (

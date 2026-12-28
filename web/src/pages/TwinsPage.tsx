@@ -7,7 +7,10 @@ import type { Twin } from '@/api/types';
 export function TwinsPage() {
   const [twins, setTwins] = useState<Twin[]>([]);
   const [loading, setLoading] = useState(true);
-  const [err, setErr] = useState<string | null>(null);
+  // Separate, because only a failed load is worth a Retry: loading again does
+  // not repeat a create.
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [createErr, setCreateErr] = useState<string | null>(null);
   // Whether the list has been read at least once. Without it a failed first
   // load renders the empty table, which says there are no twins.
   const [loaded, setLoaded] = useState(false);
@@ -31,16 +34,22 @@ export function TwinsPage() {
       const list = await api.get<Twin[]>('/twins');
       setTwins(list ?? []);
       setLoaded(true);
-      setErr(null);
+      setLoadErr(null);
     } catch (e) {
-      // The load and the create share one alert, so each says which it was.
-      setErr(`Could not load twins: ${describe(e)}`);
+      setLoadErr(`Could not load twins: ${describe(e)}`);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => { void load(); }, []);
+
+  // Clears the alert first, so a second failure does not look like the click
+  // did nothing.
+  const retry = () => {
+    setLoadErr(null);
+    void load();
+  };
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,13 +59,14 @@ export function TwinsPage() {
       return;
     }
     setCreating(true);
+    setCreateErr(null);
     try {
       await api.post<Twin>('/twins/', { name, kind, domain });
       setCreated(name);
       setName('');
       await load();
     } catch (e) {
-      setErr(`Could not create twin “${name}”: ${describe(e)}`);
+      setCreateErr(`Could not create twin “${name}”: ${describe(e)}`);
     } finally {
       setCreating(false);
     }
@@ -114,12 +124,13 @@ export function TwinsPage() {
         {created && <p className="muted small" role="status">Created twin “{created}”.</p>}
       </div>
 
-      {err && (
+      {/* Live regions: text that appears on its own is silent to a screen
+          reader, so a failed load or create would go unnoticed. */}
+      {createErr && <p><span className="pill red" role="alert">{createErr}</span></p>}
+      {loadErr && (
         <p>
-          {/* Live regions: text that appears on its own is silent to a screen
-              reader, so a failed load or create would go unnoticed. */}
-          <span className="pill red" role="alert">{err}</span>{' '}
-          {!loaded && <button onClick={() => void load()}>Retry</button>}
+          <span className="pill red" role="alert">{loadErr}</span>{' '}
+          <button onClick={retry}>Retry</button>
         </p>
       )}
       {loading ? <p className="muted" role="status">Loading…</p> : loaded && (
