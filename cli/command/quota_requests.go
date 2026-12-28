@@ -78,6 +78,7 @@ on its own, which is what "we need double for launch week" actually means.`,
 				return fmt.Errorf("request a %s limit of %d: %s\n`krk quota config` shows the limits in force, and `krk quota requests list --mine` what you have already asked for", tier, cap, refusal(data, status))
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "%s limit of %d requested; nothing changes until somebody approves it, check its state with: krk quota requests list --mine", tier, cap)
 			return nil
 		},
 	}

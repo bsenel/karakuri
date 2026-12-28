@@ -90,6 +90,7 @@ should be allowed to arrive at once. The others are daily caps: give them --cap.
 				return fmt.Errorf("set limit for tier %s: %s\n`krk quota tiers` shows the limits stored now", tier, refusal(data, status))
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "limit for tier %s stored; see what is in force with: krk quota config", tier)
 			return nil
 		},
 	}
