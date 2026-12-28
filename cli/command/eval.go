@@ -3,12 +3,15 @@ package command
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"time"
 
 	"github.com/bsenel/karakuri/cli/client"
@@ -105,6 +108,9 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 			); err != nil {
 				return err
 			}
+			if err := checkExportPath(export); err != nil {
+				return err
+			}
 			now := time.Now().UTC()
 			body := map[string]any{}
 			if twin != "" {
@@ -168,6 +174,29 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 	cmd.Flags().StringVar(&export, "export", "", "write the judged items to FILE as golden entries")
 	cmd.Flags().BoolVar(&markdown, "markdown", false, "print the report as markdown")
 	return cmd
+}
+
+// checkExportPath refuses an --export that cannot be written before the server
+// spends a model call per checkpoint on a report that would be lost. It only
+// looks: a file already there stays as it is until the report has arrived.
+func checkExportPath(path string) error {
+	if path == "" {
+		return nil
+	}
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		return fmt.Errorf("--export %s is a directory\nGive a file name in it, e.g. --export %s", path, filepath.Join(path, "golden.json"))
+	}
+	dir := filepath.Dir(path)
+	info, err := os.Stat(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("--export %s: the directory %s does not exist\nCreate it first, or give a path in a directory that exists", path, dir)
+	case err != nil:
+		return fmt.Errorf("--export %s: %w\nGive a path in a directory you can reach", path, err)
+	case !info.IsDir():
+		return fmt.Errorf("--export %s: %s is not a directory\nGive a path in a directory that exists", path, dir)
+	}
+	return nil
 }
 
 // The human decisions a report breaks agreement down by, in the order and with
