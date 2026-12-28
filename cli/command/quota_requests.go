@@ -44,6 +44,9 @@ on its own, which is what "we need double for launch week" actually means.`,
   krk quota request --tier llm-tokens --twin t_7f2a --cap 5000000 --reason "launch" --until 2026-09-01T00:00:00Z
   krk quota request --tier request --cap 600 --reason "bulk import"`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if strings.TrimSpace(reason) == "" {
+				return fmt.Errorf(`--reason is empty; say why you need the raise, e.g. --reason "launch week"`)
+			}
 			if cap <= 0 {
 				return fmt.Errorf("--cap %d is not a limit; give the new ceiling, above 0, e.g. --cap 5000000", cap)
 			}

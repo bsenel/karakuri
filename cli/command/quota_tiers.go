@@ -45,6 +45,9 @@ should be allowed to arrive at once. The others are daily caps: give them --cap.
   krk quota set --tier request --per-minute 120 --burst 40 --reason "the SPA polls"
   krk quota set --tier capability --cap 2000 --reason "the nightly sweep needs headroom"`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if strings.TrimSpace(reason) == "" {
+				return fmt.Errorf(`--reason is empty; say why you are changing the limit, e.g. --reason "team grew to twelve"`)
+			}
 			body := map[string]any{"reason": reason}
 			switch tier {
 			case "request":
