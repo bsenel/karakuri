@@ -111,7 +111,7 @@ func quotaUnsetCmd() *cobra.Command {
 the next resolution — under a minute, and immediately on the server that handled
 this command.`,
 		Example: `  krk quota unset llm-tokens`,
-		Args:    cobra.ExactArgs(1),
+		Args:    idArgs(1, "tier", "krk quota tiers"),
 		RunE: func(c *cobra.Command, args []string) error {
 			tier := strings.TrimSpace(args[0])
 			data, status, err := api.Delete("/quota/tiers/" + tier)
