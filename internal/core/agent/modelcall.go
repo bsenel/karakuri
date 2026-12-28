@@ -11,6 +11,9 @@ const (
 	CallJudge    = "judge"
 	CallReport   = "report"
 	CallEval     = "eval"
+	// CallCodingAgent is a coding agent CLI's run, which the loop records from
+	// the action's result (Phase 54 step 1b).
+	CallCodingAgent = "coding agent"
 	// CallUnknown is what a call that named no kind is recorded as, so a
 	// forgotten caller shows.
 	CallUnknown = "unknown"

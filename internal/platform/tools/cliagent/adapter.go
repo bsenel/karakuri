@@ -8,6 +8,8 @@ package cliagent
 
 import (
 	"context"
+
+	"github.com/bsenel/karakuri/internal/core/environment"
 )
 
 // DelegateInput is what the loop's act step hands to a CLI agent.
@@ -66,6 +68,9 @@ type DelegateOutput struct {
 	// RawOutput is the full stdout for callers that want to inspect it verbatim
 	// (also written to episodic memory by the loop).
 	RawOutput string
+	// Usage is the token counts the CLI reported for the run, nil where it
+	// reported none. It is set for a failed run too.
+	Usage environment.TokenUsage
 }
 
 // DelegateChunk is one streamed event from a CLI agent's stdout.

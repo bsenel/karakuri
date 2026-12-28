@@ -47,6 +47,8 @@ type judgeAgent struct {
 	name string
 	// first replaces the review's first line, given the head the agent runs at.
 	first func(head string) string
+	// usage is the token counts the run reports.
+	usage environment.TokenUsage
 
 	runs []judgeRun
 }
@@ -82,7 +84,7 @@ func (a *judgeAgent) Delegate(_ context.Context, in cliagent.DelegateInput) (cli
 		a.during()
 	}
 	if a.fail != nil {
-		return cliagent.DelegateOutput{ExitCode: 1}, a.fail(in)
+		return cliagent.DelegateOutput{ExitCode: 1, Usage: a.usage}, a.fail(in)
 	}
 	first := needsChanges(run.head)
 	if a.first != nil {
@@ -96,7 +98,7 @@ func (a *judgeAgent) Delegate(_ context.Context, in cliagent.DelegateInput) (cli
 	if a.uses != nil {
 		uses = a.uses(in)
 	}
-	return cliagent.DelegateOutput{Summary: said, RawOutput: said, ToolUses: uses}, nil
+	return cliagent.DelegateOutput{Summary: said, RawOutput: said, ToolUses: uses, Usage: a.usage}, nil
 }
 
 // needsChanges is a valid first line of a review of head, and the blank line
