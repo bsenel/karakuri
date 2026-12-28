@@ -29,6 +29,12 @@ Watching goes on until 'krk objective pause <objective-id>'.`,
 		Example: `  krk auto
   krk auto --domain software --kind person`,
 		RunE: func(_ *cobra.Command, _ []string) error {
+			switch kind {
+			case "person", "team", "organization":
+			default:
+				return fmt.Errorf("invalid --kind %q: use person, team or organization, e.g. `krk auto --kind person`", kind)
+			}
+
 			// 1. Create a watcher twin
 			twinData, status, err := api.Post("/twins", map[string]string{
 				"name":   "watcher",
