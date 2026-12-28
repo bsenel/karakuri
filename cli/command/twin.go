@@ -156,6 +156,11 @@ func twinListCmd() *cobra.Command {
   krk twin list --kind person
   krk twin list --domain software`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			switch kind {
+			case "", "person", "team", "organization":
+			default:
+				return fmt.Errorf("invalid --kind %q: use person, team or organization, or drop --kind to see every twin", kind)
+			}
 			path := "/twins"
 			sep := "?"
 			if kind != "" {
