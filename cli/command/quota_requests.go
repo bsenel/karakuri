@@ -43,7 +43,13 @@ on its own, which is what "we need double for launch week" actually means.`,
 		Example: `  krk quota request --tier llm-tokens --twin t_7f2a --cap 5000000 --reason "launch week"
   krk quota request --tier llm-tokens --twin t_7f2a --cap 5000000 --reason "launch" --until 2026-09-01T00:00:00Z
   krk quota request --tier request --cap 600 --reason "bulk import"`,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(c *cobra.Command, _ []string) error {
+			if cap <= 0 {
+				return fmt.Errorf("--cap %d is not a limit; give the new ceiling, above 0, e.g. --cap 5000000", cap)
+			}
+			if err := refuseNegative("--window", window, "give a length of time, e.g. --window 1m, or leave it out to keep the current window"); err != nil {
+				return err
+			}
 			body := map[string]any{
 				"tier": tier, "twin": twin, "principal": principal,
 				"cap": cap, "reason": reason,
