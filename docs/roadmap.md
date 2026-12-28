@@ -5596,9 +5596,11 @@ today's behaviour for anything not yet declared.
     Backlog entry with the evidence (the blocker, the diagnosis, each attempt
     and its audit rows, and the change to the product it proposes) on its own
     branch and pull request. The same happens, without the stream being
-    stopped, when a blocker of one kind was removed for the second time inside
-    a declared window: it was fixed, and it will come again. One entry per
-    kind; later occurrences add evidence to it. That is how case (g) becomes
+    stopped, when a blocker was removed for the second time on the same subject
+    inside a declared window (EB-023; `pushed_refs_violation` counts any
+    subject of the kind): it was fixed, and it will come again. One entry per
+    kind; later occurrences on its subject add evidence to it, and another
+    subject does once it too was removed twice inside the window. That is how case (g) becomes
     Karakuri's own work: the person edited the brief and re-declared the
     stream; here the proposal to change the brief, the template or the code is
     a backlog entry, the owner's merge approves it, and the delivery stream
@@ -5610,9 +5612,11 @@ today's behaviour for anything not yet declared.
     the declared number of attempts no further pass starts for that blocker,
     `ConsecutiveFailures` is unchanged by them, the view shows the diagnosis
     and the attempts, and the next backlog pass adds one entry carrying them. A
-    blocker of one kind cleared twice inside the window adds one entry and
-    leaves the stream running; a third occurrence adds evidence to that entry
-    and no second one.
+    blocker cleared twice on the same subject inside the window adds one entry
+    and leaves the stream running; a third occurrence on that subject adds
+    evidence to that entry and no second one, and another subject of the kind
+    adds nothing until it too has cleared twice inside the window (EB-023;
+    `pushed_refs_violation` counts per kind).
 15. **The seven days.** Declare the four streams and the review objective on a
     deployment with Phase 35's duration set, at `act_with_notice`. For seven
     consecutive days, record from the audit log every action whose actor is a

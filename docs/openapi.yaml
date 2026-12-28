@@ -7326,7 +7326,7 @@ components:
           description: How many failed diagnose-and-fix passes on the same blocker before the stream stops and hands it to the backlog (Phase 40 step 14c). Absent means 3.
           type: integer
         blocker_recurrence_window:
-          description: The Go duration inside which a blocker kind cleared for the second time is handed to the backlog (Phase 40 step 14c). Absent means 168h.
+          description: The Go duration inside which a blocker cleared for the second time on the same subject (any subject for pushed_refs_violation) is handed to the backlog (Phase 40 step 14c). Absent means 168h.
           type: string
         blocker_remedies:
           additionalProperties:
@@ -7861,7 +7861,7 @@ components:
                 nullable: true
                 type: array
               cleared:
-                description: When each occurrence of a recurring kind was cleared.
+                description: When each occurrence counted as evidence was cleared.
                 items:
                   format: date-time
                   type: string
@@ -7872,7 +7872,7 @@ components:
               kind:
                 type: string
               reason:
-                description: attempts_spent (the stream stopped trying) or recurring (the kind came back inside the window; the stream keeps running).
+                description: attempts_spent (the stream stopped trying) or recurring (the same subject, or for pushed_refs_violation the kind, came back inside the window; the stream keeps running).
                 type: string
               subject:
                 type: string

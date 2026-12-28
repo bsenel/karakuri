@@ -28,9 +28,10 @@ type Template struct {
 	// blocker the stream makes before it stops and hands the blocker to the
 	// backlog (Phase 40 step 14c); 0 means DefaultBlockerAttempts.
 	BlockerAttempts int `json:"blocker_attempts,omitempty"`
-	// BlockerRecurrenceWindow is the Go duration inside which a blocker kind
-	// cleared for the second time is handed to the backlog (Phase 40 step
-	// 14c); empty means DefaultBlockerRecurrenceWindow.
+	// BlockerRecurrenceWindow is the Go duration inside which a blocker cleared
+	// for the second time on the same subject (any subject for
+	// pushed_refs_violation) is handed to the backlog (Phase 40 step 14c,
+	// EB-023); empty means DefaultBlockerRecurrenceWindow.
 	BlockerRecurrenceWindow string `json:"blocker_recurrence_window,omitempty"`
 }
 

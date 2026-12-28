@@ -1,8 +1,8 @@
 package software
 
 // The blockers the streams handed over (Phase 40 step 14c): one a stream could
-// not remove after its declared attempts, or a kind that came back inside the
-// declared window. The engineering_backlog stream observes them and files one
+// not remove after its declared attempts, or one that came back on the same
+// subject (any subject for pushed_refs_violation) inside the declared window. The engineering_backlog stream observes them and files one
 // Engineering Backlog entry per kind with the evidence.
 
 import (
