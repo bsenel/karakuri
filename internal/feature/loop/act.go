@@ -393,6 +393,8 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			actErr = err
 		}
 
+		sc.recordAgentRuns(ctx, action.CapabilityID, result.AgentRuns)
+
 		// d. Emit artifact_written if blobs produced
 		if len(result.ArtifactSHAs) > 0 {
 			sc.svc.hub.Publish(ctx, event.Event{

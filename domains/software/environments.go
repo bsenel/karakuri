@@ -972,7 +972,7 @@ const (
 	karakuriToolPrefix = "mcp__" + karakuriMCPServer + "__"
 )
 
-func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
+func (e *cliEnv) Act(ctx context.Context, a environment.Action) (result environment.ActionResult, actErr error) {
 	if a.CapabilityID == CapJudgeDiff {
 		return e.judgeDiff(ctx, a)
 	}
@@ -1138,6 +1138,9 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	}
 	recorder := startCommentRecorder(ctx, e.vc, e.ownAuthors, asString(a.Params, "repo"), asString(a.Params, "branch"))
 	out, err := e.cli.Delegate(ctx, in)
+	// The agent was started, so every result from here on carries the run.
+	run := codingAgentRun(e.cli.Name(), in, out, err)
+	defer func() { result.AgentRuns = []environment.CodingAgentRun{run} }()
 	postedKeys := recorder.finish(ctx)
 	// The check and the push it gates come before the origin comparison, so
 	// Karakuri's own push to the declared branch is read like any other.
@@ -1293,6 +1296,15 @@ func asString(m map[string]any, key string) string {
 		return v
 	}
 	return ""
+}
+
+// codingAgentRun is the entry a result carries for one started agent run. The
+// pack keeps nothing itself; the loop records it (Phase 54 step 1b).
+func codingAgentRun(adapter string, in cliagent.DelegateInput, out cliagent.DelegateOutput, err error) environment.CodingAgentRun {
+	return environment.CodingAgentRun{
+		Adapter: adapter, Model: in.Model, PromptBytes: len(in.Prompt),
+		Failed: err != nil, Usage: out.Usage,
+	}
 }
 
 // scrubbedError carries an error whose text has had a secret taken out, with

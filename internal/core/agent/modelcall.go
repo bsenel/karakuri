@@ -2,7 +2,7 @@ package agent
 
 import "time"
 
-// The kinds of model call the server makes (Phase 54 step 1a).
+// The kinds of model call that are recorded (Phase 54 steps 1a and 1b).
 const (
 	CallPlan     = "plan"
 	CallRetry    = "retry"
@@ -28,8 +28,11 @@ type Call struct {
 	Iteration   int
 }
 
-// ModelCallRecord is one model call made by the server. A nil token count is
-// one the provider did not report, which is not the same as zero.
+// ModelCallRecord is one model call made by the server, or one coding agent
+// run, which may hold several model calls. A nil token count is one that was
+// not reported, which is not the same as zero. For a coding agent run
+// UserBytes counts the prompt it was given, and SystemBytes is 0 because the
+// bytes of the system prompt the CLI adds are not known.
 type ModelCallRecord struct {
 	Call
 	Provider string

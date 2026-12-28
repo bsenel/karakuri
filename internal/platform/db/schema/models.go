@@ -195,8 +195,8 @@ type ToolEventModel struct {
 
 func (ToolEventModel) TableName() string { return "tool_events" }
 
-// ModelCallModel is one model call made by the server (Phase 54 step 1a). The
-// token columns are nullable: NULL is a count the provider did not report.
+// ModelCallModel is one model call record (Phase 54 steps 1a and 1b). The
+// token columns are nullable: NULL is a count that was not reported.
 type ModelCallModel struct {
 	ID               uint      `gorm:"primaryKey;column:id"`
 	ObjectiveID      string    `gorm:"column:objective_id;not null;default:'';index"`

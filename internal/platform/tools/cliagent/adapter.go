@@ -75,13 +75,15 @@ type DelegateOutput struct {
 
 // DelegateChunk is one streamed event from a CLI agent's stdout.
 type DelegateChunk struct {
-	Kind    string // "text" | "tool_use" | "tool_result" | "error" | "done"
+	Kind    string // "text" | "tool_use" | "tool_result" | "usage" | "error" | "done"
 	Content string // for "text"
 	Tool    *ToolUse
 	// ToolUseID names the call of a "tool_use" chunk, where the adapter sets
 	// it, so that the later "tool_result" can be matched to the call.
 	ToolUseID string
-	Err       error
+	// Usage is set on a "usage" chunk, which carries no Content.
+	Usage environment.TokenUsage
+	Err   error
 }
 
 // ToolUse is a single tool invocation logged by the CLI.

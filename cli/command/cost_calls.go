@@ -53,17 +53,20 @@ func costCallsCmd() *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "calls",
-		Short: "Sum the server's model calls by what they were for",
-		Long: `Sum the records of the model calls the server made: one row per kind of call
-(plan, retry, critique, revise, judge, report, eval) and a total row. Each row
+		Short: "Sum the recorded model calls by what they were for",
+		Long: `Sum the records of the model calls: one row per kind of call (plan, retry,
+critique, revise, judge, report, eval, coding agent) and a total row. Each row
 gives the calls, how many of them failed, the bytes of system and user text
 sent, and the input, cache read, cache write and output tokens.
+
+A coding agent record is one run of the agent, which may hold several model
+calls. Its user bytes are the prompt it was given; the bytes of the system
+prompt the agent's CLI adds are not known and are not counted.
 
 A token type no call reported reads unknown, not 0. When only some calls
 reported it, the sum is followed by how many are unknown.
 
-Only calls of objectives of twins you may see are counted. The coding agent's
-own calls are not recorded.`,
+Only calls of objectives of twins you may see are counted.`,
 		Example: `  krk cost calls
   krk cost calls --since 24h
   krk cost calls --objective <objective-id> --until 2026-12-20T00:00:00Z`,

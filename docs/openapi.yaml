@@ -2350,13 +2350,18 @@ paths:
       operationId: getModelCallSums
       tags:
       - quota
-      summary: The server's model calls summed by kind
+      summary: The recorded model calls summed by kind
       description: |
         One row per kind of call, sorted by kind, and a total. A token type that
         no call reported has a null sum, never 0; unknown_calls counts the calls
         that did not report it. Only calls of objectives of twins the caller may
         read are counted. A call without an objective is counted only for a
         caller whose read is not narrowed to some twins.
+
+        The kind `coding agent` is one record per run of a coding agent CLI,
+        which may hold several model calls. Its user_bytes are the prompt the
+        run was given. The bytes of the system prompt the CLI adds are not
+        known, so they are not in system_bytes.
       x-karakuri-permission: cost:read
       parameters:
       - name: since
