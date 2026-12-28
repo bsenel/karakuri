@@ -141,8 +141,10 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 				return fmt.Errorf("decode calibration report: the server's answer was not a calibration report: %w\n%s", err, checkAPIURL)
 			}
 
+			var exported int
 			if export != "" {
 				entries := exportGolden(rep, deploymentName(api.BaseURL), now)
+				exported = len(entries)
 				raw, err := json.MarshalIndent(entries, "", "  ")
 				if err != nil {
 					return err
@@ -166,7 +168,11 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 				}
 			}
 			if export != "" && output != "quiet" {
-				fmt.Fprintf(c.ErrOrStderr(), "wrote %s\n", export)
+				noun := "entries"
+				if exported == 1 {
+					noun = "entry"
+				}
+				fmt.Fprintf(c.ErrOrStderr(), "wrote %d %s to %s\n", exported, noun, export)
 			}
 			return nil
 		},
