@@ -186,7 +186,16 @@ function ObjectiveDetail({ id }: { id: string }) {
           Live updates are disconnected. Reconnecting; the timeline may be missing recent steps.
         </p>
       )}
-      <div ref={eventsBoxRef} className="timeline" style={{ maxHeight: 480, overflowY: 'auto' }}>
+      {/* It scrolls on its own, so it takes focus: the keyboard can then scroll
+          it, and the name says what has been reached. */}
+      <div
+        ref={eventsBoxRef}
+        role="region"
+        aria-label="Loop timeline"
+        tabIndex={0}
+        className="timeline"
+        style={{ maxHeight: 480, overflowY: 'auto' }}
+      >
         {/* Before any loop runs, "waiting" reads as if something were already
             on its way; say what makes the timeline fill instead. */}
         {events.length === 0 && (
