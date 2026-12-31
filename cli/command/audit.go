@@ -193,6 +193,9 @@ window can be compared. The global --output format does not apply.`,
 		Example: `  krk audit export --from 2026-09-01T00:00:00Z --to 2026-10-01T00:00:00Z
   krk audit export --from 2026-09-01T00:00:00Z --to 2026-10-01T00:00:00Z --out audit-2026-09.json`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := checkWindow(from, to); err != nil {
+				return err
+			}
 			q := url.Values{}
 			q.Set("from", from)
 			q.Set("to", to)
@@ -227,6 +230,23 @@ window can be compared. The global --output format does not apply.`,
 	_ = cmd.MarkFlagRequired("from")
 	_ = cmd.MarkFlagRequired("to")
 	return cmd
+}
+
+// checkWindow refuses an export window the server could only refuse, naming
+// the flag that is wrong.
+func checkWindow(from, to string) error {
+	var bounds [2]time.Time
+	for i, f := range []struct{ flag, value string }{{"--from", from}, {"--to", to}} {
+		t, err := time.Parse(time.RFC3339, f.value)
+		if err != nil {
+			return fmt.Errorf("%s %q is not an RFC3339 timestamp; give a date, a time and a zone, e.g. %s 2026-09-01T00:00:00Z", f.flag, f.value, f.flag)
+		}
+		bounds[i] = t
+	}
+	if !bounds[1].After(bounds[0]) {
+		return fmt.Errorf("--to %s is not after --from %s; give a --to later than --from", to, from)
+	}
+	return nil
 }
 
 func itoa(n int) string {
