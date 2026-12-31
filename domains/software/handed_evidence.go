@@ -28,7 +28,7 @@ const handedEvidenceWindow = 100
 // over, newest first, and reports whether any of them may carry text somebody
 // outside the deployment wrote. secrets are taken out of a reason before it is
 // cut: the pack's redactor cannot match half a secret.
-func handedEvidence(ctx context.Context, log storage.StorageAdapter, secrets *redactor, h HandedBlocker) ([]HandedEvidence, bool, error) {
+func handedEvidence(ctx context.Context, listEvents func(context.Context, storage.ToolEventFilter) ([]storage.ToolEvent, error), secrets *redactor, h HandedBlocker) ([]HandedEvidence, bool, error) {
 	var found []storage.ToolEvent
 	// The rows of the kind that states this blocker's reason, when one does.
 	var kind string
@@ -42,7 +42,7 @@ func handedEvidence(ctx context.Context, log storage.StorageAdapter, secrets *re
 		kind, explains = storage.ToolEventRunEnd, func(e storage.ToolEvent) bool { return !e.Success }
 	}
 	if kind != "" {
-		rows, err := log.ListToolEvents(ctx, storage.ToolEventFilter{ObjectiveIDs: h.Streams, Kind: kind, Limit: handedEvidenceWindow})
+		rows, err := listEvents(ctx, storage.ToolEventFilter{ObjectiveIDs: h.Streams, Kind: kind, Limit: handedEvidenceWindow})
 		if err != nil {
 			return nil, false, err
 		}
@@ -63,7 +63,7 @@ func handedEvidence(ctx context.Context, log storage.StorageAdapter, secrets *re
 	}
 	if len(named) > 0 {
 		before := until.Add(time.Second)
-		rows, err := log.ListToolEvents(ctx, storage.ToolEventFilter{ObjectiveIDs: h.Streams, CreatedAtBefore: &before, Limit: handedEvidenceWindow})
+		rows, err := listEvents(ctx, storage.ToolEventFilter{ObjectiveIDs: h.Streams, CreatedAtBefore: &before, Limit: handedEvidenceWindow})
 		if err != nil {
 			return nil, false, err
 		}

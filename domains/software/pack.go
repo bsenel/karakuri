@@ -179,7 +179,7 @@ func (p *Pack) handedBlockersFactory() environment.Factory {
 			}
 			return &handedBlockersEnv{
 				id: EnvHandedBlockers, read: readTwinHandovers(p.store, ctx.TwinID), vc: vc,
-				log: p.store, redact: p.redact,
+				listEvents: p.store.ListToolEvents, redact: p.redact,
 			}, nil
 		},
 	}

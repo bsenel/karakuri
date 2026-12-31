@@ -178,11 +178,14 @@ type handedBlockersEnv struct {
 	id   environment.EnvironmentID
 	read func(context.Context) ([]reconcile.State, error)
 	vc   versioncontrol.VersionControlAdapter
-	// log is the audit log the evidence is read from, nil for an environment
-	// built without one, which says nothing about audit rows. redact takes the
-	// configured secrets out of a row's reason.
-	log    storage.StorageAdapter
-	redact *redactor
+	// listEvents lists the audit rows the evidence is read from, nil for an
+	// environment built without an audit log, which says nothing about audit
+	// rows. It is that one read and not the store: the store can save an
+	// objective, and no environment the loop executes through may reach a
+	// criterion writer. redact takes the configured secrets out of a row's
+	// reason.
+	listEvents func(context.Context, storage.ToolEventFilter) ([]storage.ToolEvent, error)
+	redact     *redactor
 }
 
 func (e *handedBlockersEnv) ID() environment.EnvironmentID { return e.id }
@@ -225,10 +228,10 @@ func (e *handedBlockersEnv) Observe(ctx context.Context, _ environment.Observati
 	// evidence holds, per kind still to file, the sentence on its audit rows.
 	evidence := map[string]string{}
 	for i := range handed {
-		if e.log == nil || handed[i].filed() {
+		if e.listEvents == nil || handed[i].filed() {
 			continue
 		}
-		rows, thirdParty, err := handedEvidence(ctx, e.log, e.redact, handed[i])
+		rows, thirdParty, err := handedEvidence(ctx, e.listEvents, e.redact, handed[i])
 		if err != nil {
 			return environment.Observation{}, fmt.Errorf("the audit rows behind the handed-over blockers could not be read: %w", err)
 		}
