@@ -29,13 +29,13 @@ func TestStreamSSEErrorShowsReasonAndNextStep(t *testing.T) {
 // A refused twin is the server's reason and the flags to check, not a JSON
 // parse error of its plain-text body, and krk auto goes no further.
 func TestAutoRefusedTwinSaysWhichFlagsToCheck(t *testing.T) {
-	srv, apiURL := startLoopStopServer(t, http.StatusInternalServerError, `invalid twin kind "robot"`)
+	srv, apiURL := startLoopStopServer(t, http.StatusInternalServerError, `invalid domain "robot"`)
 
-	printed, err := runKrkCapturingStdout(t, "--api-url", apiURL, "auto", "--kind", "robot")
+	printed, err := runKrkCapturingStdout(t, "--api-url", apiURL, "auto", "--domain", "robot")
 	if err == nil {
 		t.Fatalf("krk auto on a refused twin succeeded, want an error\n%s", printed)
 	}
-	for _, want := range []string{"create twin:", `invalid twin kind "robot"`, "HTTP 500", "--kind (person, team or organization)", "krk domain list"} {
+	for _, want := range []string{"create twin:", `invalid domain "robot"`, "HTTP 500", "--kind (person, team or organization)", "krk domain list"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not contain %q", err, want)
 		}

@@ -132,6 +132,7 @@ type ExportRow struct {
 	EscalationReason  string          `json:"escalation_reason"`
 	Approver          string          `json:"approver"`
 	BoundsViolation   bool            `json:"bounds_violation"`
+	OutcomeUnknown    bool            `json:"outcome_unknown"`
 	Provider          string          `json:"provider"`
 	Model             string          `json:"model"`
 	AnsweredModel     string          `json:"answered_model"`
@@ -226,7 +227,8 @@ func (e *Exporter) Export(ctx context.Context, from, to, now time.Time) ([]byte,
 			if ev.Provider == "" && ev.Model == "" && ev.TemplateID == "" {
 				doc.Decisions.WithoutProvenance++
 			}
-		case storage.ToolEventApproval, storage.ToolEventRejection, storage.ToolEventModification:
+		case storage.ToolEventApproval, storage.ToolEventRejection, storage.ToolEventModification,
+			storage.ToolEventAlreadyDelivered:
 			// A quota question the sweep closed: nobody intervened. It is
 			// still in the counts by kind.
 			if ev.EscalationReason != checkpoint.ReasonQuotaUnanswered {
@@ -306,7 +308,7 @@ func (e *Exporter) checkpoints(ctx context.Context, from, to time.Time, doc *Exp
 		// Says what the rows show and no more. A resolution is recorded under
 		// an approver account; whether a person, a script or another agent was
 		// operating that account is not something the log can know.
-		o.Statement = fmt.Sprintf("Decisions were asked for and given in this window: %d checkpoints were raised, %d were resolved and %d approvals, rejections or modifications were recorded, each under the approver named on it. The record shows which account decided; it cannot show who was operating that account.",
+		o.Statement = fmt.Sprintf("Decisions were asked for and given in this window: %d checkpoints were raised, %d were resolved and %d approvals, rejections, modifications or already-delivered answers were recorded, each under the approver named on it. The record shows which account decided; it cannot show who was operating that account.",
 			o.CheckpointsRaised, o.CheckpointsResolved, len(o.Interventions))
 	case o.CheckpointsRaised > 0:
 		o.Statement = fmt.Sprintf("A decision was asked for and not given in this window: %d checkpoints were raised and none was resolved in the window.", o.CheckpointsRaised)
@@ -413,8 +415,9 @@ func exportRow(ev storage.ToolEvent) ExportRow {
 		AgentID: ev.AgentID, Capability: ev.Capability, Adapter: ev.Adapter, Success: ev.Success,
 		Confidence: ev.Confidence, EscalationReason: ev.EscalationReason, Approver: ev.Approver,
 		BoundsViolation: ev.BoundsViolation, Provider: ev.Provider, Model: ev.Model,
-		AnsweredModel: ev.AnsweredModel,
-		TemplateID:    ev.TemplateID, AutonomyRung: ev.AutonomyRung,
+		OutcomeUnknown: ev.OutcomeUnknown,
+		AnsweredModel:  ev.AnsweredModel,
+		TemplateID:     ev.TemplateID, AutonomyRung: ev.AutonomyRung,
 		Payload: canonicalJSON(ev.PayloadJSON),
 	}
 	var p struct {

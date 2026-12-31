@@ -121,6 +121,9 @@ type ToolEvent struct {
 	EscalationReason string `json:"escalation_reason,omitempty"`
 	Approver         string `json:"approver,omitempty"`
 	BoundsViolation  bool   `json:"bounds_violation,omitempty"`
+	// OutcomeUnknown is set when the call was cut and its write may or may not
+	// have happened (Phase 55).
+	OutcomeUnknown bool `json:"outcome_unknown,omitempty"`
 	// What produced the decision this row records (Phase 31). Provider and
 	// Model are those of the call that drafted the plan, both empty when no
 	// model did; TemplateID is the template the objective was created from;
@@ -148,6 +151,10 @@ const (
 	// ToolEventRejection (Phase 13.5) records a checkpoint resolved with
 	// Decision.Choice = "reject". The loop terminates on this kind.
 	ToolEventRejection = "rejection"
+	// ToolEventAlreadyDelivered records a checkpoint resolved with
+	// Decision.Choice = "already_delivered" (EB-002): neither an approval of
+	// the plan nor a rejection of the work.
+	ToolEventAlreadyDelivered = "already_delivered"
 	// ToolEventAuthzDenied (Phase 14) records an API request refused by RBAC.
 	// Attempts belong beside approvals: reviewing who approved what should also
 	// show who was turned away. The payload carries the full decision trace.

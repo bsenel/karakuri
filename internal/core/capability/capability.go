@@ -45,6 +45,11 @@ type Capability struct {
 	// can break without noticing, and the authority policy reads this to keep
 	// an agent's CanDelegate bound (Phase 49).
 	Delegates bool `json:"delegates,omitempty"`
+
+	// ChangesOutside says a call may change something outside the process. It
+	// is read only to decide whether a cut call's outcome is unknown; it is not
+	// Writes, which the authority policy and the pack itself read.
+	ChangesOutside bool `json:"changes_outside,omitempty"`
 }
 
 type Schema struct {

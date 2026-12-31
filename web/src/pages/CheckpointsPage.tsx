@@ -76,9 +76,20 @@ export function CheckpointsPage() {
   return (
     <>
       <h1>Checkpoints</h1>
+      {/* The words krk uses for each decision (cli/command/checkpoint.go). */}
       <p className="muted small">
-        Pending escalations from running loops. Approve to let the loop continue,
-        modify to revise the plan with feedback, or reject to terminate the loop.
+        Pending escalations. Where a loop is waiting: approve, and the loop goes on
+        and runs the drafted plan; reject, and the loop ends without running the
+        plan; modify, and the plan is revised with your changes (if it escalates
+        again, anything but approve ends the loop). A checkpoint for a spent LLM
+        budget offers only approve (one more iteration) and reject (stop).
+      </p>
+      <p className="muted small">
+        A quota_tradeoff checkpoint has no loop waiting on it. It decides which
+        streams get what is left of the provider's quota, until the window resets:
+        approve keeps the hold and reject releases the held streams. To set another
+        reserve priority or the streams that run first, use{' '}
+        <code>krk checkpoint resolve</code>.
       </p>
 
       {err && <p className="pill red" role="alert">{err}</p>}

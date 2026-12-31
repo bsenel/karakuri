@@ -2,6 +2,7 @@ package command
 
 import (
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -29,7 +30,13 @@ func TestEvalCalibrateRefusalShowsTheReason(t *testing.T) {
 // An answer that is not a report usually means --api-url is wrong, and a failed
 // export means its directory is; each error says which to check.
 func TestEvalCalibrateErrorsSayWhatToCheck(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "nope", "golden.json")
+	// A link into a missing directory passes the check made before judging and
+	// still fails at the write.
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "golden.json")
+	if err := os.Symlink(filepath.Join(dir, "nope", "golden.json"), missing); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name, reply string
 		args, want  []string

@@ -129,16 +129,17 @@ export function MemoryPage() {
             </tr>
           ))}
           {loading && (
-            <tr><td colSpan={6} className="muted" role="status">Recalling…</td></tr>
+            // The role sits on a span: on the cell it would replace the cell role.
+            <tr><td colSpan={6} className="muted"><span role="status">Recalling…</span></td></tr>
           )}
           {!loading && results.length === 0 && (
             // A live region, as Recalling… is: a recall that found nothing
             // otherwise ends in silence for a screen reader.
-            <tr><td colSpan={6} className="muted" role="status">
+            <tr><td colSpan={6} className="muted"><span role="status">
               {ran === 'ok' && 'No memories matched. Try a broader query, more tiers, or clear the agent and twin filters.'}
               {ran === 'failed' && 'The recall failed, so there are no results to show.'}
               {ran === null && 'No results yet — run a recall query.'}
-            </td></tr>
+            </span></td></tr>
           )}
         </tbody>
       </table>

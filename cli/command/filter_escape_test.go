@@ -31,9 +31,8 @@ func TestFilterValuesAreEscaped(t *testing.T) {
 
 	for _, tc := range []struct{ noun, verb, flag, param string }{
 		{"objective", "list", "--twin", "twin_id"},
-		// objective list --status is not here: it refuses any value that is not
-		// a status, and no status needs escaping.
-		{"twin", "list", "--kind", "kind"},
+		// objective list --status and twin list --kind are not here: they refuse
+		// any value outside their fixed sets, and none of those needs escaping.
 		{"twin", "list", "--domain", "domain"},
 		{"artifact", "list", "--objective", "objective_id"},
 		{"artifact", "list", "--agent", "agent_id"},

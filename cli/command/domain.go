@@ -64,14 +64,14 @@ false is a defect in the pack; a warning still passes. A result with
 declared true was not tested, although its passed is true.`,
 		Example: `  krk domain list            # find the domain ID
   krk domain test software`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "domain ID", "krk domain list"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			data, status, err := api.Get("/domains/" + args[0] + "/conformance")
 			if err != nil {
 				return err
 			}
 			if status >= http.StatusBadRequest {
-				return fmt.Errorf("test domain pack %s: %s", args[0], refusal(data, status))
+				return refused("test domain pack "+args[0], data, status, unknownDomainHint)
 			}
 			client.PrintOutput(data, output)
 			return nil

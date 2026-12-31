@@ -57,7 +57,7 @@ func checkpointGetCmd() *cobra.Command {
 		Short:   "Get a checkpoint by ID",
 		Long:    "Get a checkpoint by ID. krk checkpoint list shows the ID of each pending\ncheckpoint.",
 		Example: `  krk checkpoint get cp_123`,
-		Args:    cobra.ExactArgs(1),
+		Args:    idArgs(1, "checkpoint ID", "krk checkpoint list"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			data, status, err := api.Get("/checkpoints/" + args[0])
 			if err != nil {
@@ -113,12 +113,15 @@ func checkpointResolveCmd() *cobra.Command {
 
   # Quota checkpoint: reserve for priority 20 and up, and run obj_a first
   krk checkpoint resolve cp_123 --decision modify --quota-priority 20 --quota-first obj_a`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "checkpoint ID", "krk checkpoint list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			if err := checkDecision(c, decision, args[0]); err != nil {
 				return err
 			}
 			if err := checkQuotaFlags(c, decision, quotaPriority); err != nil {
+				return err
+			}
+			if err := checkModifyFlags(c, decision, revisedConfidence); err != nil {
 				return err
 			}
 			body := buildResolveBody(c, decision, note, approver, removeActions, constraints, revisedConfidence)
@@ -141,7 +144,7 @@ func checkpointResolveCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&decision, "decision", "", "Decision: approve|reject|modify (required)")
+	cmd.Flags().StringVar(&decision, "decision", "", "Decision: approve|reject|modify|already_delivered (required)")
 	cmd.Flags().StringVar(&note, "note", "", "Free-form rationale stored on the audit row")
 	cmd.Flags().StringVar(&approver, "approver", "", "Identifier of the operator approving/rejecting (audit attribution)")
 	cmd.Flags().StringSliceVar(&removeActions, "remove-action", nil, "Capability ID to drop from the draft (repeatable; only valid with --decision modify)")
@@ -167,6 +170,22 @@ func checkQuotaFlags(c *cobra.Command, decision string, priority int) error {
 	return nil
 }
 
+// checkModifyFlags refuses, before anything is sent, a flag that changes the
+// plan without --decision modify, and a confidence outside 0 to 1; checkpoint
+// resolve and loop resume share it.
+func checkModifyFlags(c *cobra.Command, decision string, confidence float64) error {
+	for _, name := range []string{"constraint", "remove-action", "revised-confidence"} {
+		if c.Flags().Changed(name) && decision != "modify" {
+			return fmt.Errorf("--%s needs --decision modify", name)
+		}
+	}
+	// Written as a negation so that NaN is refused too.
+	if c.Flags().Changed("revised-confidence") && !(confidence >= 0 && confidence <= 1) {
+		return fmt.Errorf("invalid --revised-confidence %v: use a value from 0 to 1", confidence)
+	}
+	return nil
+}
+
 // addQuotaDecision puts the owner's quota decision into a resolve body's
 // modifications; with neither flag the body is left as it is.
 func addQuotaDecision(c *cobra.Command, body map[string]any, priority int, first []string) {
@@ -185,15 +204,15 @@ func addQuotaDecision(c *cobra.Command, body map[string]any, priority int, first
 	}
 }
 
-// checkDecision refuses a --decision outside approve|reject|modify before
+// checkDecision refuses a --decision no loop checkpoint offers before
 // anything is sent; a typo such as "deny" would otherwise reach the server,
 // which treats any choice it does not recognise as an approval.
 func checkDecision(c *cobra.Command, decision, id string) error {
 	switch decision {
-	case "approve", "reject", "modify":
+	case "approve", "reject", "modify", "already_delivered":
 		return nil
 	}
-	return fmt.Errorf("invalid --decision %q: use approve, reject or modify, e.g. `%s %s --decision approve --note \"plan looks right\"`", decision, c.CommandPath(), id)
+	return fmt.Errorf("invalid --decision %q: use approve, reject or modify (or already_delivered where the checkpoint offers it), e.g. `%s %s --decision approve --note \"plan looks right\"`", decision, c.CommandPath(), id)
 }
 
 // buildResolveBody composes the resolve/resume request body. Modifications

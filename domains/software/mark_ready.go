@@ -255,8 +255,11 @@ func (e *gitEnv) markReady(ctx context.Context, a environment.Action) environmen
 				trust = readTrust
 			}
 			delta["verifier_comparison"], delta["verdicts"], delta["findings"] = "run", lines, findings
-			if err := e.vc.EditPRBody(ctx, repo, pr.ID, withVerdicts(pr.Body, lines)); err != nil {
-				return fail("could not write the verdicts into pull request "+pr.ID+"'s body: "+err.Error(), environment.TrustThirdParty, delta)
+			unknown, err := sendWrite(ctx, func() error { return e.vc.EditPRBody(ctx, repo, pr.ID, withVerdicts(pr.Body, lines)) })
+			if err != nil {
+				res := fail("could not write the verdicts into pull request "+pr.ID+"'s body: "+err.Error(), environment.TrustThirdParty, delta)
+				res.OutcomeUnknown = unknown
+				return res
 			}
 			if len(findings) > 0 {
 				return fail(fmt.Sprintf("the changed verifier disagrees with this forge on %d pull request(s): %s",
@@ -265,11 +268,14 @@ func (e *gitEnv) markReady(ctx context.Context, a environment.Action) environmen
 		}
 	}
 
-	if err := e.vc.MarkReady(ctx, repo, pr.ID); err != nil {
+	unknown, err := sendWrite(ctx, func() error { return e.vc.MarkReady(ctx, repo, pr.ID) })
+	if err != nil {
 		if errors.Is(err, versioncontrol.ErrUnsupported) {
 			return fail("unsupported: the forge cannot mark a pull request ready: "+err.Error(), environment.TrustThirdParty, delta)
 		}
-		return fail("could not mark pull request "+pr.ID+" ready: "+err.Error(), environment.TrustThirdParty, delta)
+		res := fail("could not mark pull request "+pr.ID+" ready: "+err.Error(), environment.TrustThirdParty, delta)
+		res.OutcomeUnknown = unknown
+		return res
 	}
 	delta["marked_ready"] = true
 	return environment.ActionResult{Success: true, Trust: trust, StateDelta: delta}

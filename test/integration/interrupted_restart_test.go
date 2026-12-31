@@ -24,8 +24,8 @@ import (
 //
 // The act step is the row the first process leaves when it dies there: the
 // loop not completed, its last step act, and the supervisor still holding it.
-// Driving the mock model into an act step and killing it there would test the
-// mock, not the restart.
+// Driving the stand-in model (standInModels) into an act step and killing it
+// there would test the stand-in, not the restart.
 func TestARestartDuringAnActStepEndsTheLoopAndTheNextTickRunsAPass(t *testing.T) {
 	const (
 		loopID       = "loop-cut-off-by-restart"

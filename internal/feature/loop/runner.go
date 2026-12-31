@@ -378,7 +378,9 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 							return
 						case second = <-state.decisionCh:
 						}
-						if second.Choice != "approve" {
+						if second.Choice == corecheckpoint.ChoiceAlreadyDelivered {
+							decision = second
+						} else if second.Choice != "approve" {
 							s.recordCheckpointTerminal(ictx, state, "modify_loop_exceeded", second)
 							span.End()
 							s.finalizeLoop(ctx, state, obj, iterations, false, fmt.Errorf("modify_loop_exceeded"))
@@ -388,6 +390,11 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 						state.status.Paused = false
 						state.mu.Unlock()
 					}
+				}
+				if decision.Choice == corecheckpoint.ChoiceAlreadyDelivered {
+					span.End()
+					s.endDelivered(ctx, state, obj, iterations)
+					return
 				}
 				// approve: fall through to act with the (possibly revised) plan.
 
@@ -500,6 +507,40 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 	}
 
 	s.finalizeLoop(ctx, state, obj, iterations, criteriaMet, nil)
+}
+
+// endDelivered ends a run a person answered already_delivered: the work is
+// there already, so it ends as done, acting on nothing and recording no
+// rejection (EB-002).
+func (s *serviceImpl) endDelivered(ctx context.Context, state *loopState, obj objective.Objective, iterations []loop.Iteration) {
+	state.mu.Lock()
+	state.status.Paused = false
+	state.delivered = true
+	state.mu.Unlock()
+	s.finalizeLoop(ctx, state, obj, iterations, false, nil)
+}
+
+// endRestoredDelivered is that ending for a loop paused across a restart. It
+// does not replay the run: observing and planning again could only fail it, or
+// make a plan to throw away. The packs are told as a returning runner tells
+// them, and what the run had settled is put back so the ending keeps it.
+func (s *serviceImpl) endRestoredDelivered(ctx context.Context, state *loopState, stored loop.State) {
+	obj := state.request.Objective
+	if current, err := s.store.GetObjective(ctx, stored.ObjectiveID); err == nil {
+		obj = current
+	}
+	state.mu.Lock()
+	state.criteria = stored.Criteria
+	state.violation = stored.BoundsViolation
+	state.planRefused = stored.PlanRefusedReason
+	state.remedy = stored.Remedy
+	state.diagnosis = stored.Diagnosis
+	state.mu.Unlock()
+	s.endDelivered(ctx, state, obj, nil)
+	s.signalRunEnd(ctx, &stepContext{
+		svc: s, state: state, loopID: state.id, obj: obj, twinID: obj.TwinID,
+		iteration: stored.Iteration,
+	})
 }
 
 // applyModification realizes a Decision.Choice="modify" against the
@@ -684,14 +725,14 @@ func (s *serviceImpl) finalizeLoop(ctx context.Context, state *loopState, obj ob
 		return
 	}
 	state.ended = true
-	refused := state.refused
+	refused, delivered := state.refused, state.delivered
 	outOfQuota, retryAfter := state.outOfQuota, state.retryAfter
 	state.mu.Unlock()
 
 	finalStatus := objective.StatusCompleted
 	evtType := event.TypeObjectiveCompleted
 
-	if runErr != nil || !criteriaMet {
+	if runErr != nil || (!criteriaMet && !delivered) {
 		finalStatus = objective.StatusFailed
 		evtType = event.TypeObjectiveFailed
 	}
@@ -712,6 +753,8 @@ func (s *serviceImpl) finalizeLoop(ctx context.Context, state *loopState, obj ob
 		// Not an error either: the retry-after on the row, not an error
 		// text, is what reconcile defers the pass by.
 		outcome = loop.RunWaitingForQuota
+	case delivered:
+		outcome = loop.RunAlreadyDelivered
 	case criteriaMet:
 		outcome = loop.RunConverged
 	}
@@ -742,6 +785,8 @@ func (s *serviceImpl) finalizeLoop(ctx context.Context, state *loopState, obj ob
 	}
 
 	state.mu.Lock()
+	// The supervisor reads what a person decided through this ID (EB-013).
+	result.CheckpointID = state.result.CheckpointID
 	state.result = result
 	state.outcome = outcome
 	state.status.Step = loop.StepLearn

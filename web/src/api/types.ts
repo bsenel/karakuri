@@ -157,6 +157,10 @@ export interface ReconcileOutcome {
   converged: boolean;
   escalated: boolean;
   checkpoint_id?: string;
+  /** The choice made on an escalated pass's checkpoint, once its loop ended. */
+  decision?: string;
+  /** When such a pass escalated, set once `ended_at` has moved to when the loop's end was read. */
+  escalated_at?: string;
   error?: string;
   /**
    * Why an expensive pass that was due did not happen — `budget_exhausted`
@@ -305,6 +309,7 @@ export interface AuditEvent {
   // named; either is absent when unknown.
   model?: string;
   answered_model?: string;
+  outcome_unknown?: boolean;
   created_at: string;
 }
 

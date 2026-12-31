@@ -138,6 +138,13 @@ type Outcome struct {
 	// Escalated is true when the pass ended waiting on a human.
 	Escalated    bool   `json:"escalated"`
 	CheckpointID string `json:"checkpoint_id,omitempty"`
+	// Decision is the choice made on an escalated pass's checkpoint, set when
+	// its loop's end is read (EB-013).
+	Decision string `json:"decision,omitempty"`
+	// EscalatedAt is when such a pass escalated, set as EndedAt moves to when
+	// the loop's end was read. Nil until then, and on a pass that never
+	// escalated.
+	EscalatedAt *time.Time `json:"escalated_at,omitempty"`
 
 	// Error is why the pass failed, empty when it did not.
 	Error string `json:"error,omitempty"`

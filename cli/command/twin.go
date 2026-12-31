@@ -61,6 +61,9 @@ loses its binding, so list all the slots to keep. <twin-id> is an ID shown by
 				if !ok || k == "" || strings.TrimSpace(v) == "" {
 					return fmt.Errorf("invalid --set %q: expected slot=instance, e.g. --set versioncontrol=acme_github\nRun 'krk twin bindings %s' without --set to see the current bindings", pair, args[0])
 				}
+				if _, twice := bindings[k]; twice {
+					return fmt.Errorf("invalid --set: slot %q is given twice; give it once, with the instance to keep", k)
+				}
 				bindings[k] = v
 			}
 			data, status, err := api.Put("/twins/"+args[0]+"/bindings",
@@ -156,6 +159,11 @@ func twinListCmd() *cobra.Command {
   krk twin list --kind person
   krk twin list --domain software`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			switch kind {
+			case "", "person", "team", "organization":
+			default:
+				return fmt.Errorf("invalid --kind %q: use person, team or organization, or drop --kind to see every twin", kind)
+			}
 			path := "/twins"
 			sep := "?"
 			if kind != "" {
