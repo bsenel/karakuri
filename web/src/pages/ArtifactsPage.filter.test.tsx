@@ -70,6 +70,23 @@ describe('ArtifactsPage filter', () => {
     await waitFor(() => expect(screen.getByText(/No artifacts for objective obj-2\./)).toBeInTheDocument());
   });
 
+  it('offers Clear only while a filter is applied, and lists everything again', async () => {
+    get.mockResolvedValue([]);
+
+    render(<ArtifactsPage />);
+    await waitFor(() => expect(screen.getByText(/No artifacts yet/)).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Objective ID'), { target: { value: 'obj-2' } });
+    fireEvent.click(screen.getByText('Apply'));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+
+    expect(get).toHaveBeenLastCalledWith('/artifacts');
+    expect(screen.getByLabelText('Objective ID')).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/No artifacts yet/)).toBeInTheDocument());
+  });
+
   it('names the objective when a filtered list is empty, rather than saying none exist', async () => {
     get.mockResolvedValueOnce([artifact]);
 

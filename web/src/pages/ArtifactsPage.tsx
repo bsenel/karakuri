@@ -45,18 +45,30 @@ export function ArtifactsPage() {
 
   useEffect(() => { void load(); }, []);
 
-  const retry = () => {
+  // The filter last asked for, '' for none, whether or not it has answered.
+  const [applied, setApplied] = useState('');
+
+  const show = (objectiveID: string) => {
+    setApplied(objectiveID);
     setErr(null);
     setLoaded(null);
-    // Trimmed as the SHAs are: a pasted ID often carries a space.
-    void load(filter.trim() || undefined);
+    void load(objectiveID || undefined);
   };
+
+  // Trimmed as the SHAs are: a pasted ID often carries a space.
+  const retry = () => show(filter.trim());
 
   // Clears the old rows first: left up while the filtered list loads, they
   // read as the answer to the new filter.
   const apply = () => {
     setItems([]);
     retry();
+  };
+
+  const clear = () => {
+    setFilter('');
+    setItems([]);
+    show('');
   };
 
   // A pasted SHA often carries a space, which would go into the path as it is.
@@ -111,6 +123,7 @@ export function ArtifactsPage() {
             <input id="artifact-objective" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="(all)" />
           </div>
           <button type="submit">Apply</button>
+          {applied && <button type="button" onClick={clear}>Clear</button>}
         </form>
       </div>
 
