@@ -12,7 +12,42 @@ import (
 	featurecp "github.com/bsenel/karakuri/internal/feature/checkpoint"
 	platformdb "github.com/bsenel/karakuri/internal/platform/db"
 	"github.com/bsenel/karakuri/internal/platform/storage"
+	"gorm.io/gorm"
 )
+
+// openTestDB opens a migrated SQLite database in the test's temporary directory.
+func openTestDB(t *testing.T, name string) *gorm.DB {
+	t.Helper()
+	db, err := platformdb.Open("sqlite", filepath.Join(t.TempDir(), name))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	if err := platformdb.RunMigrations(db, ""); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	return db
+}
+
+func TestTestDBSkipsDiskSync(t *testing.T) {
+	db := openTestDB(t, "pragmas.db")
+
+	var synchronous int
+	if err := db.Raw("PRAGMA synchronous").Scan(&synchronous).Error; err != nil {
+		t.Fatalf("read synchronous: %v", err)
+	}
+	if synchronous != 0 {
+		t.Errorf("synchronous = %d, want 0 (OFF)", synchronous)
+	}
+
+	// The fixture's own query must add to the production settings, not replace them.
+	var journal string
+	if err := db.Raw("PRAGMA journal_mode").Scan(&journal).Error; err != nil {
+		t.Fatalf("read journal_mode: %v", err)
+	}
+	if journal != "wal" {
+		t.Errorf("journal_mode = %q, want wal", journal)
+	}
+}
 
 // Both doors onto one act. Until Phase 20 these were disconnected: resolving a
 // checkpoint left the loop goroutine blocked forever, and resuming a loop left
