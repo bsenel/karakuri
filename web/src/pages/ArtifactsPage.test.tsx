@@ -110,6 +110,19 @@ describe('ArtifactsPage', () => {
     fireEvent.change(screen.getByLabelText('SHA B'), { target: { value: 'bbb' } });
   };
 
+  it('runs the diff when the diff form is submitted, as Enter in a field does', () => {
+    get.mockReturnValue(new Promise(() => {}));
+
+    render(<ArtifactsPage />);
+    fillShas();
+    const form = screen.getByLabelText('SHA B').closest('form') as HTMLFormElement;
+    expect(form).toContainElement(screen.getByRole('button', { name: 'Diff' }));
+    expect(screen.getByRole('button', { name: 'Diff' })).toHaveAttribute('type', 'submit');
+    fireEvent.submit(form);
+
+    expect(get).toHaveBeenLastCalledWith('/artifacts/aaa/diff/bbb');
+  });
+
   it('says it is diffing while the diff request is pending', async () => {
     get.mockImplementation((path: string) =>
       path === '/artifacts' ? Promise.resolve([]) : new Promise(() => {}),

@@ -175,7 +175,8 @@ export function ArtifactsPage() {
 
       <h2>Diff</h2>
       <div className="card">
-        <div className="row">
+        {/* A form, as the filter is, so Enter in either field runs the diff. */}
+        <form className="row" onSubmit={(e) => { e.preventDefault(); void runDiff(); }}>
           <div className="grow">
             <label htmlFor="artifact-sha-a">SHA A</label>
             <input id="artifact-sha-a" value={sha1} onChange={(e) => changeSha(setSha1, sha1, e.target.value)} className="mono" />
@@ -184,8 +185,8 @@ export function ArtifactsPage() {
             <label htmlFor="artifact-sha-b">SHA B</label>
             <input id="artifact-sha-b" value={sha2} onChange={(e) => changeSha(setSha2, sha2, e.target.value)} className="mono" />
           </div>
-          <button className="primary" onClick={() => void runDiff()} disabled={!shaA || !shaB || diffing}>Diff</button>
-        </div>
+          <button type="submit" className="primary" disabled={!shaA || !shaB || diffing}>Diff</button>
+        </form>
         {diffing && <p className="muted" role="status">Diffing…</p>}
         {diffErr && <p className="pill red" role="alert">Could not diff these artifacts: {diffErr}</p>}
         {!diffing && diff === '' && <p className="muted">No differences between these two artifacts.</p>}
