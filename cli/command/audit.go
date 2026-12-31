@@ -7,11 +7,42 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 )
+
+// auditKinds are the event kinds the server records, for the help, the --kind
+// text and the check that refuses a typo.
+var auditKinds = []string{
+	"execute", "escalation", "approval", "modification", "rejection",
+	"authz_denied", "promotion", "demotion", "clean_run_withheld", "stop",
+	"baseline", "target", "measurement", "run_end", "plan", "refusal",
+	"supersession", "quota_deferral", "already_delivered",
+	"delegation_credential_issued",
+}
+
+// wrapList joins words with commas, breaking a line before it passes width.
+func wrapList(words []string, width int) string {
+	var b strings.Builder
+	line := 0
+	for i, w := range words {
+		switch {
+		case i == 0:
+		case line+len(w)+2 > width:
+			b.WriteString(",\n")
+			line = 0
+		default:
+			b.WriteString(", ")
+			line += 2
+		}
+		b.WriteString(w)
+		line += len(w)
+	}
+	return b.String()
+}
 
 func auditCmd() *cobra.Command {
 	var (
@@ -39,9 +70,7 @@ with outcome_unknown is a call that was cut: its write may or may not
 have happened.
 Default is the 50 most recent entries across all kinds.
 
-Kinds: execute, escalation, approval, modification, rejection,
-authz_denied, promotion, demotion, stop, baseline, target, measurement,
-run_end, plan, refusal, supersession, quota_deferral, already_delivered.`,
+Kinds: ` + wrapList(auditKinds, 70) + `.`,
 		Example: `  krk audit
   krk audit --violations-only --limit 20
   krk audit --kind escalation --since 2026-10-01T00:00:00Z
@@ -53,6 +82,10 @@ run_end, plan, refusal, supersession, quota_deferral, already_delivered.`,
 				if _, err := time.Parse(time.RFC3339, since); err != nil {
 					return fmt.Errorf("--since %q is not an RFC3339 timestamp; give a date, a time and a zone, e.g. `krk audit --since 2026-10-01T00:00:00Z`", since)
 				}
+			}
+			// An unknown kind matches nothing, which reads as an empty log.
+			if kind != "" && !slices.Contains(auditKinds, kind) {
+				return fmt.Errorf("--kind %q is not an event kind; give one of %s", kind, strings.Join(auditKinds, ", "))
 			}
 			if err := refuseNegative("--limit", limit, "give 0 for the server's default of 100, or a count above it, e.g. --limit 20"); err != nil {
 				return err
@@ -112,7 +145,7 @@ run_end, plan, refusal, supersession, quota_deferral, already_delivered.`,
 	}
 	cmd.Flags().StringVar(&objectiveID, "objective", "", "Show only this objective's entries, by objective ID from 'krk objective list'")
 	cmd.Flags().StringVar(&agentID, "agent", "", "Show only entries recorded by this agent, by the agent_id field of 'krk audit --output json'")
-	cmd.Flags().StringVar(&kind, "kind", "", "Filter by one event kind: execute|escalation|approval|modification|rejection|authz_denied|promotion|demotion|stop|baseline|target|measurement|run_end|plan|refusal|supersession|quota_deferral|already_delivered")
+	cmd.Flags().StringVar(&kind, "kind", "", "Filter by one event kind: "+strings.Join(auditKinds, "|"))
 	cmd.Flags().StringVar(&provider, "provider", "", "Filter by the provider that drafted the plan")
 	cmd.Flags().StringVar(&model, "model", "", "Filter by the model that drafted the plan")
 	cmd.Flags().StringVar(&template, "template", "", "Filter by the template the objective was created from")
