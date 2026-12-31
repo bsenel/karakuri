@@ -57,7 +57,7 @@ func checkpointGetCmd() *cobra.Command {
 		Short:   "Get a checkpoint by ID",
 		Long:    "Get a checkpoint by ID. krk checkpoint list shows the ID of each pending\ncheckpoint.",
 		Example: `  krk checkpoint get cp_123`,
-		Args:    cobra.ExactArgs(1),
+		Args:    idArgs(1, "checkpoint ID", "krk checkpoint list"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			data, status, err := api.Get("/checkpoints/" + args[0])
 			if err != nil {
@@ -113,7 +113,7 @@ func checkpointResolveCmd() *cobra.Command {
 
   # Quota checkpoint: reserve for priority 20 and up, and run obj_a first
   krk checkpoint resolve cp_123 --decision modify --quota-priority 20 --quota-first obj_a`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "checkpoint ID", "krk checkpoint list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			if err := checkDecision(c, decision, args[0]); err != nil {
 				return err

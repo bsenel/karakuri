@@ -38,7 +38,7 @@ func loopStartCmd() *cobra.Command {
 
   # Keep watching the objective's environments after the loop finishes
   krk loop start obj_123 --twin t_7f2a --watch`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "objective ID", "krk objective list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			if err := refuseNegative("--max-iter", maxIter, "use 1 or more, or 0 for the objective's own limit (50 when it has none)"); err != nil {
 				return err
@@ -85,7 +85,7 @@ func loopStatusCmd() *cobra.Command {
 When paused is true, find the checkpoint with krk checkpoint list, read it
 with krk checkpoint get <id>, then decide with krk loop resume <loop-id>.`,
 		Example: `  krk loop status loop_123`,
-		Args:    cobra.ExactArgs(1),
+		Args:    idArgs(1, "loop ID", "krk loop start"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			data, status, err := api.Get("/loops/" + args[0] + "/status")
 			if err != nil {
@@ -112,7 +112,7 @@ later decision on its checkpoint authorises nothing.`,
 
   # Record why it was stopped
   krk loop stop loop_123 --reason "started against a merged branch"`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "loop ID", "krk loop start"),
 		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Post("/loops/"+args[0]+"/stop", map[string]any{"reason": reason})
 			if err != nil {
@@ -153,7 +153,7 @@ that krk loop start prints; krk checkpoint list shows what the loop is waiting o
 
   # Send it back for revision with an added constraint
   krk loop resume loop_123 --decision modify --constraint "open a draft PR only"`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "loop ID", "krk loop start"),
 		RunE: func(c *cobra.Command, args []string) error {
 			if err := checkDecision(c, decision, args[0]); err != nil {
 				return err
