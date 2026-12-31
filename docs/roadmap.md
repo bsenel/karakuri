@@ -8032,6 +8032,16 @@ of steps 2 to 4 is inferred; the numbers from 1a and 1b may change it.
   *Acceptance:* the operator command prints the share by this definition for a
   given window, and a test checks it on known records, including one with
   unknown usage.
+
+  **Shipped (idle share)** (pull request #395). `krk cost calls` and
+  `GET /api/v1/cost/calls` give the idle share per token type for the window
+  asked, with the calls of unknown usage and the coding agent runs among them.
+  A pass the bounds refused, or that failed before acting, counts as idle, and
+  a blocker hand-over is not read, as none is stored against a pass.
+  *Not verified:* no share was read on the running deployment; the usage field
+  names were not compared with a real CLI reply; the PostgreSQL query was not
+  run. A pruned audit log makes a window older than its retention overstate
+  the share.
 - **2. No loop on a scheduled pass with nothing to decide.** Start none when
   **all** of these hold: the stream's template opts in to the gate; the trigger
   is the schedule; nothing drifted; no environment is blind; at least one
