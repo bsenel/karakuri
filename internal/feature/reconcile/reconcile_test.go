@@ -183,9 +183,11 @@ type fixture struct {
 }
 
 // openTestDB opens a migrated SQLite database in the test's temporary directory.
+// synchronous is OFF because a test database is thrown away, so waiting for the
+// disk buys nothing.
 func openTestDB(t *testing.T, name string) *gorm.DB {
 	t.Helper()
-	db, err := platformdb.Open("sqlite", filepath.Join(t.TempDir(), name))
+	db, err := platformdb.Open("sqlite", filepath.Join(t.TempDir(), name)+"?_pragma=synchronous(OFF)")
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -218,13 +220,7 @@ func TestTestDBSkipsDiskSync(t *testing.T) {
 
 func newFixture(t *testing.T, cfg Config) *fixture {
 	t.Helper()
-	db, err := platformdb.Open("sqlite", filepath.Join(t.TempDir(), "reconcile.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	if err := platformdb.RunMigrations(db, ""); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	db := openTestDB(t, "reconcile.db")
 	store := storage.NewGORMStorage(db)
 	hub := event.NewHub()
 	loops := &fakeLoop{store: store, status: objective.StatusCompleted}
