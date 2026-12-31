@@ -39,6 +39,18 @@ describe('CheckpointsPage', () => {
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
   });
 
+  it('says what each decision does in the words krk uses, quota checkpoints included', () => {
+    get.mockReturnValue(new Promise(() => {}));
+
+    render(<CheckpointsPage />);
+    expect(screen.getByText(/the loop ends without running the\s+plan/)).toBeInTheDocument();
+    expect(screen.getByText(/the loop goes on\s+and runs the drafted plan/)).toBeInTheDocument();
+    expect(screen.getByText(/quota_tradeoff checkpoint has no loop waiting/)).toHaveTextContent(
+      'approve keeps the hold and reject releases the held streams',
+    );
+    expect(screen.queryByText(/terminate the loop/)).not.toBeInTheDocument();
+  });
+
   it('shows the message of a failed request, and does not claim the queue is empty', async () => {
     get.mockRejectedValue(new APIError(403, '{"message":"checkpoint:read is not granted"}'));
 
