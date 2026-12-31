@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 
 	coreagent "github.com/bsenel/karakuri/internal/core/agent"
 	"github.com/bsenel/karakuri/internal/platform/db/schema"
@@ -87,4 +88,11 @@ func (s *GORMStorage) SumModelCalls(ctx context.Context, f coreagent.ModelCallFi
 		}}
 	}
 	return out, nil
+}
+
+// SumIdleModelCalls adds up, under the filter of SumModelCalls, the calls of
+// loops whose pass ended with no action and nothing filed (Phase 54, Decision).
+// Not implemented yet: the tests that pin it are red.
+func (s *GORMStorage) SumIdleModelCalls(context.Context, coreagent.ModelCallFilter) (coreagent.ModelCallTotals, error) {
+	return coreagent.ModelCallTotals{}, errors.New("the idle model call sum is not implemented")
 }

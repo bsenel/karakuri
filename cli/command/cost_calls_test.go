@@ -159,9 +159,11 @@ func TestCostModelCallsPrintsRowsTotalAndUnknown(t *testing.T) {
 			t.Errorf("output does not name %q:\n%s", header, out)
 		}
 	}
-	// The idle share is not part of this slice.
-	if strings.Contains(out, "%") || strings.Contains(strings.ToLower(out), "share") {
-		t.Errorf("output prints a share:\n%s", out)
+	// The idle share is over all calls, so no row of one kind carries a share.
+	for _, row := range []string{"judge", "plan", "total"} {
+		if line := strings.Join(lineStarting(out, row), " "); strings.Contains(line, "%") {
+			t.Errorf("%s row %q prints a share", row, line)
+		}
 	}
 }
 
