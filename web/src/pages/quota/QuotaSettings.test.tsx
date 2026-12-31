@@ -46,7 +46,7 @@ describe('QuotaSettings', () => {
       .mockResolvedValue({});
 
     render(<QuotaSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: `change ${limit} limit` }));
+    fireEvent.click(await screen.findByRole('button', { name: `Change ${limit} limit` }));
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'the team grew' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -65,7 +65,7 @@ describe('QuotaSettings', () => {
     );
 
     render(<QuotaSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: 'change Adapter limit' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Change Adapter limit' }));
     const cap = screen.getByLabelText('New cap');
     const reason = screen.getByLabelText('Reason');
     fireEvent.change(cap, { target: { value: '-1' } });
@@ -84,7 +84,7 @@ describe('QuotaSettings', () => {
     put.mockResolvedValue({});
 
     render(<QuotaSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: 'change Request rate limit' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Change Request rate limit' }));
     const rate = screen.getByLabelText('Requests per minute');
     const burst = screen.getByLabelText('Burst');
     fireEvent.change(rate, { target: { value: '' } });
@@ -117,7 +117,7 @@ describe('QuotaSettings', () => {
     del
       .mockRejectedValueOnce(new APIError(500, '{"message":"store unavailable"}'))
       .mockResolvedValue(undefined);
-    const name = 'reset to configured: Adapter limit';
+    const name = 'Reset to configured: Adapter limit';
 
     render(<QuotaSettings />);
     fireEvent.click(await screen.findByRole('button', { name }));
@@ -195,10 +195,10 @@ describe('QuotaSettings', () => {
     render(<QuotaSettings />);
     for (const limit of ['LLM tokens', 'Capability', 'Adapter', 'Request rate']) {
       expect(
-        await screen.findByRole('button', { name: `change ${limit} limit` }),
+        await screen.findByRole('button', { name: `Change ${limit} limit` }),
       ).toBeInTheDocument();
       expect(
-        await screen.findByRole('button', { name: `reset to configured: ${limit} limit` }),
+        await screen.findByRole('button', { name: `Reset to configured: ${limit} limit` }),
       ).toBeInTheDocument();
     }
   });
@@ -210,7 +210,7 @@ describe('QuotaSettings', () => {
 
     render(<QuotaSettings />);
     for (const limit of ['LLM tokens', 'Request rate']) {
-      fireEvent.click(await screen.findByRole('button', { name: `change ${limit} limit` }));
+      fireEvent.click(await screen.findByRole('button', { name: `Change ${limit} limit` }));
       expect(screen.getByRole('group', { name: `Edit ${limit} limit` })).toBeInTheDocument();
     }
   });
@@ -258,7 +258,7 @@ describe('QuotaSettings', () => {
     await waitFor(() =>
       expect(screen.getByText(/keeps no database/)).toBeInTheDocument(),
     );
-    expect(screen.queryByText('change')).not.toBeInTheDocument();
+    expect(screen.queryByText('Change')).not.toBeInTheDocument();
   });
 
   // The limits still render without the stored tiers, so the page looked

@@ -785,6 +785,8 @@ func (s *serviceImpl) finalizeLoop(ctx context.Context, state *loopState, obj ob
 	}
 
 	state.mu.Lock()
+	// The supervisor reads what a person decided through this ID (EB-013).
+	result.CheckpointID = state.result.CheckpointID
 	state.result = result
 	state.outcome = outcome
 	state.status.Step = loop.StepLearn

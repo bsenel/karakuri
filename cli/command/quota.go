@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/bsenel/karakuri/cli/client"
 	"github.com/spf13/cobra"
@@ -66,6 +67,9 @@ func quotaShowCmd() *cobra.Command {
 Reading usage does not consume any of it.`,
 		Example: `  krk quota show --twin t_7f2a`,
 		RunE: func(_ *cobra.Command, _ []string) error {
+			if strings.TrimSpace(twin) == "" {
+				return fmt.Errorf("--twin is empty; give the twin ID, as shown by 'krk twin list'")
+			}
 			data, status, err := api.Get("/quota/usage?twin=" + url.QueryEscape(twin))
 			if err != nil {
 				return err
@@ -95,6 +99,9 @@ capability's daily count.`,
 		Example: `  krk quota reset --twin t_7f2a
   krk quota reset --twin t_7f2a --capability <capability-id>`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if strings.TrimSpace(twin) == "" {
+				return fmt.Errorf("--twin is empty; give the twin ID, as shown by 'krk twin list'")
+			}
 			data, status, err := api.Post("/quota/reset", map[string]string{
 				"twin":       twin,
 				"capability": capability,

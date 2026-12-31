@@ -10,6 +10,8 @@ package software
 // repository is held to an empty limit, which no value satisfies.
 
 import (
+	"strings"
+
 	"github.com/bsenel/karakuri/internal/core/agent"
 	"github.com/bsenel/karakuri/internal/core/capability"
 	"github.com/bsenel/karakuri/internal/core/objective"
@@ -115,7 +117,25 @@ func pullRequestReviewTemplate() objective.Template {
 		SuccessCriteria: []objective.Criterion{
 			progress("states-ran", "The review says what it ran and what it did not, and lists what it cannot verify", 1.0),
 		},
-		Constraints:  []objective.Constraint{noMerge, unreviewed},
+		Constraints:  []objective.Constraint{noMerge, unreviewed, reviewLimitsConstraint()},
 		ActionLimits: reviewActionLimits(),
+	}
+}
+
+// reviewLimitsConstraint tells the planner what reviewActionLimits admits. The
+// planner reads the objective's constraints, not its limits, and one action
+// outside them refuses the whole plan (EB-021).
+func reviewLimitsConstraint() objective.Constraint {
+	refused := make([]string, len(reviewRefusedCapabilities))
+	for i, id := range reviewRefusedCapabilities {
+		refused[i] = string(id)
+	}
+	return objective.Constraint{
+		ID: "action-limits",
+		Description: "software.act.shell_exec runs only these commands, each exactly as written, with nothing added: `" +
+			strings.Join(reviewShellCommands, "`, `") + "`. These capabilities are refused and are not planned at all: " +
+			strings.Join(refused, ", ") + ". One action outside these limits refuses the whole plan. " +
+			"A query to the forge is not a shell_exec command.",
+		Hard: true,
 	}
 }
