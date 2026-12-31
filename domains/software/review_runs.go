@@ -50,6 +50,8 @@ type reviewRunResult struct {
 	timedOut   bool
 	notStarted bool
 	failed     bool
+	// mustRefuse is the run that passes by exiting non-zero.
+	mustRefuse bool
 	output     string
 }
 
@@ -171,7 +173,25 @@ func (r reviewRunResult) outcome() string {
 	if r.timedOut {
 		return fmt.Sprintf("did not finish: it timed out (exit %d)", r.exitCode)
 	}
+	if r.mustRefuse && r.failed {
+		return fmt.Sprintf("exited %d, but an unknown command has to be refused", r.exitCode)
+	}
+	if r.mustRefuse {
+		return fmt.Sprintf("exited %d, as it has to: it checks that an unknown command is refused", r.exitCode)
+	}
 	return fmt.Sprintf("exited %d", r.exitCode)
+}
+
+// result is what the run says of the change, which the exit code alone does not
+// for a run that has to be refused.
+func (r reviewRunResult) result() string {
+	switch {
+	case r.timedOut:
+		return "did not finish"
+	case r.failed:
+		return "failed"
+	}
+	return "passed"
 }
 
 func (r reviewRunResult) section() string {
@@ -197,6 +217,7 @@ func runReview(ctx context.Context, workdir string, dirs []string) ([]reviewRunR
 		if err != nil {
 			return nil, err
 		}
+		bogus.mustRefuse = true
 		bogus.failed = !bogus.timedOut && bogus.exitCode == 0
 		runs = append(runs, bogus)
 	}
@@ -260,19 +281,25 @@ func composeReviewBody(runs []reviewRunResult, files []string, tested bool) stri
 }
 
 // appendReviewRuns holds a given body to what the runs showed, and returns it
-// with the runs after it.
-func appendReviewRuns(body string, runs []reviewRunResult, files []string) (string, error) {
+// with the runs after it. A run that did not finish has to be named, and rules
+// out 'Ready to merge' unless ciPassed: the forge's checks at the head then
+// answer what a slow host could not.
+func appendReviewRuns(body string, runs []reviewRunResult, files []string, ciPassed bool) (string, error) {
 	if !slices.ContainsFunc(files, func(f string) bool { return strings.Contains(body, f) }) {
 		return "", errors.New("the review names none of the changed files")
 	}
 	var ran strings.Builder
-	blocked := false
+	blocked, excused := false, false
 	for _, r := range runs {
 		ran.WriteString(r.section())
 		if !r.failed && !r.timedOut {
 			continue
 		}
-		blocked = true
+		if r.failed || !ciPassed {
+			blocked = true
+		} else {
+			excused = true
+		}
 		if !namesRun(body, r.cmd, runs) {
 			return "", fmt.Errorf("the review leaves out `%s`: it %s", r.cmd, r.outcome())
 		}
@@ -281,6 +308,9 @@ func appendReviewRuns(body string, runs []reviewRunResult, files []string) (stri
 		if blocked && verdict[1] == "" {
 			return "", errors.New("the review says 'Ready to merge' and a run failed or did not finish")
 		}
+	}
+	if excused {
+		ran.WriteString("\nThe forge's checks at this head passed, so a run that did not finish does not count against the change.\n")
 	}
 	return body + "\n\n## Runs made before posting\n\n" + ran.String(), nil
 }
