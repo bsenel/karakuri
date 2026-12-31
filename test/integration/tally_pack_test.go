@@ -3,7 +3,6 @@ package integration_test
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -33,9 +32,9 @@ const (
 	lowerTitle = "TALLY-LOWER"
 )
 
-// scriptModel points the Claude provider at a local stand-in for the Messages
-// API that plans by the objective's title: raise sets the tally to 1, lower
-// sets it to 0, and each then runs the verifier.
+// scriptModel makes this test's model stand-in plan by the objective's title:
+// raise sets the tally to 1, lower sets it to 0, and each then runs the
+// verifier. Call it before the server is built.
 func scriptModel(t *testing.T) {
 	t.Helper()
 	plan := func(value string) string {
@@ -44,26 +43,16 @@ func scriptModel(t *testing.T) {
 			`{"capability":"tally.verify.at_least","env_id":"tally.env.counter","params":{"target":` + value + `},"reason":"check"}` +
 			`],"confidence":0.9,"reasoning":"scripted"}`
 	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		text := "nothing to add"
+	modelReply = func(body string) string {
 		switch {
-		case strings.Contains(string(body), lowerTitle):
-			text = plan("0")
-		case strings.Contains(string(body), raiseTitle):
-			text = plan("1")
+		case strings.Contains(body, lowerTitle):
+			return plan("0")
+		case strings.Contains(body, raiseTitle):
+			return plan("1")
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"id": "msg_test", "type": "message", "role": "assistant", "model": "claude-sonnet-4-6",
-			"content":     []map[string]any{{"type": "text", "text": text}},
-			"stop_reason": "end_turn",
-			"usage":       map[string]any{"input_tokens": 1, "output_tokens": 1},
-		})
-	}))
-	t.Cleanup(srv.Close)
-	t.Setenv("ANTHROPIC_API_KEY", "not-a-real-key")
-	t.Setenv("ANTHROPIC_BASE_URL", srv.URL)
+		return nothingToAdd(body)
+	}
+	t.Cleanup(func() { modelReply = nothingToAdd })
 }
 
 // startBootstrapped boots the server as cmd/server does, from a configuration
@@ -71,6 +60,7 @@ func scriptModel(t *testing.T) {
 // is off, so the test turns it with Tick.
 func startBootstrapped(t *testing.T) (base, token string, tick func()) {
 	t.Helper()
+	standInModels(t)
 	for _, name := range []string{"KARAKURI_DATABASE_DRIVER", "KARAKURI_DATABASE_DSN", "KARAKURI_MEMORY_VECTOR_BACKEND", "KARAKURI_AUTH_ISSUER"} {
 		t.Setenv(name, "")
 	}
@@ -87,7 +77,7 @@ func startBootstrapped(t *testing.T) (base, token string, tick func()) {
 	}}
 	t.Setenv(cfg.Auth.Bootstrap.EnvVar, testAdminPassword)
 	cfg.Git.RepoPath = dir
-	cfg.Providers.ClaudeModel = "claude-sonnet-4-6" // the key is set, so the provider needs a model
+	cfg.Providers.ClaudeModel = "claude-sonnet-4-6" // the stand-in's key is set, so the provider needs a model
 	cfg.Observability.Exporters = nil
 	cfg.Tools = config.ToolsConfig{}
 	cfg.Quota.RequestsPerMinute = 100000
