@@ -167,6 +167,11 @@ that krk loop start prints; krk checkpoint list shows what the loop is waiting o
 				return fmt.Errorf("resume loop %s: %s\n`krk checkpoint list` shows what is waiting for a decision, and `krk loop status %s` where the run stands", args[0], refusal(data, status), args[0])
 			}
 			client.PrintOutput(data, output)
+			// As checkpoint resolve does. It does not say the loop is
+			// running: a reject ends it.
+			if output == "pretty" {
+				fmt.Fprintf(c.ErrOrStderr(), "loop %s: checkpoint decision %s sent; see where the run stands with: krk loop status %s\n", args[0], decision, args[0])
+			}
 			return nil
 		},
 	}
