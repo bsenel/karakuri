@@ -57,7 +57,7 @@ func checkpointGetCmd() *cobra.Command {
 		Short:   "Get a checkpoint by ID",
 		Long:    "Get a checkpoint by ID. krk checkpoint list shows the ID of each pending\ncheckpoint.",
 		Example: `  krk checkpoint get cp_123`,
-		Args:    cobra.ExactArgs(1),
+		Args:    idArgs(1, "checkpoint ID", "krk checkpoint list"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			data, status, err := api.Get("/checkpoints/" + args[0])
 			if err != nil {
@@ -113,12 +113,15 @@ func checkpointResolveCmd() *cobra.Command {
 
   # Quota checkpoint: reserve for priority 20 and up, and run obj_a first
   krk checkpoint resolve cp_123 --decision modify --quota-priority 20 --quota-first obj_a`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "checkpoint ID", "krk checkpoint list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			if err := checkDecision(c, decision, args[0]); err != nil {
 				return err
 			}
 			if err := checkQuotaFlags(c, decision, quotaPriority); err != nil {
+				return err
+			}
+			if err := checkModifyFlags(c, decision, revisedConfidence); err != nil {
 				return err
 			}
 			body := buildResolveBody(c, decision, note, approver, removeActions, constraints, revisedConfidence)
@@ -163,6 +166,22 @@ func checkQuotaFlags(c *cobra.Command, decision string, priority int) error {
 	}
 	if c.Flags().Changed("quota-priority") && priority < 1 {
 		return fmt.Errorf("invalid --quota-priority %d: use 1 or more", priority)
+	}
+	return nil
+}
+
+// checkModifyFlags refuses, before anything is sent, a flag that changes the
+// plan without --decision modify, and a confidence outside 0 to 1; checkpoint
+// resolve and loop resume share it.
+func checkModifyFlags(c *cobra.Command, decision string, confidence float64) error {
+	for _, name := range []string{"constraint", "remove-action", "revised-confidence"} {
+		if c.Flags().Changed(name) && decision != "modify" {
+			return fmt.Errorf("--%s needs --decision modify", name)
+		}
+	}
+	// Written as a negation so that NaN is refused too.
+	if c.Flags().Changed("revised-confidence") && !(confidence >= 0 && confidence <= 1) {
+		return fmt.Errorf("invalid --revised-confidence %v: use a value from 0 to 1", confidence)
 	}
 	return nil
 }

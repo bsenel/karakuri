@@ -31,8 +31,8 @@ describe('QuotaRequests', () => {
 
   it.each([
     ['Approve llm-tokens for twin-1', 'approve llm-tokens for twin-1', 'Approved llm-tokens for twin-1.'],
-    ['reject llm-tokens for twin-1', 'reject llm-tokens for twin-1', 'Rejected llm-tokens for twin-1.'],
-    ['revoke capability for twin-3', 'revoke capability for twin-3', 'Revoked capability for twin-3.'],
+    ['Reject llm-tokens for twin-1', 'reject llm-tokens for twin-1', 'Rejected llm-tokens for twin-1.'],
+    ['Revoke capability for twin-3', 'revoke capability for twin-3', 'Revoked capability for twin-3.'],
   ])('says what happened after "%s"', async (button, failed, succeeded) => {
     const override = { subject: 'twin-3', name: 'capability', cap: 2000 };
     get.mockImplementation((path: string) =>
@@ -149,10 +149,10 @@ describe('QuotaRequests', () => {
     render(<QuotaRequests />);
     for (const name of [
       'Approve llm-tokens for twin-1',
-      'reject llm-tokens for twin-1',
+      'Reject llm-tokens for twin-1',
       'Approve adapter for twin-2',
-      'reject adapter for twin-2',
-      'revoke capability for twin-3',
+      'Reject adapter for twin-2',
+      'Revoke capability for twin-3',
     ]) {
       expect(await screen.findByRole('button', { name })).toBeInTheDocument();
     }

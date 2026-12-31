@@ -113,6 +113,28 @@ describe('ObjectiveDetailPage loop stop', () => {
     expect(screen.getByRole('status')).toHaveTextContent('running');
   });
 
+  it('closes the dialog on a recorded stop whose status read fails, and reports the read', async () => {
+    let stopped = false;
+    post.mockImplementation((path: string) => {
+      if (path === '/loops/l1/stop') stopped = true;
+      return Promise.resolve({ loop_id: 'l1' });
+    });
+    await startLoop(() => (stopped ? Promise.reject(new Error('status down')) : runningLoop));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop loop' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Stop loop' }));
+    const dialog = screen.getByRole('dialog', { name: 'Stop this loop' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), {
+      target: { value: 'started against a merged branch' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stop the loop' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent("Could not read the loop's status: status down."),
+    );
+  });
+
   it('shows who stopped the loop, when and why, and not that it completed', async () => {
     post.mockResolvedValue({ loop_id: 'l1' });
     await startLoop(() => stoppedLoop);

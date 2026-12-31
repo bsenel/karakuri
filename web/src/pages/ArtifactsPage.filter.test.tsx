@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // vi.mock is hoisted above the imports, so the stub has to be created inside
@@ -41,6 +41,50 @@ describe('ArtifactsPage filter', () => {
     expect(screen.getByText('Loading…')).toBeInTheDocument();
     expect(screen.queryByText('obj-1')).not.toBeInTheDocument();
     expect(get).toHaveBeenLastCalledWith('/artifacts?objective_id=obj-2');
+  });
+
+  it('ignores a slower answer for an older filter', async () => {
+    let answerOld: (list: unknown) => void = () => {};
+    get.mockImplementationOnce(() => new Promise((resolve) => { answerOld = resolve; }));
+    get.mockResolvedValue([{ ...artifact, objective_id: 'obj-2' }]);
+
+    render(<ArtifactsPage />);
+    fireEvent.change(screen.getByLabelText('Objective ID'), { target: { value: 'obj-2' } });
+    fireEvent.click(screen.getByText('Apply'));
+    await waitFor(() => expect(screen.getByText('obj-2')).toBeInTheDocument());
+
+    await act(async () => answerOld([artifact]));
+
+    expect(screen.getByText('obj-2')).toBeInTheDocument();
+    expect(screen.queryByText('obj-1')).not.toBeInTheDocument();
+  });
+
+  it('sends a pasted objective ID without the spaces around it', async () => {
+    get.mockResolvedValue([]);
+
+    render(<ArtifactsPage />);
+    fireEvent.change(screen.getByLabelText('Objective ID'), { target: { value: '  obj-2 ' } });
+    fireEvent.click(screen.getByText('Apply'));
+
+    expect(get).toHaveBeenLastCalledWith('/artifacts?objective_id=obj-2');
+    await waitFor(() => expect(screen.getByText(/No artifacts for objective obj-2\./)).toBeInTheDocument());
+  });
+
+  it('offers Clear only while a filter is applied, and lists everything again', async () => {
+    get.mockResolvedValue([]);
+
+    render(<ArtifactsPage />);
+    await waitFor(() => expect(screen.getByText(/No artifacts yet/)).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Objective ID'), { target: { value: 'obj-2' } });
+    fireEvent.click(screen.getByText('Apply'));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+
+    expect(get).toHaveBeenLastCalledWith('/artifacts');
+    expect(screen.getByLabelText('Objective ID')).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/No artifacts yet/)).toBeInTheDocument());
   });
 
   it('names the objective when a filtered list is empty, rather than saying none exist', async () => {
