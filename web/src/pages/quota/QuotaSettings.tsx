@@ -155,18 +155,18 @@ export function QuotaSettings() {
                 <>
                   <button
                     className="linklike small"
-                    aria-label={`change ${tier.label} limit`}
+                    aria-label={`Change ${tier.label} limit`}
                     onClick={() => setEditing(tier.name)}
                   >
-                    change
+                    Change
                   </button>
                   {row && (
                     <button
                       className="linklike small"
-                      aria-label={`reset to configured: ${tier.label} limit`}
+                      aria-label={`Reset to configured: ${tier.label} limit`}
                       onClick={() => void reset(tier.name, tier.label)}
                     >
-                      reset to configured
+                      Reset to configured
                     </button>
                   )}
                 </>
@@ -210,18 +210,18 @@ export function QuotaSettings() {
             <>
               <button
                 className="linklike small"
-                aria-label="change Request rate limit"
+                aria-label="Change Request rate limit"
                 onClick={() => setEditing('request')}
               >
-                change
+                Change
               </button>
               {stored.has('request') && (
                 <button
                   className="linklike small"
-                  aria-label="reset to configured: Request rate limit"
+                  aria-label="Reset to configured: Request rate limit"
                   onClick={() => void reset('request', 'Request rate')}
                 >
-                  reset to configured
+                  Reset to configured
                 </button>
               )}
             </>
