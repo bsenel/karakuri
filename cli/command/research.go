@@ -1,6 +1,7 @@
 package command
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -13,12 +14,26 @@ func researchCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "research <topic>",
 		Short: "Research a topic and save the findings as an artifact",
+		Long: `Research a topic and save the findings as an artifact.
+
+The server saves the findings as one plain-text artifact with the capability
+software.reason.research. --objective and --agent are recorded on it; --twin
+is not.
+
+The one source adapter the server ships is a placeholder that fetches nothing:
+the findings are a single sentence naming the topic, the depth and the number
+of sources. --depth changes only the depth named there, and --sources only the
+number: the names do not select anything.
+
+The answer's ArtifactSHA is the artifact's SHA. Read it with
+'krk artifact get <sha>'; 'krk artifact list --objective <objective-id>' lists
+an objective's artifacts.`,
 		Example: `  krk research "rate limiting strategies for public APIs"
 
   # Attach the findings to an objective (see: krk objective list)
   krk research "OAuth 2.1 changes" --objective obj_123 --twin t_7f2a --depth deep`,
 		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
 			if strings.TrimSpace(args[0]) == "" {
 				return fmt.Errorf(`the topic is empty; say what to research, e.g. krk research "rate limiting strategies for public APIs"`)
 			}
@@ -48,6 +63,12 @@ func researchCmd() *cobra.Command {
 				return err
 			}
 			client.PrintOutput(data, output)
+			var saved struct{ ArtifactSHA string }
+			if err := json.Unmarshal(data, &saved); err == nil && saved.ArtifactSHA != "" {
+				saySucceeded(c, status, "Read the findings with: krk artifact get %s", saved.ArtifactSHA)
+			} else {
+				saySucceeded(c, status, "Find the saved findings with: krk artifact list")
+			}
 			return nil
 		},
 	}
