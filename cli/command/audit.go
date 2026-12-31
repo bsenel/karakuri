@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -195,6 +196,16 @@ window can be compared. The global --output format does not apply.`,
 		RunE: func(c *cobra.Command, _ []string) error {
 			if err := checkWindow(from, to); err != nil {
 				return err
+			}
+			// Look for the directory now, so a long export is not produced
+			// and then lost. Nothing is created or truncated here.
+			if out != "" {
+				dir := filepath.Dir(out)
+				if info, err := os.Stat(dir); err != nil {
+					return fmt.Errorf("audit export: --out %s: %w\nCheck that the directory of --out exists, or give another path", out, err)
+				} else if !info.IsDir() {
+					return fmt.Errorf("audit export: --out %s: %s is not a directory\nGive a path inside a directory", out, dir)
+				}
 			}
 			q := url.Values{}
 			q.Set("from", from)
