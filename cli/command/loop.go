@@ -155,6 +155,9 @@ that krk loop start prints; krk checkpoint list shows what the loop is waiting o
 			if err := checkDecision(c, decision, args[0]); err != nil {
 				return err
 			}
+			if err := checkModifyFlags(c, decision); err != nil {
+				return err
+			}
 			body := buildResolveBody(c, decision, note, approver, removeActions, constraints, revisedConfidence)
 			data, status, err := api.Post("/loops/"+args[0]+"/resume", body)
 			if err != nil {

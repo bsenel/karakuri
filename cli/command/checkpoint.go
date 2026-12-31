@@ -121,6 +121,9 @@ func checkpointResolveCmd() *cobra.Command {
 			if err := checkQuotaFlags(c, decision, quotaPriority); err != nil {
 				return err
 			}
+			if err := checkModifyFlags(c, decision); err != nil {
+				return err
+			}
 			body := buildResolveBody(c, decision, note, approver, removeActions, constraints, revisedConfidence)
 			addQuotaDecision(c, body, quotaPriority, quotaFirst)
 			data, status, err := api.Post("/checkpoints/"+args[0]+"/resolve", body)
@@ -163,6 +166,17 @@ func checkQuotaFlags(c *cobra.Command, decision string, priority int) error {
 	}
 	if c.Flags().Changed("quota-priority") && priority < 1 {
 		return fmt.Errorf("invalid --quota-priority %d: use 1 or more", priority)
+	}
+	return nil
+}
+
+// checkModifyFlags refuses, before anything is sent, a flag that changes the
+// plan without --decision modify; checkpoint resolve and loop resume share it.
+func checkModifyFlags(c *cobra.Command, decision string) error {
+	for _, name := range []string{"constraint", "remove-action", "revised-confidence"} {
+		if c.Flags().Changed(name) && decision != "modify" {
+			return fmt.Errorf("--%s needs --decision modify", name)
+		}
 	}
 	return nil
 }
