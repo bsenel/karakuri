@@ -14,6 +14,12 @@ import type { Criterion, LoopStatus, Objective, SSEEvent } from '@/api/types';
 // status pill can poll for the latest weighted score and iteration count.
 export function ObjectiveDetailPage() {
   const { id = '' } = useParams();
+  // Keyed by the ID: the router reuses this page from one objective to the
+  // next, and the old one's events, loop and late answers must not follow.
+  return <ObjectiveDetail key={id} id={id} />;
+}
+
+function ObjectiveDetail({ id }: { id: string }) {
   const [obj, setObj] = useState<Objective | null>(null);
   const [status, setStatus] = useState<LoopStatus | null>(null);
   const [events, setEvents] = useState<SSEEvent[]>([]);
