@@ -66,7 +66,7 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 			listed = append(listed, map[string]any{
 				"pr": pr.ID, "number": pr.Number, "branch": pr.HeadBranch, "stream": stream, "reason": reason,
 			})
-			lines = append(lines, fmt.Sprintf("%s %s: %s.", name, reason, reasonInstruction(reason)))
+			lines = append(lines, fmt.Sprintf("%s %s: %s.", name, reason, reasonInstruction(stream, reason)))
 			continue
 		}
 		// Neither listed nor called mergeable: the forge did not say.
@@ -98,32 +98,62 @@ func checkReason(ctx context.Context, adapter versioncontrol.VersionControlAdapt
 	return "", nil
 }
 
-// reasonInstruction is what the planner line says to do for reason. It agrees
-// with unmergeablePRsConstraint and the unmergeable_pr remedy, which are
-// rendered into the same prompt.
-func reasonInstruction(reason string) string {
+// repairsFailedChecks says whether a stream may repair a failed check on its
+// own pull requests instead of only reporting it (EB-017). The owner allowed it
+// for the delivery stream on 2027-01-01.
+func repairsFailedChecks(stream string) bool { return stream == roadmapDeliveryTemplateID }
+
+// failedCheckRepair is how such a stream repairs one. The constraint and the
+// remedy both hold it, so they cannot drift apart.
+const failedCheckRepair = "one software.act.write_code action with params.branch set to the listed branch whose task is to read the failing job's log at the head, " +
+	"fix the cause on that branch, in the code or in the test, whichever is wrong, run again what failed, and push without rebase or force-push. " +
+	"Never skip, delete or weaken a test or a check to make it pass. " +
+	"A failure inherited from an earlier group's branch is fixed on that earlier branch, which is then merged into each later one. " +
+	"A cause that is not on the stream's own branches, or a fix that needs more than the stream's limits allow, " +
+	"is not repaired: report it to the owner as a blocker, with the failing job's name and the first error line of its log"
+
+// reasonInstruction is what the planner line says to do for reason on a pull
+// request of stream. It agrees with the stream's unmergeable-prs constraint and
+// its unmergeable_pr remedy, which are rendered into the same prompt.
+func reasonInstruction(stream, reason string) string {
 	switch reason {
 	case reasonConflict:
 		return "repair it before any other work"
 	case reasonNoCheck:
 		return "merge main into the branch once; if the checks are still missing after it, report it to the owner as a blocker"
 	default:
+		if repairsFailedChecks(stream) {
+			return "read the failing job's log and fix the cause on that branch before any new work, as the unmergeable-prs constraint says"
+		}
 		return "do not repair it and do not merge main for it; report it to the owner as a blocker"
 	}
 }
 
-// unmergeablePRsConstraint tells every stream's planner to repair its
-// unmergeable pull requests first, before branchesWithoutPRConstraint. The
-// repair it names is a coding action on the stream's own branch, which
-// branchConstraint already holds to that branch with no merge tool and no
-// unrestricted shell, so it never asks for a force push, a rebase or main.
-var unmergeablePRsConstraint = objective.Constraint{
-	ID: "unmergeable-prs",
-	Description: "The git observation's unmergeable_prs lists open pull requests that cannot be merged as they stand, each with its branch, its stream and the reason. " +
-		"The plan repairs each one of this stream first, before any other work, including the branches in branches_without_pr: " +
-		"for a pull request that conflicts with main, one software.act.write_code action with params.branch set to the listed branch whose task is to merge main into the branch keeping both sides, " +
-		"never rebase and never force-push, rerun the tests of what the merge touched, and push the merge commit to that branch; the pull request itself is left for a human to merge. " +
-		"A conflict that cannot keep both sides, a failed check, or checks still missing after a clean merge is reported as a blocker, not a guess. " +
-		"When unmergeable_prs_error is set instead, the pass reports that it could not see the pull requests and does not treat the list as empty.",
-	Hard: true,
+// unmergeablePRsConstraint tells a stream's planner to repair its unmergeable
+// pull requests first, before branchesWithoutPRConstraint. The repair it names
+// is a coding action on the stream's own branch, which branchConstraint already
+// holds to that branch with no merge tool and no unrestricted shell, so it never
+// asks for a force push, a rebase or main.
+var unmergeablePRsConstraint = unmergeablePRsRule(
+	"A conflict that cannot keep both sides, a failed check, or checks still missing after a clean merge is reported as a blocker, not a guess. ")
+
+// repairingUnmergeablePRsConstraint is the same rule for a stream that
+// repairsFailedChecks.
+var repairingUnmergeablePRsConstraint = unmergeablePRsRule(
+	"For a pull request with a failed check: " + failedCheckRepair + ". " +
+		"A conflict that cannot keep both sides, or checks still missing after a clean merge, is reported as a blocker, not a guess. ")
+
+// unmergeablePRsRule is the unmergeable-prs constraint; rest says what happens
+// to a pull request that merging main does not repair.
+func unmergeablePRsRule(rest string) objective.Constraint {
+	return objective.Constraint{
+		ID: "unmergeable-prs",
+		Description: "The git observation's unmergeable_prs lists open pull requests that cannot be merged as they stand, each with its branch, its stream and the reason. " +
+			"The plan repairs each one of this stream first, before any other work, including the branches in branches_without_pr: " +
+			"for a pull request that conflicts with main, one software.act.write_code action with params.branch set to the listed branch whose task is to merge main into the branch keeping both sides, " +
+			"never rebase and never force-push, rerun the tests of what the merge touched, and push the merge commit to that branch; the pull request itself is left for a human to merge. " +
+			rest +
+			"When unmergeable_prs_error is set instead, the pass reports that it could not see the pull requests and does not treat the list as empty.",
+		Hard: true,
+	}
 }

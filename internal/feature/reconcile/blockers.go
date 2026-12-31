@@ -392,9 +392,20 @@ func handOverSpent(st *reconcile.State, b reconcile.Blocker, at time.Time) {
 	h.At = at
 }
 
-// noteRecurrence hands a blocker kind read cleared for the second time inside
-// the window to the backlog, and adds each later clear of a kind already
-// handed over to its handover as evidence (Phase 40 step 14c). The stream keeps
+// countTogether says whether clears of kind on subjects a and b are one
+// condition repeated.
+func countTogether(kind reconcile.BlockerKind, a, b string) bool {
+	// A stream that pushes outside its declared refs twice repeats one fault,
+	// whichever refs it pushed to.
+	return kind == reconcile.BlockerPushedRefsViolation || a == b
+}
+
+// noteRecurrence hands a blocker read cleared for the second time on the same
+// subject inside the window to the backlog, with one handover per kind (Phase 40
+// step 14c, EB-023). Once a kind is handed over, a clear about the handover's
+// subject adds its time as evidence; another subject adds its times only when it
+// too clears twice inside the window, and a recurring handover then names it.
+// pushed_refs_violation counts per kind (countTogether). The stream keeps
 // running either way. Quota is waiting, not a blocker a fix removes, and is
 // never handed over.
 func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.Duration, at time.Time) {
@@ -410,26 +421,36 @@ func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.
 		if c.Kind == reconcile.BlockerDeferredQuota {
 			continue
 		}
-		if h := handoverOf(st, c.Kind); h != nil {
+		h := handoverOf(st, c.Kind)
+		if h != nil && countTogether(c.Kind, h.Subject, c.Subject) {
 			h.Cleared = append(h.Cleared, c.At)
-			continue
-		}
-		st.Clears = append(st.Clears, c)
-		var times []time.Time
-		for _, prior := range st.Clears {
-			if prior.Kind == c.Kind {
-				times = append(times, prior.At)
+		} else {
+			st.Clears = append(st.Clears, c)
+			var times []time.Time
+			for _, prior := range st.Clears {
+				if prior.Kind == c.Kind && countTogether(c.Kind, prior.Subject, c.Subject) {
+					times = append(times, prior.At)
+				}
+			}
+			if len(times) < 2 {
+				continue
+			}
+			if h == nil {
+				st.Handovers = append(st.Handovers, reconcile.Handover{
+					Kind: c.Kind, Subject: c.Subject, Reason: reconcile.HandoverRecurring, Cleared: times, At: at,
+				})
+			} else {
+				h.Cleared = append(h.Cleared, times...)
+				// A spent handover stays about the subject whose attempts were
+				// spent: the backlog report matches it on that subject.
+				if h.Reason == reconcile.HandoverRecurring {
+					h.Subject = c.Subject
+				}
 			}
 		}
-		if len(times) < 2 {
-			continue
-		}
-		st.Handovers = append(st.Handovers, reconcile.Handover{
-			Kind: c.Kind, Subject: c.Subject, Reason: reconcile.HandoverRecurring, Cleared: times, At: at,
-		})
 		rest := st.Clears[:0]
 		for _, prior := range st.Clears {
-			if prior.Kind != c.Kind {
+			if prior.Kind != c.Kind || !countTogether(c.Kind, prior.Subject, c.Subject) {
 				rest = append(rest, prior)
 			}
 		}
