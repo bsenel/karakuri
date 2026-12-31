@@ -40,6 +40,9 @@ func loopStartCmd() *cobra.Command {
   krk loop start obj_123 --twin t_7f2a --watch`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
+			if err := refuseNegative("--max-iter", maxIter, "use 1 or more, or 0 for the objective's own limit (50 when it has none)"); err != nil {
+				return err
+			}
 			data, status, err := api.Post("/loops", map[string]any{
 				"objective_id": args[0],
 				"twin_id":      twinID,
