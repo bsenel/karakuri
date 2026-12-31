@@ -33,7 +33,9 @@ describe('ArtifactsPage', () => {
 
     render(<ArtifactsPage />);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('API 500: boom'));
-    expect(screen.getByText('Could not load artifacts.')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load artifacts: API 500: boom');
+    // Said once, not again in the table.
+    expect(screen.getAllByText(/Could not load artifacts/)).toHaveLength(1);
     expect(screen.queryByText(/No artifacts/)).not.toBeInTheDocument();
   });
 
@@ -50,7 +52,9 @@ describe('ArtifactsPage', () => {
     get.mockResolvedValueOnce([]);
 
     render(<ArtifactsPage />);
-    await waitFor(() => expect(screen.getByText('Could not load artifacts.')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not load artifacts: API 503: store unavailable'),
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.getByText(/No artifacts yet/)).toBeInTheDocument());
@@ -128,7 +132,7 @@ describe('ArtifactsPage', () => {
       ),
     );
     // The list did load; its own failure line must not appear.
-    expect(screen.queryByText('Could not load artifacts.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Could not load artifacts/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Diff' })).not.toBeDisabled();
   });
 

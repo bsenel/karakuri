@@ -107,7 +107,12 @@ export function ArtifactsPage() {
         </form>
       </div>
 
-      {err && <p className="pill red" role="alert">{err}</p>}
+      {err && (
+        <p>
+          <span className="pill red" role="alert">Could not load artifacts: {err}</span>{' '}
+          <button onClick={retry}>Retry</button>
+        </p>
+      )}
 
       {/* Named, as the other pages' tables are. */}
       <table aria-label="Artifacts">
@@ -136,14 +141,6 @@ export function ArtifactsPage() {
           ))}
           {loaded === null && (
             <tr><td colSpan={6} className="muted" role="status">Loading…</td></tr>
-          )}
-          {loaded === 'failed' && (
-            <tr>
-              <td colSpan={6} className="muted">
-                <span>Could not load artifacts.</span>{' '}
-                <button onClick={retry}>Retry</button>
-              </td>
-            </tr>
           )}
           {loaded === 'ok' && items.length === 0 && (
             <tr><td colSpan={6} className="muted">
