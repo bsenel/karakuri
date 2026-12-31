@@ -144,7 +144,7 @@ func TestCostModelCallsPrintsRowsTotalAndUnknown(t *testing.T) {
 		// Whole numbers, so that the 3 of 303 does not stand for a count of 3.
 		numbers := map[string]bool{}
 		for _, w := range strings.FieldsFunc(line, func(r rune) bool {
-			return !(r >= '0' && r <= '9') && !(r >= 'a' && r <= 'z')
+			return (r < '0' || r > '9') && (r < 'a' || r > 'z')
 		}) {
 			numbers[w] = true
 		}
