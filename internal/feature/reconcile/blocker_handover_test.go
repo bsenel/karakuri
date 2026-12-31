@@ -7,9 +7,10 @@ package reconcile
 // blocked; those failed diagnose-and-fix passes never move
 // ConsecutiveFailures, so no breaker checkpoint is raised; and the blocker is
 // handed over with its diagnosis and each attempt with its audit rows. A
-// blocker of one kind cleared for the second time inside the template's window
-// is handed over the same way while the stream keeps running, and a third
-// occurrence adds evidence to that one handover: one per kind.
+// blocker cleared for the second time on the same subject inside the template's
+// window is handed over the same way while the stream keeps running. There is
+// one handover per kind: another subject of the kind adds evidence to it only
+// once it too has cleared twice inside the window (EB-023).
 
 import (
 	"context"
@@ -220,9 +221,11 @@ func TestASpentBlockerIsHandedOverWithItsDiagnosisAndEachAttempt(t *testing.T) {
 	}
 }
 
-// (e) A kind cleared for the second time inside the declared window is handed
-// over while the stream keeps running; a third occurrence, on another subject
-// of the same kind, adds evidence to that handover and no second one.
+// (e) A blocker cleared for the second time inside the declared window is
+// handed over while the stream keeps running. Another subject of the same kind
+// adds nothing when it clears once; when it clears a second time inside the
+// window, both its times are added to that handover, which then names it, and
+// no second handover is made.
 func TestABlockerKindClearedTwiceInsideTheWindowIsHandedOverOnce(t *testing.T) {
 	tmpl := objective.Template{ID: "test.objective.window", Domain: "test", BlockerRecurrenceWindow: "48h"}
 	f, obj := handoverStream(t, tmpl, 10)
@@ -259,13 +262,25 @@ func TestABlockerKindClearedTwiceInsideTheWindowIsHandedOverOnce(t *testing.T) {
 	f.failVerify("lint-clean")
 	f.again(t, obj.ID)
 	f.verifyGreen("lint-clean")
-	f.again(t, obj.ID) // third occurrence of the kind
+	f.again(t, obj.ID) // first clear of another criterion
 	hs = handoversOf(t, f, obj)
 	if len(hs) != 1 {
-		t.Fatalf("handovers after a third occurrence = %+v, want still one per kind", hs)
+		t.Fatalf("handovers after another criterion cleared once = %+v, want still one per kind", hs)
 	}
-	if len(hs[0].Cleared) != 3 {
-		t.Errorf("handover cleared %d times, want 3: the third occurrence adds evidence", len(hs[0].Cleared))
+	if len(hs[0].Cleared) != 2 {
+		t.Errorf("handover cleared %d times, want 2: one clear of another criterion adds nothing", len(hs[0].Cleared))
+	}
+
+	f.failVerify("lint-clean")
+	f.again(t, obj.ID)
+	f.verifyGreen("lint-clean")
+	f.again(t, obj.ID) // its second clear, inside 48h
+	hs = handoversOf(t, f, obj)
+	if len(hs) != 1 {
+		t.Fatalf("handovers after another criterion cleared twice = %+v, want still one per kind", hs)
+	}
+	if h := hs[0]; len(h.Cleared) != 4 || h.Subject != "lint-clean" {
+		t.Errorf("handover on %q cleared %d times, want lint-clean, 4: its second clear adds both", h.Subject, len(h.Cleared))
 	}
 }
 
