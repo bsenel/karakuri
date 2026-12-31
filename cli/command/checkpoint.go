@@ -121,7 +121,7 @@ func checkpointResolveCmd() *cobra.Command {
 			if err := checkQuotaFlags(c, decision, quotaPriority); err != nil {
 				return err
 			}
-			if err := checkModifyFlags(c, decision); err != nil {
+			if err := checkModifyFlags(c, decision, revisedConfidence); err != nil {
 				return err
 			}
 			body := buildResolveBody(c, decision, note, approver, removeActions, constraints, revisedConfidence)
@@ -171,12 +171,17 @@ func checkQuotaFlags(c *cobra.Command, decision string, priority int) error {
 }
 
 // checkModifyFlags refuses, before anything is sent, a flag that changes the
-// plan without --decision modify; checkpoint resolve and loop resume share it.
-func checkModifyFlags(c *cobra.Command, decision string) error {
+// plan without --decision modify, and a confidence outside 0 to 1; checkpoint
+// resolve and loop resume share it.
+func checkModifyFlags(c *cobra.Command, decision string, confidence float64) error {
 	for _, name := range []string{"constraint", "remove-action", "revised-confidence"} {
 		if c.Flags().Changed(name) && decision != "modify" {
 			return fmt.Errorf("--%s needs --decision modify", name)
 		}
+	}
+	// Written as a negation so that NaN is refused too.
+	if c.Flags().Changed("revised-confidence") && !(confidence >= 0 && confidence <= 1) {
+		return fmt.Errorf("invalid --revised-confidence %v: use a value from 0 to 1", confidence)
 	}
 	return nil
 }
