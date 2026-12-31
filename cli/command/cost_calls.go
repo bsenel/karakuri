@@ -45,6 +45,32 @@ type callTotals struct {
 	OutputTokens     callTokens `json:"output_tokens"`
 }
 
+// callShare mirrors the idle share of one token type.
+type callShare struct {
+	IdleTokens             *int64   `json:"idle_tokens"`
+	Share                  *float64 `json:"share"`
+	UnknownCalls           int64    `json:"unknown_calls"`
+	UnknownCodingAgentRuns int64    `json:"unknown_coding_agent_runs"`
+	Reason                 string   `json:"reason"`
+}
+
+// String gives the number, or why there is none, and beside either the calls of
+// unknown usage.
+func (s callShare) String() string {
+	unknown := fmt.Sprintf("%d unknown calls, %d coding agent runs among them", s.UnknownCalls, s.UnknownCodingAgentRuns)
+	if s.Share == nil || s.IdleTokens == nil {
+		return fmt.Sprintf("cannot be computed: %s (%s)", escapeControls([]byte(s.Reason)), unknown)
+	}
+	return fmt.Sprintf("%.1f%% (%d idle tokens; %s)", *s.Share*100, *s.IdleTokens, unknown)
+}
+
+type callIdleShare struct {
+	InputTokens      callShare `json:"input_tokens"`
+	CacheReadTokens  callShare `json:"cache_read_tokens"`
+	CacheWriteTokens callShare `json:"cache_write_tokens"`
+	OutputTokens     callShare `json:"output_tokens"`
+}
+
 func costCallsCmd() *cobra.Command {
 	var (
 		since     time.Duration
@@ -65,6 +91,16 @@ prompt the agent's CLI adds are not known and are not counted.
 
 A token type no call reported reads unknown, not 0. When only some calls
 reported it, the sum is followed by how many are unknown.
+
+Below the table is the idle share, per token type: the tokens of the calls in
+passes that ended with no action and nothing filed (no checkpoint raised),
+over the tokens of all calls summed above, coding agent runs included. A
+running loop and a one-shot loop are not passes that ended. A pass the bounds
+refused, or that failed before acting, counts as idle. A blocker hand-over is
+not read, as none is stored against a pass. A type has no share when the window
+holds coding agent runs and none of them reported it. An audit log that is
+pruned (audit.retention.days, never by default) loses the record of old
+actions, so a window older than that overstates the share.
 
 Only calls of objectives of twins you may see are counted.`,
 		Example: `  krk cost calls
@@ -102,6 +138,8 @@ Only calls of objectives of twins you may see are counted.`,
 			var report struct {
 				Kinds []callTotals `json:"kinds"`
 				Total callTotals   `json:"total"`
+				// Nil from a server that does not give one.
+				IdleShare *callIdleShare `json:"idle_share"`
 			}
 			if err := json.Unmarshal(data, &report); err != nil {
 				return fmt.Errorf("read model call sums: %w", err)
@@ -112,7 +150,15 @@ Only calls of objectives of twins you may see are counted.`,
 				return nil
 			}
 			report.Total.Kind = "total"
-			return writeCallTable(c.OutOrStdout(), append(report.Kinds, report.Total))
+			if err := writeCallTable(c.OutOrStdout(), append(report.Kinds, report.Total)); err != nil {
+				return err
+			}
+			if s := report.IdleShare; s != nil {
+				fmt.Fprintf(c.OutOrStdout(), "\nidle share (calls of passes with no action and nothing filed, over all calls)\n"+
+					"  input        %s\n  cache read   %s\n  cache write  %s\n  output       %s\n",
+					s.InputTokens, s.CacheReadTokens, s.CacheWriteTokens, s.OutputTokens)
+			}
+			return nil
 		},
 	}
 	cmd.Flags().DurationVar(&since, "since", 0,

@@ -85,9 +85,35 @@ type ModelCallSum struct {
 	ModelCallTotals
 }
 
+// ModelCallTokenShare is the idle share of one token type. The idle calls are
+// those of passes that ended with no action and nothing filed; the share is
+// over all recorded calls of the filter, coding agent runs included.
+type ModelCallTokenShare struct {
+	// IdleTokens adds what the idle calls reported; nil when none reported.
+	IdleTokens *int64 `json:"idle_tokens"`
+	// Share is a fraction from 0 to 1, nil when there is no number to give.
+	Share *float64 `json:"share"`
+	// UnknownCalls is the calls that did not report this type, and
+	// UnknownCodingAgentRuns the coding agent runs among them.
+	UnknownCalls           int64 `json:"unknown_calls"`
+	UnknownCodingAgentRuns int64 `json:"unknown_coding_agent_runs"`
+	// Reason says why Share is nil.
+	Reason string `json:"reason,omitempty"`
+}
+
+// ModelCallIdleShare is the idle share per token type: the types are not priced
+// alike, so they are never added together.
+type ModelCallIdleShare struct {
+	InputTokens      ModelCallTokenShare `json:"input_tokens"`
+	CacheReadTokens  ModelCallTokenShare `json:"cache_read_tokens"`
+	CacheWriteTokens ModelCallTokenShare `json:"cache_write_tokens"`
+	OutputTokens     ModelCallTokenShare `json:"output_tokens"`
+}
+
 // ModelCallReport is the sum of the records: one row per kind, sorted by kind,
-// and their total.
+// their total, and the idle share of it.
 type ModelCallReport struct {
-	Kinds []ModelCallSum  `json:"kinds"`
-	Total ModelCallTotals `json:"total"`
+	Kinds     []ModelCallSum     `json:"kinds"`
+	Total     ModelCallTotals    `json:"total"`
+	IdleShare ModelCallIdleShare `json:"idle_share"`
 }

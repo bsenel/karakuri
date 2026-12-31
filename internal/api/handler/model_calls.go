@@ -43,7 +43,14 @@ func (h *ModelCallHandler) Sums(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, modelCallReport(rows))
+	idle, err := h.Store.SumIdleModelCalls(r.Context(), filter)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	report := modelCallReport(rows)
+	report.IdleShare = idleShare(report, idle)
+	writeJSON(w, report)
 }
 
 // visibleObjectives is the objectives of the twins the principal may read,
@@ -90,6 +97,47 @@ func modelCallReport(rows []coreagent.ModelCallSum) coreagent.ModelCallReport {
 		addTokens(&total.OutputTokens, row.OutputTokens)
 	}
 	return report
+}
+
+// idleShare is the idle calls' part of the report's total, per token type.
+func idleShare(report coreagent.ModelCallReport, idle coreagent.ModelCallTotals) coreagent.ModelCallIdleShare {
+	var runs coreagent.ModelCallTotals // the coding agent runs, zero when none
+	for _, row := range report.Kinds {
+		if row.Kind == coreagent.CallCodingAgent {
+			runs = row.ModelCallTotals
+		}
+	}
+	share := func(all, idleSum, agent coreagent.ModelCallTokenSum) coreagent.ModelCallTokenShare {
+		out := coreagent.ModelCallTokenShare{
+			IdleTokens: idleSum.Sum, UnknownCalls: all.UnknownCalls, UnknownCodingAgentRuns: agent.UnknownCalls,
+		}
+		switch {
+		// A share of the server calls alone must never be offered.
+		case runs.Calls > 0 && agent.Sum == nil:
+			out.Reason = "coding agent usage is unknown"
+		case all.Sum == nil:
+			out.Reason = "no recorded call reported it"
+		case *all.Sum == 0:
+			out.Reason = "the calls reported 0 tokens in total"
+		case idle.Calls > 0 && idleSum.Sum == nil:
+			out.Reason = "no idle call reported it"
+		default:
+			var tokens int64 // 0 when there is no idle call
+			if idleSum.Sum != nil {
+				tokens = *idleSum.Sum
+			}
+			part := float64(tokens) / float64(*all.Sum)
+			out.IdleTokens, out.Share = &tokens, &part
+		}
+		return out
+	}
+	total := report.Total
+	return coreagent.ModelCallIdleShare{
+		InputTokens:      share(total.InputTokens, idle.InputTokens, runs.InputTokens),
+		CacheReadTokens:  share(total.CacheReadTokens, idle.CacheReadTokens, runs.CacheReadTokens),
+		CacheWriteTokens: share(total.CacheWriteTokens, idle.CacheWriteTokens, runs.CacheWriteTokens),
+		OutputTokens:     share(total.OutputTokens, idle.OutputTokens, runs.OutputTokens),
+	}
 }
 
 // addTokens keeps the sum nil until some call reported a count.

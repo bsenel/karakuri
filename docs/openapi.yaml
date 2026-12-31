@@ -2362,6 +2362,18 @@ paths:
         which may hold several model calls. Its user_bytes are the prompt the
         run was given. The bytes of the system prompt the CLI adds are not
         known, so they are not in system_bytes.
+
+        idle_share is given per token type. Its numerator is the calls of loops
+        whose pass ended with no action and nothing filed: no plan of the loop
+        reached an action and no pass of it escalated or raised a checkpoint.
+        Its denominator is all calls summed here, coding agent runs included.
+        A running loop and a one-shot loop are in the denominator only. A pass
+        the bounds refused, or that failed before acting, counts as idle. A
+        blocker hand-over is not read. share is a fraction from 0 to 1, or null
+        with a reason: among others, when the window holds coding agent runs
+        and none of them reported the type. A pruned audit log
+        (audit.retention.days) loses the record of old actions, so a window
+        older than that overstates the share.
       x-karakuri-permission: cost:read
       parameters:
       - name: since
@@ -7302,9 +7314,23 @@ components:
         twin_id:
           type: string
       type: object
+    ModelCallIdleShare:
+      additionalProperties: false
+      properties:
+        cache_read_tokens:
+          $ref: '#/components/schemas/ModelCallTokenShare'
+        cache_write_tokens:
+          $ref: '#/components/schemas/ModelCallTokenShare'
+        input_tokens:
+          $ref: '#/components/schemas/ModelCallTokenShare'
+        output_tokens:
+          $ref: '#/components/schemas/ModelCallTokenShare'
+      type: object
     ModelCallReport:
       additionalProperties: false
       properties:
+        idle_share:
+          $ref: '#/components/schemas/ModelCallIdleShare'
         kinds:
           items:
             $ref: '#/components/schemas/ModelCallSum'
@@ -7333,6 +7359,22 @@ components:
         system_bytes:
           type: integer
         user_bytes:
+          type: integer
+      type: object
+    ModelCallTokenShare:
+      additionalProperties: false
+      properties:
+        idle_tokens:
+          nullable: true
+          type: integer
+        reason:
+          type: string
+        share:
+          nullable: true
+          type: number
+        unknown_calls:
+          type: integer
+        unknown_coding_agent_runs:
           type: integer
       type: object
     ModelCallTokenSum:
