@@ -59,6 +59,17 @@ describe('ArtifactsPage filter', () => {
     expect(screen.queryByText('obj-1')).not.toBeInTheDocument();
   });
 
+  it('sends a pasted objective ID without the spaces around it', async () => {
+    get.mockResolvedValue([]);
+
+    render(<ArtifactsPage />);
+    fireEvent.change(screen.getByLabelText('Objective ID'), { target: { value: '  obj-2 ' } });
+    fireEvent.click(screen.getByText('Apply'));
+
+    expect(get).toHaveBeenLastCalledWith('/artifacts?objective_id=obj-2');
+    await waitFor(() => expect(screen.getByText(/No artifacts for objective obj-2\./)).toBeInTheDocument());
+  });
+
   it('names the objective when a filtered list is empty, rather than saying none exist', async () => {
     get.mockResolvedValueOnce([artifact]);
 

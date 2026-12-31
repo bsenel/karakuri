@@ -48,7 +48,8 @@ export function ArtifactsPage() {
   const retry = () => {
     setErr(null);
     setLoaded(null);
-    void load(filter || undefined);
+    // Trimmed as the SHAs are: a pasted ID often carries a space.
+    void load(filter.trim() || undefined);
   };
 
   // Clears the old rows first: left up while the filtered list loads, they
