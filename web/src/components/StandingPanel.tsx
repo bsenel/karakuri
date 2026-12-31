@@ -229,7 +229,13 @@ export function describe(o: ReconcileOutcome): string {
     }
     return `deferred — ${o.deferred}${until}`;
   }
-  if (o.escalated) return 'escalated — waiting on a decision';
+  if (o.escalated) {
+    const ended = o.converged ? 'converged' : 'did not converge';
+    if (o.decision) return `escalated — decided ${o.decision}, ${ended}`;
+    // escalated_at is set when the loop's end was read: the row is settled,
+    // and nobody is being waited for.
+    return o.escalated_at ? `escalated — ${ended}` : 'escalated — waiting on a decision';
+  }
   if (!o.loop_id) {
     if (o.drift.blind) return 'sensed; nothing could be hashed, so the schedule decides';
     if (o.drift.changed) return `drift in ${(o.drift.environments ?? []).join(', ')} — reported, not acted on`;

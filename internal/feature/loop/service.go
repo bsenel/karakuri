@@ -182,6 +182,13 @@ func (ls *loopState) stopped() bool {
 	return ls.stoppedBy != ""
 }
 
+// finished reports whether the run has taken its own ending.
+func (ls *loopState) finished() bool {
+	ls.mu.RLock()
+	defer ls.mu.RUnlock()
+	return ls.ended
+}
+
 // markStopped takes the loop's ending for a stop, unless the loop has already
 // ended (or evenIfEnded is set, for a watch whose pass ended while the watch
 // goes on). It returns the checkpoint the loop was waiting at, if any, and
@@ -506,6 +513,11 @@ func (s *serviceImpl) Resume(ctx context.Context, loopID string, decision corech
 	}
 	if state.stopped() {
 		return loop.Result{}, fmt.Errorf("loop %q was stopped; a decision authorises nothing", loopID)
+	}
+	// Nothing reads the decision channel of a finished loop, but its buffer
+	// would still take one.
+	if state.finished() {
+		return loop.Result{}, fmt.Errorf("loop %q has ended; a decision authorises nothing", loopID)
 	}
 
 	if err := s.validateDecision(ctx, state, decision); err != nil {
