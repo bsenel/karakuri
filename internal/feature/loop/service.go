@@ -71,6 +71,9 @@ type loopState struct {
 	// that iteration and finalizeLoop names it refused_by_bounds: nothing
 	// failed, so it is not an error.
 	refused bool
+	// delivered is set when a person answered a checkpoint already_delivered.
+	// The run ends completed with its criteria as the verifiers left them.
+	delivered bool
 	// outOfQuota is set when stepAct finds an action refused by its provider
 	// for quota (Phase 40 step 8); retryAfter is how long that provider asked
 	// to wait, zero when it did not say. The runner ends the run at that
@@ -765,6 +768,8 @@ const maxResumeConcurrency = 4
 // before the runner starts, so the replayed loop reads it at its own first
 // decide rather than raising a second checkpoint for the same question.
 //
+// already_delivered replays nothing: the waiter ends the run itself.
+//
 // Without any of this a server restart leaves every paused loop permanently
 // dead: Resume() pushes into the channel buffer but no goroutine reads it
 // (pre-Phase-11 bug surfaced during the Phase 13.5 dogfood).
@@ -835,6 +840,11 @@ func (s *serviceImpl) ResumeStoredLoops(ctx context.Context) error {
 						return
 					}
 					decision = d
+				}
+				if decision.Choice == corecheckpoint.ChoiceAlreadyDelivered {
+					// It calls no model, so it does not wait for a replay slot.
+					s.endRestoredDelivered(loopCtx, ls, st)
+					return
 				}
 				ls.mu.Lock()
 				cpID := ""

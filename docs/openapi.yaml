@@ -1627,7 +1627,7 @@ paths:
               properties:
                 decision:
                   type: string
-                  description: approve, reject or modify
+                  description: approve, reject or modify; also already_delivered where the checkpoint's options list it
                 choice:
                   type: string
                   description: Alias of decision.
@@ -2755,7 +2755,7 @@ paths:
               properties:
                 decision:
                   type: string
-                  description: approve, reject or modify
+                  description: approve, reject or modify; also already_delivered where the checkpoint's options list it
                 note:
                   type: string
                 approver:
@@ -5604,6 +5604,8 @@ components:
           type: string
         agent_id:
           type: string
+        answered_model:
+          type: string
         approver:
           type: string
         autonomy_rung:
@@ -5627,6 +5629,8 @@ components:
           type: string
         objective_id:
           type: string
+        outcome_unknown:
+          type: boolean
         payload_json:
           type: string
         provider:
@@ -5648,6 +5652,8 @@ components:
               agent_definition_id:
                 type: string
               agent_id:
+                type: string
+              answered_model:
                 type: string
               approver:
                 type: string
@@ -5690,6 +5696,8 @@ components:
               modifications: {}
               objective_id:
                 type: string
+              outcome_unknown:
+                type: boolean
               payload: {}
               provider:
                 type: string
@@ -5728,6 +5736,8 @@ components:
                     type: string
                   agent_id:
                     type: string
+                  answered_model:
+                    type: string
                   approver:
                     type: string
                   autonomy_rung:
@@ -5769,6 +5779,8 @@ components:
                   modifications: {}
                   objective_id:
                     type: string
+                  outcome_unknown:
+                    type: boolean
                   payload: {}
                   provider:
                     type: string
@@ -5805,6 +5817,8 @@ components:
                     type: string
                   agent_id:
                     type: string
+                  answered_model:
+                    type: string
                   approver:
                     type: string
                   autonomy_rung:
@@ -5846,6 +5860,8 @@ components:
                   modifications: {}
                   objective_id:
                     type: string
+                  outcome_unknown:
+                    type: boolean
                   payload: {}
                   provider:
                     type: string
@@ -5875,6 +5891,8 @@ components:
                     type: string
                   agent_id:
                     type: string
+                  answered_model:
+                    type: string
                   approver:
                     type: string
                   autonomy_rung:
@@ -5916,6 +5934,8 @@ components:
                   modifications: {}
                   objective_id:
                     type: string
+                  outcome_unknown:
+                    type: boolean
                   payload: {}
                   provider:
                     type: string
@@ -6179,6 +6199,8 @@ components:
     Capability:
       additionalProperties: false
       properties:
+        changes_outside:
+          type: boolean
         delegates:
           type: boolean
         description:

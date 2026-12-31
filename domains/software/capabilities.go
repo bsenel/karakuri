@@ -26,6 +26,12 @@ func softwareCapabilities() []capability.Capability {
 		c.Writes = true
 		return c
 	}
+	// changesOutside marks a capability whose cut call may have changed
+	// something outside the process, so its outcome is unknown (Phase 55).
+	changesOutside := func(c capability.Capability) capability.Capability {
+		c.ChangesOutside = true
+		return c
+	}
 	// delegates marks a capability that hands its task to a coding-agent CLI
 	// (cliPrompt in environments.go), so an agent bounded to no delegation
 	// escalates a plan holding it (Phase 49).
@@ -154,8 +160,8 @@ func softwareCapabilities() []capability.Capability {
 
 		act("software.decide.prioritize_tasks", "Prioritize Tasks", "Order a task list by impact and risk", false),
 
-		writes(delegates(act("software.act.write_code", "Write Code", "Write implementation into an isolated worktree, via the configured coding-agent CLI", false))),
-		writes(delegates(act("software.act.write_test", "Write Test", "Write tests into an isolated worktree, via the configured coding-agent CLI", false))),
+		changesOutside(writes(delegates(act("software.act.write_code", "Write Code", "Write implementation into an isolated worktree, via the configured coding-agent CLI", false)))),
+		changesOutside(writes(delegates(act("software.act.write_test", "Write Test", "Write tests into an isolated worktree, via the configured coding-agent CLI", false)))),
 		// Takes params.design: the document text. Declared here because a
 		// capability whose only required input is undocumented is one models
 		// call with an empty payload — and this one is planned by two agents
@@ -173,11 +179,11 @@ func softwareCapabilities() []capability.Capability {
 			},
 			OutputSchema: capability.Schema{Type: "object"},
 		},
-		writes(act("software.act.create_pr", "Create PR", "Submit a worktree branch as a pull request", false)),
+		changesOutside(writes(act("software.act.create_pr", "Create PR", "Submit a worktree branch as a pull request", false))),
 		// A forge call on a pull request that already exists, so no worktree.
 		// Gated wherever create_pr is: marking ready asks a person to review.
 		{
-			ID: CapMarkReady, Name: "Mark PR Ready", Domain: "software",
+			ID: CapMarkReady, Name: "Mark PR Ready", Domain: "software", ChangesOutside: true,
 			Description: "Take the open draft pull request on params.branch out of draft, only when its body has a checklist with every item ticked " +
 				"and every check at its head is green. Requires params.branch; optional params.repo. It does not wait for pending checks; " +
 				"a pull request already ready is a success with already_ready.",
@@ -194,7 +200,7 @@ func softwareCapabilities() []capability.Capability {
 		// A forge call on an existing pull request. Only the review template
 		// allows it; it posts a comment review and nothing else.
 		{
-			ID: CapPostReview, Name: "Post PR Review", Domain: "software",
+			ID: CapPostReview, Name: "Post PR Review", Domain: "software", ChangesOutside: true,
 			Description: "Post one comment review (never an approval or a request for changes) on the open pull request on params.branch. " +
 				"Requires params.branch. Without params.body the action runs the branch's build and touched tests and composes the review from them. " +
 				"A given params.body must have a 'What was run' and a 'What was not run' section and requires params.head_sha, the commit it was written for; " +
@@ -212,7 +218,7 @@ func softwareCapabilities() []capability.Capability {
 			OutputSchema: capability.Schema{Type: "object"},
 		},
 		delegates(capability.Capability{
-			ID: CapJudgeDiff, Name: "Judge PR Diff", Domain: "software",
+			ID: CapJudgeDiff, Name: "Judge PR Diff", Domain: "software", ChangesOutside: true,
 			Description: "Have one read-only coding agent judge the diff of the open pull request on params.branch, and post its verdict as one comment review " +
 				"with the runs of the build and the touched tests. Requires params.branch and params.head_sha; optional params.repo. " +
 				"The agent's tools are fixed and only read; nothing is posted when head_sha is not the current head.",
@@ -227,15 +233,15 @@ func softwareCapabilities() []capability.Capability {
 			},
 			OutputSchema: capability.Schema{Type: "object"},
 		}),
-		act("software.act.create_ticket", "Create Ticket", "Create ticket in project management tool", false),
-		act("software.act.send_message", "Send Message", "Send a message via MessagingAdapter", false),
-		writes(delegates(act("software.act.delegate_to_cli", "Delegate to CLI Agent", "Hand a task to a coding-agent CLI (Claude Code, Cursor, Gemini, Copilot) in an isolated worktree", false))),
-		act("software.act.shell_exec", "Shell Exec", "Run a /bin/sh command with params.cmd (required), optional params.workdir and params.timeout_sec (max 600). Result includes exit_code, stdout, stderr. Dangerous patterns (rm -rf /, mkfs, sudo, curl|sh) are blocked.", true),
+		changesOutside(act("software.act.create_ticket", "Create Ticket", "Create ticket in project management tool", false)),
+		changesOutside(act("software.act.send_message", "Send Message", "Send a message via MessagingAdapter", false)),
+		changesOutside(writes(delegates(act("software.act.delegate_to_cli", "Delegate to CLI Agent", "Hand a task to a coding-agent CLI (Claude Code, Cursor, Gemini, Copilot) in an isolated worktree", false)))),
+		changesOutside(act("software.act.shell_exec", "Shell Exec", "Run a /bin/sh command with params.cmd (required), optional params.workdir and params.timeout_sec (max 600). Result includes exit_code, stdout, stderr. Dangerous patterns (rm -rf /, mkfs, sudo, curl|sh) are blocked.", true)),
 
 		// Not shell_exec under another name: it names the alert it is for and
 		// why, and the SRE agent's bounds escalate every call.
 		{
-			ID: CapRunRemediation, Name: "Run Remediation", Domain: "software",
+			ID: CapRunRemediation, Name: "Run Remediation", Domain: "software", ChangesOutside: true,
 			Description: "Run a /bin/sh command that changes a running system, to remediate one observed alert. Always escalated for approval under the SRE agent's bounds. Requires params.alert_id, params.rationale and params.cmd; optional params.workdir and params.timeout_sec (max 600). Result includes exit_code, stdout, stderr, alert_id and rationale. Dangerous patterns (rm -rf /, mkfs, sudo, curl|sh) are blocked.",
 			InputSchema: capability.Schema{
 				Type: "object",

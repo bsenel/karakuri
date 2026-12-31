@@ -42,7 +42,7 @@ loses its binding, so list all the slots to keep. <twin-id> is an ID shown by
 'krk twin list'.`,
 		Example: `  krk twin bindings t_7f2a
   krk twin bindings t_7f2a --set versioncontrol=acme_github --set email=acme_outlook`,
-		Args: cobra.ExactArgs(1),
+		Args: idArgs(1, "twin ID", "krk twin list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			if len(set) == 0 {
 				data, status, err := api.Get("/twins/" + args[0])
@@ -58,7 +58,7 @@ loses its binding, so list all the slots to keep. <twin-id> is an ID shown by
 			bindings := map[string]string{}
 			for _, pair := range set {
 				k, v, ok := strings.Cut(pair, "=")
-				if !ok || k == "" {
+				if !ok || k == "" || strings.TrimSpace(v) == "" {
 					return fmt.Errorf("invalid --set %q: expected slot=instance, e.g. --set versioncontrol=acme_github\nRun 'krk twin bindings %s' without --set to see the current bindings", pair, args[0])
 				}
 				bindings[k] = v
@@ -132,7 +132,7 @@ func twinGetCmd() *cobra.Command {
 		Short:   "Get a twin by ID",
 		Long:    "Get a twin by ID. krk twin list shows each twin's ID, and krk twin create\nprints the ID of the one it creates.",
 		Example: `  krk twin get t_7f2a`,
-		Args:    cobra.ExactArgs(1),
+		Args:    idArgs(1, "twin ID", "krk twin list"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			data, status, err := api.Get("/twins/" + args[0])
 			if err != nil {

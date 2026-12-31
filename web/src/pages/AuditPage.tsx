@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '@/api/client';
 import { describe } from '@/api/useApi';
@@ -8,7 +8,7 @@ import type { AuditEvent } from '@/api/types';
 const KINDS = [
   'execute', 'escalation', 'approval', 'modification', 'rejection', 'authz_denied',
   'promotion', 'demotion', 'stop', 'baseline', 'target', 'measurement',
-  'run_end', 'plan', 'refusal', 'supersession',
+  'run_end', 'plan', 'refusal', 'supersession', 'already_delivered',
 ];
 
 // The server ignores a since it cannot parse and answers with unfiltered rows,
@@ -45,6 +45,8 @@ export function AuditPage() {
   const limit = params.get('limit') ?? '100';
   const appliedSince = isRFC3339(since) ? since : '';
   const sinceIgnored = since !== '' && appliedSince === '';
+  // The server takes 100 for a limit that is not a positive whole number.
+  const limitInUse = /^\+?\d+$/.test(limit) && Number(limit) > 0 ? Number(limit) : 100;
   // Limit is not a filter: on its own it never hides every event.
   const filtered = Boolean(objective || agent || kind || violationsOnly || appliedSince);
 
@@ -59,25 +61,40 @@ export function AuditPage() {
     return qs.toString();
   }, [objective, agent, kind, violationsOnly, appliedSince, limit]);
 
+  // Each request is numbered, so only the newest one may write to the page: an
+  // earlier answer can arrive later, and belongs to another filter.
+  const latest = useRef(0);
+
   const load = async () => {
+    const request = ++latest.current;
     setLoading(true);
     try {
       const list = await api.get<AuditEvent[]>('/audit' + (queryString ? '?' + queryString : ''));
+      if (request !== latest.current) return;
       setEvents(list ?? []);
       setErr(null);
     } catch (e) {
+      if (request !== latest.current) return;
       // Drop the previous answer: rows from another search under this error
       // would read as the result of the one that failed.
       setEvents([]);
       setErr(describe(e));
     }
-    finally { setLoading(false); }
+    finally { if (request === latest.current) setLoading(false); }
   };
   useEffect(() => { void load(); }, [queryString]);
 
   const setParam = (k: string, v: string) => {
     const next = new URLSearchParams(params);
     if (v) next.set(k, v); else next.delete(k);
+    setParams(next, { replace: true });
+  };
+
+  // One update for all of them: each setParam starts from the same URL, so
+  // calling it per filter would keep only the last removal. The limit stays.
+  const clearFilters = () => {
+    const next = new URLSearchParams(params);
+    for (const k of ['objective', 'agent', 'kind', 'bounds_violation', 'since']) next.delete(k);
     setParams(next, { replace: true });
   };
 
@@ -124,6 +141,10 @@ export function AuditPage() {
             />
             <span style={{ marginLeft: 6 }}>violations only</span>
           </label>
+          {/* A since that is not applied counts too: it is still in the field. */}
+          {(filtered || since !== '') && (
+            <button type="button" style={{ alignSelf: 'flex-end' }} onClick={clearFilters}>Clear filters</button>
+          )}
         </div>
         {/* Not a live region: it changes on each key while a timestamp is typed. */}
         {sinceIgnored && (
@@ -143,6 +164,13 @@ export function AuditPage() {
       )}
       {/* A live region: text that appears on its own is silent to a screen reader. */}
       {loading && <p className="muted small" role="status" style={{ marginTop: 12 }}>Loading…</p>}
+
+      {/* A full page is not the whole log; the server does not say how much is left. */}
+      {!loading && events.length === limitInUse && (
+        <p className="muted small" role="status" style={{ marginTop: 12 }}>
+          Only {limitInUse} {limitInUse === 1 ? 'event is' : 'events are'} shown; there may be more. A filter narrows them.
+        </p>
+      )}
 
       {/* A named region, as TwinsPage names its table, so a screen reader can jump to the events. */}
       <section className="col" aria-label="Audit events" style={{ marginTop: 16 }}>

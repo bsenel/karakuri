@@ -167,7 +167,7 @@ that krk loop start prints; krk checkpoint list shows what the loop is waiting o
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&decision, "decision", "", "Decision: approve|reject|modify (required)")
+	cmd.Flags().StringVar(&decision, "decision", "", "Decision: approve|reject|modify|already_delivered (required)")
 	cmd.Flags().StringVar(&note, "note", "", "Free-form rationale stored on the audit row")
 	cmd.Flags().StringVar(&approver, "approver", "", "Identifier of the operator approving/rejecting (audit attribution)")
 	cmd.Flags().StringSliceVar(&removeActions, "remove-action", nil, "Capability ID to drop from the draft (repeatable; only valid with --decision modify)")

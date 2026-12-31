@@ -121,16 +121,22 @@ type ToolEvent struct {
 	EscalationReason string `json:"escalation_reason,omitempty"`
 	Approver         string `json:"approver,omitempty"`
 	BoundsViolation  bool   `json:"bounds_violation,omitempty"`
+	// OutcomeUnknown is set when the call was cut and its write may or may not
+	// have happened (Phase 55).
+	OutcomeUnknown bool `json:"outcome_unknown,omitempty"`
 	// What produced the decision this row records (Phase 31). Provider and
 	// Model are those of the call that drafted the plan, both empty when no
 	// model did; TemplateID is the template the objective was created from;
 	// AutonomyRung is the rung a standing run was started at, empty for a
 	// one-shot run.
-	Provider     string    `json:"provider,omitempty"`
-	Model        string    `json:"model,omitempty"`
-	TemplateID   string    `json:"template_id,omitempty"`
-	AutonomyRung string    `json:"autonomy_rung,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+	// AnsweredModel is the model id the response named, beside the requested
+	// one in Model. Empty when the response named none.
+	AnsweredModel string    `json:"answered_model,omitempty"`
+	TemplateID    string    `json:"template_id,omitempty"`
+	AutonomyRung  string    `json:"autonomy_rung,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 // ToolEventKind enumerates the audit-relevant event types.
@@ -145,6 +151,10 @@ const (
 	// ToolEventRejection (Phase 13.5) records a checkpoint resolved with
 	// Decision.Choice = "reject". The loop terminates on this kind.
 	ToolEventRejection = "rejection"
+	// ToolEventAlreadyDelivered records a checkpoint resolved with
+	// Decision.Choice = "already_delivered" (EB-002): neither an approval of
+	// the plan nor a rejection of the work.
+	ToolEventAlreadyDelivered = "already_delivered"
 	// ToolEventAuthzDenied (Phase 14) records an API request refused by RBAC.
 	// Attempts belong beside approvals: reviewing who approved what should also
 	// show who was turned away. The payload carries the full decision trace.
@@ -248,6 +258,26 @@ type ToolEventFilter struct {
 	Limit           int        // 0 = no cap (caller should usually set this)
 }
 
+// ToolEventCountFilter narrows a count of the audit log.
+//
+// The embedded fields narrow as they do for ListToolEvents. OldestFirst and
+// Limit are ignored: a count covers every matching row.
+type ToolEventCountFilter struct {
+	ToolEventFilter
+
+	// NoEscalationReason keeps only rows whose escalation reason is empty.
+	NoEscalationReason bool
+	// CreatedAtUntil counts events at or before this time (inclusive).
+	CreatedAtUntil *time.Time
+}
+
+// ToolEventCount is how many audit rows share a capability and an outcome.
+type ToolEventCount struct {
+	Capability string
+	Success    bool
+	Count      int
+}
+
 // Worktree is the storage DTO for worktree records.
 type Worktree struct {
 	TaskID      string
@@ -311,6 +341,10 @@ type StorageAdapter interface {
 	SaveToolEvent(ctx context.Context, e ToolEvent) error
 	ListToolEvents(ctx context.Context, f ToolEventFilter) ([]ToolEvent, error)
 
+	// CountToolEvents counts audit rows in the database, one entry for each
+	// capability and success that has rows, without reading their payloads.
+	CountToolEvents(ctx context.Context, f ToolEventCountFilter) ([]ToolEventCount, error)
+
 	// GetToolEvent returns one audit row by ID, for a detail view reached by
 	// link rather than by scrolling.
 	GetToolEvent(ctx context.Context, id string) (ToolEvent, error)
@@ -350,13 +384,13 @@ type StorageAdapter interface {
 	// supervisor's hot path, run on every tick.
 	ListDueReconcileStates(ctx context.Context, holder string, now time.Time, limit int) ([]reconcile.State, error)
 
-	// PostponeReconcileState moves one objective's next due time, and its next
-	// reconcile time too when reconcileToo is set, to until, which is earlier
-	// than the stored time when a hold ended early. It writes only those
-	// columns, and only while the objective is not paused and no other
+	// PostponeReconcileState moves one objective's next due time to until,
+	// which is earlier than the stored time when a hold ended early, and its
+	// next reconcile time to reconcileAt unless that is nil. It writes only
+	// those columns, and only while the objective is not paused and no other
 	// holder has its lease, so a pause that landed meanwhile is kept. It
 	// reports whether a row was written.
-	PostponeReconcileState(ctx context.Context, objectiveID objective.ObjectiveID, holder string, now, until time.Time, reconcileToo bool) (bool, error)
+	PostponeReconcileState(ctx context.Context, objectiveID objective.ObjectiveID, holder string, now, until time.Time, reconcileAt *time.Time) (bool, error)
 
 	// ClaimReconcileState takes the lease on one objective, returning false
 	// when somebody else holds a live one.

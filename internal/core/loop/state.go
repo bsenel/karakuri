@@ -45,8 +45,9 @@ type State struct {
 	StoppedBy  string `json:"stopped_by,omitempty"`
 	StopReason string `json:"stop_reason,omitempty"`
 	// RetryAfter is how long the provider asked the run to wait, set only
-	// when it ended waiting_for_quota and the provider said; zero otherwise.
-	// Reconcile reads it as the time the quota returns (Phase 40 step 8).
+	// when the provider said and it ended waiting_for_quota or on a planner
+	// refused twice for its rate limit (EB-012); zero otherwise. Reconcile
+	// reads it as the time the quota returns (Phase 40 step 8).
 	RetryAfter time.Duration `json:"retry_after,omitempty"`
 	// BoundsViolation is the first action result of the run that carried one
 	// (Phase 40 step 3), so the supervisor blocks the stream on a typed field
@@ -103,4 +104,8 @@ const (
 	// refused for quota (Phase 40 step 8). It is not an error: reconcile defers
 	// the pass until the quota returns.
 	RunWaitingForQuota RunOutcome = "waiting_for_quota"
+	// RunAlreadyDelivered is a one-shot run a person ended at a checkpoint
+	// because its work was already delivered. No verifier settled it, so it is
+	// not converged.
+	RunAlreadyDelivered RunOutcome = "already_delivered"
 )

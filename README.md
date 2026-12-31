@@ -337,14 +337,14 @@ krk report list [--twin <id>] / krk report send <id> / krk report delete <id>
 # selector is `.loop_id`, not `.id`)
 krk loop start <objective-id> --twin <id> [--max-iter N] [--watch]
 krk loop status <loop-id>
-krk loop resume <loop-id> --decision <approve|reject|modify> \
+krk loop resume <loop-id> --decision <approve|reject|modify|already_delivered> \
                           [--note <text>] [--approver <id>]
 krk loop stop <loop-id> [--reason <text>]   # for good: a restart does not resume it
 
 # Checkpoints — --note + --approver populate the Phase 13 audit row
 krk checkpoint list [--twin <id>]
 krk checkpoint get <id>
-krk checkpoint resolve <id> --decision <approve|reject|modify> \
+krk checkpoint resolve <id> --decision <approve|reject|modify|already_delivered> \
                             [--note <text>] [--approver <id>]
 
 # Memory

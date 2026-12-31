@@ -37,6 +37,9 @@ type CompletionResponse struct {
 	// the split.
 	InputTokens  int
 	OutputTokens int
+	// AnsweredModel is the model id the provider's response named, empty
+	// when it named none. It is never filled from the requested id.
+	AnsweredModel string
 }
 
 type CompletionChunk struct {

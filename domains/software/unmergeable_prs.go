@@ -20,6 +20,12 @@ import (
 // Phase 34 pull request showed itself this way: no checks at all.
 const noChecksAfter = 15 * time.Minute
 
+// The reasons that are a fixed text; a failed check's also names the checks.
+const (
+	reasonConflict = "conflicts with main"
+	reasonNoCheck  = "no check reported"
+)
+
 // observeUnmergeablePRs writes unmergeable_prs and its planner lines into
 // state, for the open pull requests on branches a stream owns. A forge that
 // cannot list the pull requests leaves the list out and says why (AGENTS.md
@@ -48,7 +54,7 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 		mergeState, mergeErr := adapter.MergeState(ctx, repo, pr.ID)
 		reason := ""
 		if mergeErr == nil && mergeState == "conflicting" {
-			reason = "conflicts with main"
+			reason = reasonConflict
 		} else {
 			var checkErr error
 			reason, checkErr = checkReason(ctx, adapter, repo, pr)
@@ -60,7 +66,7 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 			listed = append(listed, map[string]any{
 				"pr": pr.ID, "number": pr.Number, "branch": pr.HeadBranch, "stream": stream, "reason": reason,
 			})
-			lines = append(lines, fmt.Sprintf("%s %s: repair it before any other work.", name, reason))
+			lines = append(lines, fmt.Sprintf("%s %s: %s.", name, reason, reasonInstruction(reason)))
 			continue
 		}
 		// Neither listed nor called mergeable: the forge did not say.
@@ -87,9 +93,23 @@ func checkReason(ctx context.Context, adapter versioncontrol.VersionControlAdapt
 		return "check failed: " + strings.Join(failing, ", "), nil
 	}
 	if len(runs) == 0 && time.Since(pr.UpdatedAt) > noChecksAfter {
-		return "no check reported", nil
+		return reasonNoCheck, nil
 	}
 	return "", nil
+}
+
+// reasonInstruction is what the planner line says to do for reason. It agrees
+// with unmergeablePRsConstraint and the unmergeable_pr remedy, which are
+// rendered into the same prompt.
+func reasonInstruction(reason string) string {
+	switch reason {
+	case reasonConflict:
+		return "repair it before any other work"
+	case reasonNoCheck:
+		return "merge main into the branch once; if the checks are still missing after it, report it to the owner as a blocker"
+	default:
+		return "do not repair it and do not merge main for it; report it to the owner as a blocker"
+	}
 }
 
 // unmergeablePRsConstraint tells every stream's planner to repair its

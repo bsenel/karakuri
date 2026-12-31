@@ -1,6 +1,7 @@
 package command
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -61,6 +62,12 @@ func objectiveCreateCmd() *cobra.Command {
 			// blank one would still create an objective with no name.
 			if strings.TrimSpace(title) == "" {
 				return fmt.Errorf(`--title is empty; give the objective a name, e.g. --title "Ship the export endpoint"`)
+			}
+			if err := cmp.Or(
+				refuseNegative("--priority", priority, "give 0 for low priority, or more for more urgent, e.g. --priority 2"),
+				refuseNegative("--max-iter", maxIter, "give 0 for the loop-start default, or a count above it, e.g. --max-iter 10"),
+			); err != nil {
+				return err
 			}
 			body := map[string]any{
 				"title": title, "description": description, "domain": domain,
@@ -142,7 +149,7 @@ func objectiveGetCmd() *cobra.Command {
 		Short:   "Get an objective by ID",
 		Long:    "Get an objective by ID. krk objective list shows each objective's ID,\nand krk objective create prints the ID of the one it creates.",
 		Example: `  krk objective get obj_123`,
-		Args:    cobra.ExactArgs(1),
+		Args:    idArgs(1, "objective ID", "krk objective list"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			data, status, err := api.Get("/objectives/" + args[0])
 			if err != nil {
@@ -165,6 +172,11 @@ func objectiveListCmd() *cobra.Command {
 		Example: `  krk objective list
   krk objective list --twin t_7f2a --status active`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			switch status {
+			case "", "pending", "active", "blocked", "converged", "completed", "failed", "stopped":
+			default:
+				return fmt.Errorf("invalid --status %q: use pending, active, blocked, converged, completed, failed or stopped, e.g. `krk objective list --status active`", status)
+			}
 			path := "/objectives"
 			sep := "?"
 			if twinID != "" {
@@ -186,7 +198,7 @@ func objectiveListCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&twinID, "twin", "", "Filter by twin ID (see: krk twin list)")
-	cmd.Flags().StringVar(&status, "status", "", "Filter by status (pending|active|blocked|converged|completed|failed)")
+	cmd.Flags().StringVar(&status, "status", "", "Filter by status (pending|active|blocked|converged|completed|failed|stopped)")
 	return cmd
 }
 
@@ -198,7 +210,7 @@ func objectiveCriteriaCmd() *cobra.Command {
 			"each one in. Required criteria are the gate; required: false criteria are\n" +
 			"printed apart as progress. krk objective list shows each objective's ID.",
 		Example: `  krk objective criteria obj_123`,
-		Args:    cobra.ExactArgs(1),
+		Args:    idArgs(1, "objective ID", "krk objective list"),
 		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Get("/objectives/" + args[0])
 			if err != nil {

@@ -346,7 +346,9 @@ func (g *GitHub) MarkReady(ctx context.Context, repo, prID string) error {
 		NodeID string `json:"node_id"`
 	}
 	if err := g.do(ctx, "GET", fmt.Sprintf("/repos/%s/pulls/%s", repo, url.PathEscape(prID)), nil, &pr); err != nil {
-		return fmt.Errorf("github: mark ready: %w", err)
+		// Not %w: this read failed before the write, so its deadline must not
+		// reach a caller as a cut write's (Phase 55 step 2).
+		return fmt.Errorf("github: mark ready: %v", err)
 	}
 	if pr.NodeID == "" {
 		return fmt.Errorf("github: mark ready: pull request %s has no node ID", prID)
@@ -702,12 +704,18 @@ func (g *GitHub) do(ctx context.Context, method, path string, body any, out any)
 	}
 	defer resp.Body.Close()
 
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, readErr := io.ReadAll(resp.Body)
 	if resp.StatusCode >= 400 {
 		return fmt.Errorf("github: %s %s -> %d: %s", method, path, resp.StatusCode, string(respBody))
 	}
-	if out == nil || len(respBody) == 0 {
+	// The status alone answers a call that wants nothing from the body.
+	if out == nil {
 		return nil
 	}
+	if readErr != nil {
+		// %w: a deadline that cut a sent write's reply must reach the caller.
+		return fmt.Errorf("github: %s %s -> %d: read reply: %w", method, path, resp.StatusCode, readErr)
+	}
+	// An empty body is an error here, not a zero value read as an answer.
 	return json.Unmarshal(respBody, out)
 }

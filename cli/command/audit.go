@@ -32,13 +32,16 @@ func auditCmd() *cobra.Command {
 		Long: `Reads tool_events filtered by kind, objective, agent, or
 bounds-violation status, or by what produced the decision: the provider
 and model that drafted the plan, and the template the objective was
-created from. Each row lists its provider, model, template_id and
-autonomy_rung where one was recorded. Default is the 50 most recent
-entries across all kinds.
+created from. Each row lists its provider, model, answered_model,
+template_id and autonomy_rung where one was recorded. model is the id
+that was requested and answered_model the id the response named. A row
+with outcome_unknown is a call that was cut: its write may or may not
+have happened.
+Default is the 50 most recent entries across all kinds.
 
 Kinds: execute, escalation, approval, modification, rejection,
 authz_denied, promotion, demotion, stop, baseline, target, measurement,
-run_end, plan, refusal, supersession, quota_deferral.`,
+run_end, plan, refusal, supersession, quota_deferral, already_delivered.`,
 		Example: `  krk audit
   krk audit --violations-only --limit 20
   krk audit --kind escalation --since 2026-10-01T00:00:00Z
@@ -109,7 +112,7 @@ run_end, plan, refusal, supersession, quota_deferral.`,
 	}
 	cmd.Flags().StringVar(&objectiveID, "objective", "", "Show only this objective's entries, by objective ID from 'krk objective list'")
 	cmd.Flags().StringVar(&agentID, "agent", "", "Show only entries recorded by this agent, by the agent_id field of 'krk audit --output json'")
-	cmd.Flags().StringVar(&kind, "kind", "", "Filter by one event kind: execute|escalation|approval|modification|rejection|authz_denied|promotion|demotion|stop|baseline|target|measurement|run_end|plan|refusal|supersession|quota_deferral")
+	cmd.Flags().StringVar(&kind, "kind", "", "Filter by one event kind: execute|escalation|approval|modification|rejection|authz_denied|promotion|demotion|stop|baseline|target|measurement|run_end|plan|refusal|supersession|quota_deferral|already_delivered")
 	cmd.Flags().StringVar(&provider, "provider", "", "Filter by the provider that drafted the plan")
 	cmd.Flags().StringVar(&model, "model", "", "Filter by the model that drafted the plan")
 	cmd.Flags().StringVar(&template, "template", "", "Filter by the template the objective was created from")

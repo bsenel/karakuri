@@ -66,9 +66,11 @@ func savePlanAuditRow(ctx context.Context, sc *stepContext, p plan) {
 		Confidence:  p.Confidence,
 		Provider:    p.provider,
 		Model:       p.model,
-		TemplateID:  sc.obj.TemplateID,
-		PayloadJSON: string(pj),
-		CreatedAt:   now,
+		// Beside the requested id above; empty when the response named none.
+		AnsweredModel: p.answeredModel,
+		TemplateID:    sc.obj.TemplateID,
+		PayloadJSON:   string(pj),
+		CreatedAt:     now,
 	})
 }
 
@@ -143,6 +145,9 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 	produced := make([]bool, n)
 	slots := make([]actionOutcome, n)
 	failed := make([]bool, n) // read only after done[i] is closed
+	// Which of the failed ones may have written all the same (Phase 55); read
+	// as failed is.
+	unknown := make([]bool, n)
 	// Set for an action refused for quota after another one was; each slot is
 	// written by its own goroutine and read after wg.Wait.
 	laterRefusal := make([]bool, n)
@@ -239,6 +244,9 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 					result.Error = err.Error()
 				}
 			}
+			if result.OutcomeUnknown {
+				result.Success = false
+			}
 			if !result.Success {
 				span.SetError(result.Error)
 			}
@@ -262,10 +270,15 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			case targetEnv != nil:
 				var err error
 				result, err = runTool(ctx, func(ctx context.Context) (environment.ActionResult, error) {
-					return targetEnv.Act(ctx, environment.Action{
+					sent := ctx.Err() == nil
+					res, err := targetEnv.Act(ctx, environment.Action{
 						CapabilityID: capability.CapabilityID(action.CapabilityID),
 						Params:       params,
 					})
+					if sent && cutByContext(ctx, err) && sc.svc.changesOutside(action.CapabilityID) {
+						res.OutcomeUnknown = true
+					}
+					return res, err
 				})
 				errored = err != nil
 				actErr = err
@@ -347,10 +360,12 @@ func stepAct(ctx context.Context, sc *stepContext, p plan) []actionOutcome {
 			ObjectiveID: string(sc.obj.ID),
 			AgentID:     string(sc.agentDef.ID),
 			Capability:  action.CapabilityID,
-			EnvID:       envAdapter,
-			Unrouted:    targetEnv == nil,
-			Params:      params,
-			LoopID:      sc.loopID,
+			// Read by the gateway's own timeout alone.
+			ChangesOutside: sc.svc.changesOutside(action.CapabilityID),
+			EnvID:          envAdapter,
+			Unrouted:       targetEnv == nil,
+			Params:         params,
+			LoopID:         sc.loopID,
 			// The rest of the call contract a pack's server receives (ADR
 			// 028 section b). The tenant is the twin's nearest org (Phase 39
 			// step 5); the action is named by its place in this pass.
@@ -481,6 +496,9 @@ dispatch:
 				Errored:      true,
 				Err:          fmt.Errorf("skipped: it depends on action %d, which failed", skippedFor),
 			}
+			if unknown[skippedFor] {
+				slots[i].Err = fmt.Errorf("skipped: it depends on action %d, whose outcome is unknown", skippedFor)
+			}
 			slots[i].Result = environment.ActionResult{Success: false, Error: slots[i].Err.Error()}
 			produced[i], failed[i] = true, true
 			close(done[i])
@@ -503,6 +521,7 @@ dispatch:
 			out := runAction(i, action)
 			slots[i] = out
 			failed[i] = out.Errored || !out.Result.Success
+			unknown[i] = out.Result.OutcomeUnknown
 		}(i, action)
 	}
 	wg.Wait()
@@ -615,6 +634,28 @@ func (s *serviceImpl) writes(capID string) bool {
 	}
 	cap, ok := s.capReg.Get(capability.CapabilityID(capID))
 	return ok && cap.Writes
+}
+
+// changesOutside reports whether a cut call of a capability may have changed
+// something outside the process. A tool discovered from an MCP server always
+// may, whatever its server declares (ADR 022).
+func (s *serviceImpl) changesOutside(capID string) bool {
+	if capability.IsMCPCapability(capability.CapabilityID(capID)) {
+		return true
+	}
+	if s.capReg == nil {
+		return false
+	}
+	cap, ok := s.capReg.Get(capability.CapabilityID(capID))
+	return ok && cap.ChangesOutside
+}
+
+// cutByContext reports whether err says a call ended by deadline or
+// cancellation. A stop cancels with its own cause, which an HTTP client returns
+// instead of context.Canceled.
+func cutByContext(ctx context.Context, err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
+		(err != nil && ctx.Err() != nil && errors.Is(err, context.Cause(ctx)))
 }
 
 // delegates reports whether a capability declared that it hands its task to a

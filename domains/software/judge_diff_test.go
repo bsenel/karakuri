@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -22,6 +23,7 @@ import (
 	"github.com/bsenel/karakuri/internal/core/environment"
 	coreerrors "github.com/bsenel/karakuri/internal/core/errors"
 	"github.com/bsenel/karakuri/internal/platform/tools/cliagent"
+	"github.com/bsenel/karakuri/internal/platform/tools/versioncontrol"
 )
 
 // judgeRun is what the fake judge saw while it ran.
@@ -102,6 +104,8 @@ func (a *judgeAgent) Delegate(_ context.Context, in cliagent.DelegateInput) (cli
 // needsChanges is a valid first line of a review of head, and the blank line
 // after it.
 func needsChanges(head string) string { return "Reviewed at " + head + ": Needs changes\n\n" }
+
+func readyToMerge(head string) string { return "Reviewed at " + head + ": Ready to merge\n\n" }
 
 func markedVerdict(v string) string { return "BEGIN REVIEW\n" + v + "\nEND REVIEW" }
 
@@ -512,6 +516,131 @@ func TestJudgeDiffHoldsTheVerdictToTheRuns(t *testing.T) {
 			p.refused(t, res, err, 1, tc.why)
 			p.diffFileGone(t)
 		})
+	}
+}
+
+// One run passes by exiting non-zero, so the agent is told what each run says of
+// the change, before any text the author can write, and not only its exit code.
+func TestJudgeDiffTellsTheAgentWhichRunsPassed(t *testing.T) {
+	p := newJudgePack(t)
+	p.forge.prs[0].Title = "feat(lib): TITLE-FROM-THE-AUTHOR"
+	p.judge.first = readyToMerge
+	p.mustPost(t)
+
+	ahead, _, _ := strings.Cut(p.judge.runs[0].in.Prompt, "TITLE-FROM-THE-AUTHOR")
+	for _, cmd := range []string{reviewBuildCmd, reviewBogusCmd, libTestCmd} {
+		if want := "- `" + cmd + "`: passed\n"; !strings.Contains(ahead, want) {
+			t.Errorf("before the pull request's text the prompt does not say %q:\n%s", want, ahead)
+		}
+	}
+	body := p.forge.reviews[0].body
+	if !regexp.MustCompile("`" + regexp.QuoteMeta(reviewBogusCmd) + "` exited [1-9][0-9]*, as it has to").MatchString(body) {
+		t.Errorf("the posted runs do not say that the refusal is expected:\n%s", body)
+	}
+}
+
+func TestJudgePromptNamesWhatFailedAndWhatDidNotFinish(t *testing.T) {
+	runs := []reviewRunResult{
+		{cmd: "build", exitCode: 0},
+		{cmd: "bogus", exitCode: 0, mustRefuse: true, failed: true},
+		{cmd: "test", exitCode: -1, timedOut: true},
+	}
+	const excuse = "does not count against the change"
+	for _, ciPassed := range []bool{false, true} {
+		prompt := judgePrompt("/w/diff", draftPR("body"), nil, runs, ciPassed)
+		for _, want := range []string{"- `build`: passed\n", "- `bogus`: failed\n", "- `test`: did not finish\n"} {
+			if !strings.Contains(prompt, want) {
+				t.Errorf("ciPassed %v: the prompt does not say %q:\n%s", ciPassed, want, prompt)
+			}
+		}
+		if strings.Contains(prompt, excuse) != ciPassed {
+			t.Errorf("ciPassed %v: the prompt says %q = %v:\n%s", ciPassed, excuse, !ciPassed, prompt)
+		}
+	}
+}
+
+// A run that hit this host's time limit says nothing of the change. It rules out
+// 'Ready to merge' unless the forge's checks at the head are green, and it is
+// named either way. A failed run is excused by nothing.
+func TestJudgeDiffExcusesAnUnfinishedRunOnlyWhenTheChecksPassed(t *testing.T) {
+	noTime := func(t *testing.T) {
+		old := reviewTotalTimeout
+		reviewTotalTimeout = time.Nanosecond
+		t.Cleanup(func() { reviewTotalTimeout = old })
+	}
+	named := givenReview("`" + reviewBuildCmd + "` and `" + libTestCmd + "` did not finish for lib/lib.go.")
+	green := func(head string) versioncontrol.CheckRun { return check("Test", head, "completed", "success") }
+	for name, tc := range map[string]struct {
+		checks    func(head string) []versioncontrol.CheckRun
+		checksErr error
+		broken    bool
+		verdict   string
+		why       string // empty when the review is posted
+	}{
+		"green": {checks: func(h string) []versioncontrol.CheckRun { return []versioncontrol.CheckRun{green(h)} }, verdict: named},
+		"green, a run left out": {
+			checks:  func(h string) []versioncontrol.CheckRun { return []versioncontrol.CheckRun{green(h)} },
+			verdict: givenReview("lib/lib.go is fine."), why: reviewBuildCmd,
+		},
+		"one failed": {
+			checks: func(h string) []versioncontrol.CheckRun {
+				return []versioncontrol.CheckRun{green(h), check("Lint", h, "completed", "failure")}
+			},
+			verdict: named, why: "Ready to merge",
+		},
+		"one pending": {
+			checks: func(h string) []versioncontrol.CheckRun {
+				return []versioncontrol.CheckRun{green(h), check("Lint", h, "in_progress", "")}
+			},
+			verdict: named, why: "Ready to merge",
+		},
+		"green on an older commit": {
+			checks:  func(string) []versioncontrol.CheckRun { return []versioncontrol.CheckRun{green("older")} },
+			verdict: named, why: "Ready to merge",
+		},
+		"none":       {checks: func(string) []versioncontrol.CheckRun { return nil }, verdict: named, why: "Ready to merge"},
+		"unreadable": {checksErr: errors.New("502"), verdict: named, why: "Ready to merge"},
+		"green, a run that failed": {
+			checks: func(h string) []versioncontrol.CheckRun { return []versioncontrol.CheckRun{green(h)} },
+			broken: true, verdict: givenReview("`" + libTestCmd + "` fails for lib/lib.go."), why: "Ready to merge",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newJudgePack(t)
+			if tc.broken {
+				p.push(t, brokenLib["lib/lib.go"])
+			} else {
+				noTime(t)
+			}
+			if tc.checks != nil {
+				p.forge.checks = tc.checks(p.tip)
+			}
+			p.forge.checksErr = tc.checksErr
+			p.judge.first, p.judge.verdict = readyToMerge, tc.verdict
+
+			if tc.why != "" {
+				res, err := p.run(nil)
+				p.refused(t, res, err, 1, tc.why)
+				return
+			}
+			p.mustPost(t)
+			if body := p.forge.reviews[0].body; !strings.Contains(body, "did not finish does not count against the change") {
+				t.Errorf("the review does not say why an unfinished run is excused:\n%s", body)
+			}
+		})
+	}
+}
+
+// The green checks answer for the run that did not finish, not for the one that
+// failed beside it.
+func TestAppendReviewRunsExcusesNoFailedRun(t *testing.T) {
+	runs := []reviewRunResult{{cmd: "test ./a", exitCode: 1, failed: true}, {cmd: "test ./b", exitCode: -1, timedOut: true}}
+	const named = "a/a.go: `test ./a` failed and `test ./b` did not finish."
+	if _, err := appendReviewRuns("Ready to merge\n\n"+named, runs, []string{"a/a.go"}, true); err == nil {
+		t.Error("a review that says 'Ready to merge' was accepted although a run failed")
+	}
+	if _, err := appendReviewRuns("Needs changes\n\n"+named, runs, []string{"a/a.go"}, true); err != nil {
+		t.Errorf("a review that names both runs and is not ready was refused: %v", err)
 	}
 }
 
