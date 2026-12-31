@@ -305,6 +305,7 @@ export interface AuditEvent {
   // named; either is absent when unknown.
   model?: string;
   answered_model?: string;
+  outcome_unknown?: boolean;
   created_at: string;
 }
 

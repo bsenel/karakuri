@@ -78,8 +78,11 @@ func (e *gitEnv) postReview(ctx context.Context, a environment.Action) environme
 			return refuse(err.Error())
 		}
 	}
-	if err := e.publishReview(ctx, repo, pr, body); err != nil {
-		return fail(err.Error(), environment.TrustThirdParty, delta)
+	unknown, err := sendWrite(ctx, func() error { return e.publishReview(ctx, repo, pr, body) })
+	if err != nil {
+		res := fail(err.Error(), environment.TrustThirdParty, delta)
+		res.OutcomeUnknown = unknown
+		return res
 	}
 	delta["review_posted"] = true
 	return environment.ActionResult{Success: true, Trust: trust, StateDelta: delta}

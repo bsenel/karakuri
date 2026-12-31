@@ -180,6 +180,9 @@ type ToolEventModel struct {
 	EscalationReason string `gorm:"column:escalation_reason;not null;default:''"`
 	Approver         string `gorm:"column:approver;not null;default:''"`
 	BoundsViolation  bool   `gorm:"column:bounds_violation;not null;default:false;index"`
+	// OutcomeUnknown marks a call that was cut, so that its write may or may
+	// not have happened (Phase 55).
+	OutcomeUnknown bool `gorm:"column:outcome_unknown;not null;default:false"`
 	// What produced the decision (Phase 31). Columns rather than payload
 	// fields so "everything this model decided" is a WHERE clause. Empty
 	// means "not recorded", which is what every earlier row means.
