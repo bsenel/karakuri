@@ -22,15 +22,21 @@ export function ArtifactsPage() {
   // not above the list, which it says nothing about.
   const [diffErr, setDiffErr] = useState<string | null>(null);
 
+  // Numbers the list requests, so a slow answer for an older filter is ignored.
+  const listRun = useRef(0);
+
   const load = async (objectiveID?: string) => {
+    const run = ++listRun.current;
     try {
       const q = objectiveID ? `?objective_id=${encodeURIComponent(objectiveID)}` : '';
       const list = await api.get<Artifact[]>(`/artifacts${q}`);
+      if (run !== listRun.current) return;
       setItems(list ?? []);
       setShownFor(objectiveID ?? '');
       setErr(null);
       setLoaded('ok');
     } catch (e) {
+      if (run !== listRun.current) return;
       setItems([]);
       setErr(describe(e));
       setLoaded('failed');
