@@ -64,7 +64,7 @@ func checkpointGetCmd() *cobra.Command {
 				return err
 			}
 			if status >= http.StatusBadRequest {
-				return fmt.Errorf("get checkpoint %s: %s", args[0], refusal(data, status))
+				return fmt.Errorf("get checkpoint %s: %s\n`krk checkpoint list` shows the checkpoints still waiting for a decision", args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil

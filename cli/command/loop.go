@@ -92,7 +92,7 @@ with krk checkpoint get <id>, then decide with krk loop resume <loop-id>.`,
 				return err
 			}
 			if status >= http.StatusBadRequest {
-				return fmt.Errorf("get status of loop %s: %s", args[0], refusal(data, status))
+				return fmt.Errorf("get status of loop %s: %s\n<loop-id> is the loop_id that `krk loop start` prints", args[0], refusal(data, status))
 			}
 			client.PrintOutput(data, output)
 			return nil
