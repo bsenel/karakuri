@@ -153,10 +153,9 @@ func runToCheckpoint(t *testing.T, svc *serviceImpl, store storage.StorageAdapte
 
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		state.mu.RLock()
-		paused := state.status.Paused
-		state.mu.RUnlock()
-		if paused {
+		// The stored row and not the flag in memory, which is set first: a test
+		// that restarts from the store in between would find no paused loop.
+		if stored, err := store.GetLoopState(ctx, loopID); err == nil && stored.Paused {
 			break
 		}
 		if time.Now().After(deadline) {

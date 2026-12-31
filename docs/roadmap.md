@@ -5070,7 +5070,7 @@ the last column is where it is now.
 | (e) A branch with no pull request | 5 | Step 6 | Nothing | |
 | (f) A correction from the owner | 9 | Nothing. Step 12 treats a comment from outside the deployment's own authors as third-party text and escalates it, and does not say who the own authors are | The owner's comment is an instruction to amend that proposal; how the owner is told apart; what happens to anybody else's comment | Step 12a |
 | (g) A repeated cause | 10 | Nothing. Step 15 writes a backlog entry, but a person does it | Karakuri files the entry itself and delivery implements the change | Step 14c |
-| Any blocker not in this list | | Step 14 shows what a stream is blocked on | Noticing, diagnosing, fixing, verifying, and stopping after a declared number of attempts | Steps 14a to 14c |
+| Any blocker not in this list | | Step 14 shows what a stream is blocked on | Noticing, diagnosing, fixing, verifying, and stopping after a declared number of attempts; going on with other work meanwhile, and starting again without a person | Steps 14a to 14d |
 
 **What it delivers:**
 
@@ -5147,7 +5147,7 @@ dependency, not work repeated here.
 7) and E (8, 9) so an unattended stream cannot get stuck or burn quota; then B
 (10), C (11, 12), F (13), G (14) and the observation (15). The steps added
 for blockers keep the numbers of the others: 6a, 9a and 12a sit with the step
-each one completes, and the general rule H (14a to 14c) comes after the view
+each one completes, and the general rule H (14a to 14d) comes after the view
 that shows it and before the observation. Each step is one
 delivery pass, has its own acceptance test, and leaves the system working with
 today's behaviour for anything not yet declared.
@@ -5572,7 +5572,11 @@ today's behaviour for anything not yet declared.
     audit rows as its sources; the next pass on a blocker of that kind recalls
     it. A recalled remedy is a hint to the planner and gives no authority: the
     plan made from it passes the same limits. A remedy that fails when reused
-    is marked so and not recalled again. **Not read:** `internal/feature/memory`
+    is marked so and not recalled again. *A failed check:* EB-017 had every
+    stream only report one on its own pull requests, and the delivery stream
+    stopped on that with nothing it was allowed to do. By the owner's decision
+    of 2027-01-01 the delivery stream repairs it, within the attempts of step
+    14c; the other streams still report it. **Not read:** `internal/feature/memory`
     beyond the head of `Consolidate`, and how a pass recalls semantic entries;
     if a pass cannot recall by domain, the first slice is that.
     *Acceptance:* with a fake provider and a fixture repository: a stream
@@ -5617,6 +5621,47 @@ today's behaviour for anything not yet declared.
     evidence to that entry and no second one, and another subject of the kind
     adds nothing until it too has cleared twice inside the window (EB-023;
     `pushed_refs_violation` counts per kind).
+    14d. **A blocked item does not stop its stream, and no person starts it
+    again.** Added 2027-01-01 at the owner's request, after the delivery
+    stream stopped on 2026-12-31 at 22:07. **Observed:** its brief told it to
+    repair a failed check on its own pull request, its template's hard
+    constraint told it to report one and make no repair, and it spent its
+    three attempts between the two. `stopOnBlocker`
+    (`internal/feature/reconcile/blockers.go`) then paused the whole stream,
+    with other items still Planned, "until the owner resumes it"; the only
+    code that lifts such a pause is `Resume`, which a person calls. One of the
+    failed checks came from a test on main that fails at random, which the
+    pull request had not touched. Four rules, each read without a model:
+    (1) *Set aside, not stopped.* When the attempts on a blocker are spent, or
+    when the declared remedy for it is only to report it, the blocker is handed
+    over as in step 14c and its subject is set aside: the planner is told not
+    to plan for it, and the stream goes on with its next independent item. A
+    remedy that is only a report is handed over at the first sight, with no
+    attempt spent. The stream is paused only when nothing else is Planned.
+    (2) *Handed over at once.* A handover makes the `engineering_backlog`
+    stream due now instead of at its next daily pass.
+    (3) *Taken up again by itself.* A subject set aside comes back with fresh
+    attempts when its signal has cleared, or when the entry filed for it is
+    Completed on main and the running server was built from a commit that
+    holds it. A stream paused under (1) starts again in the same way.
+    (4) *A failure that is not the branch's.* A failed check that also failed
+    at main's head, or that both failed and passed at one commit, is a defect
+    of main: it is handed over once, naming the job and the test, and costs
+    the pull request's stream no attempt.
+    A pause by a person, a pause for a violation (step 3) and the circuit
+    breaker stay as they are, and nothing here widens a limit. **Not read:**
+    whether reconcile can tell which commit the server was built from, and
+    whether the forge adapter returns the earlier runs of a check at one
+    commit; if it does not, rule 4 covers only main's head and says so
+    (AGENTS.md rule 10).
+    *Acceptance:* with a fake provider and two Planned items, the first one's
+    signal never clearing: after the declared attempts the next pass plans the
+    second item and the stream is not paused; with one item only it is paused,
+    and it runs again with no call to `Resume` once the entry is Completed in
+    the running build. A blocker whose remedy is only a report is handed over
+    after one sighting with zero attempts, and the backlog stream is due at
+    once. A check that failed at main's head too costs no attempt. A stream
+    paused by a person, or for a violation, is not started by any of these.
 15. **The seven days.** Declare the four streams and the review objective on a
     deployment with Phase 35's duration set, at `act_with_notice`. For seven
     consecutive days, record from the audit log every action whose actor is a
