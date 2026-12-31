@@ -28,6 +28,15 @@ describe('ArtifactsPage', () => {
     expect(screen.queryByText(/No artifacts/)).not.toBeInTheDocument();
   });
 
+  it('keeps the cell role around the loading line', () => {
+    get.mockReturnValue(new Promise(() => {}));
+
+    render(<ArtifactsPage />);
+    const cell = screen.getByRole('status').closest('td');
+    expect(cell).not.toBeNull();
+    expect(cell).not.toHaveAttribute('role');
+  });
+
   it('does not report a failed request as an empty list', async () => {
     get.mockRejectedValue(new Error('API 500: boom'));
 

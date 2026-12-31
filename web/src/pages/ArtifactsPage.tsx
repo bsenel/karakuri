@@ -160,7 +160,8 @@ export function ArtifactsPage() {
             </tr>
           ))}
           {loaded === null && (
-            <tr><td colSpan={6} className="muted" role="status">Loading…</td></tr>
+            // The role sits on a span: on the cell it would replace the cell role.
+            <tr><td colSpan={6} className="muted"><span role="status">Loading…</span></td></tr>
           )}
           {loaded === 'ok' && items.length === 0 && (
             <tr><td colSpan={6} className="muted">
