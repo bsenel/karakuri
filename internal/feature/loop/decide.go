@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	coreagent "github.com/bsenel/karakuri/internal/core/agent"
@@ -14,6 +15,7 @@ import (
 	"github.com/bsenel/karakuri/internal/core/environment"
 	"github.com/bsenel/karakuri/internal/core/event"
 	"github.com/bsenel/karakuri/internal/core/loop"
+	"github.com/bsenel/karakuri/internal/core/objective"
 	featurecp "github.com/bsenel/karakuri/internal/feature/checkpoint"
 	"github.com/bsenel/karakuri/internal/platform/storage"
 )
@@ -274,6 +276,13 @@ func stepDecide(ctx context.Context, sc *stepContext, p plan, mods *corecheckpoi
 		// 4. Create checkpoint carrying the planner draft so reviewers
 		// see what they're approving without leaving the response.
 		options := []string{"approve", "reject", "modify"}
+		// A plan can redo work that is delivered already, and the criteria
+		// that would show it may need parameters only a plan supplies, so a
+		// person can say so (EB-002). A standing objective is never done, nor
+		// is one with no required criteria.
+		if !sc.obj.IsStanding() && slices.ContainsFunc(sc.obj.SuccessCriteria, objective.Criterion.IsRequired) {
+			options = append(options, corecheckpoint.ChoiceAlreadyDelivered)
+		}
 		summary := fmt.Sprintf("Loop %s iteration %d requires human decision: %s", sc.loopID, sc.iteration, escalateReason)
 
 		actions := make([]corecheckpoint.Action, 0, len(p.Actions))

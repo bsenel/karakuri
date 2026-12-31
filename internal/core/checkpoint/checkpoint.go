@@ -122,6 +122,10 @@ const (
 	ChoiceApprove = "approve"
 	ChoiceReject  = "reject"
 	ChoiceModify  = "modify"
+	// ChoiceAlreadyDelivered ends a one-shot objective as done without acting
+	// on the plan, and is not a rejection. Only a checkpoint that lists it in
+	// its options offers it.
+	ChoiceAlreadyDelivered = "already_delivered"
 )
 
 // planChoices are what a loop's checkpoint offers when it recorded no options

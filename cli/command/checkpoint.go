@@ -141,7 +141,7 @@ func checkpointResolveCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&decision, "decision", "", "Decision: approve|reject|modify (required)")
+	cmd.Flags().StringVar(&decision, "decision", "", "Decision: approve|reject|modify|already_delivered (required)")
 	cmd.Flags().StringVar(&note, "note", "", "Free-form rationale stored on the audit row")
 	cmd.Flags().StringVar(&approver, "approver", "", "Identifier of the operator approving/rejecting (audit attribution)")
 	cmd.Flags().StringSliceVar(&removeActions, "remove-action", nil, "Capability ID to drop from the draft (repeatable; only valid with --decision modify)")
@@ -185,15 +185,15 @@ func addQuotaDecision(c *cobra.Command, body map[string]any, priority int, first
 	}
 }
 
-// checkDecision refuses a --decision outside approve|reject|modify before
+// checkDecision refuses a --decision no loop checkpoint offers before
 // anything is sent; a typo such as "deny" would otherwise reach the server,
 // which treats any choice it does not recognise as an approval.
 func checkDecision(c *cobra.Command, decision, id string) error {
 	switch decision {
-	case "approve", "reject", "modify":
+	case "approve", "reject", "modify", "already_delivered":
 		return nil
 	}
-	return fmt.Errorf("invalid --decision %q: use approve, reject or modify, e.g. `%s %s --decision approve --note \"plan looks right\"`", decision, c.CommandPath(), id)
+	return fmt.Errorf("invalid --decision %q: use approve, reject or modify (or already_delivered where the checkpoint offers it), e.g. `%s %s --decision approve --note \"plan looks right\"`", decision, c.CommandPath(), id)
 }
 
 // buildResolveBody composes the resolve/resume request body. Modifications

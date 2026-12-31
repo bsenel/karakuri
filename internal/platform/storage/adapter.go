@@ -151,6 +151,10 @@ const (
 	// ToolEventRejection (Phase 13.5) records a checkpoint resolved with
 	// Decision.Choice = "reject". The loop terminates on this kind.
 	ToolEventRejection = "rejection"
+	// ToolEventAlreadyDelivered records a checkpoint resolved with
+	// Decision.Choice = "already_delivered" (EB-002): neither an approval of
+	// the plan nor a rejection of the work.
+	ToolEventAlreadyDelivered = "already_delivered"
 	// ToolEventAuthzDenied (Phase 14) records an API request refused by RBAC.
 	// Attempts belong beside approvals: reviewing who approved what should also
 	// show who was turned away. The payload carries the full decision trace.
