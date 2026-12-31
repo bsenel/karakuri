@@ -75,12 +75,18 @@ export function ObjectiveDetailPage() {
   }, [loopID]);
 
   // Stops the running loop with the operator's reason, then reads its status
-  // at once rather than waiting for the next poll (Phase 37 step 6). An error
-  // propagates to the dialog, which shows it and stays open.
+  // at once rather than waiting for the next poll (Phase 37 step 6). A failed
+  // stop propagates to the dialog, which shows it and stays open. A failed read
+  // does not: the stop is recorded, and in the dialog it would read as a stop
+  // that failed.
   const stopLoop = async (reason: string) => {
     if (!loopID) return;
     await api.post(`/loops/${loopID}/stop`, { reason });
-    setStatus(await api.get<LoopStatus>(`/loops/${loopID}/status`));
+    // Not awaited, so a slow read does not hold the dialog open either.
+    void api.get<LoopStatus>(`/loops/${loopID}/status`).then(
+      (s) => { setStatus(s); setStatusErr(null); },
+      (e) => setStatusErr(describe(e)),
+    );
   };
 
   const ended = !!status && (status.completed || !!status.stopped);
