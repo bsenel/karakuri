@@ -21,10 +21,10 @@ import (
 // agent, for each run an action's result carries, and only for a capability
 // that declares Delegates.
 
-const (
-	usageEnvID environment.EnvironmentID = "test.env.agent"
-	usageCap                             = "test.act.delegate"
-)
+const usageEnvID environment.EnvironmentID = "test.env.agent"
+
+// usageCap stays untyped, as it is used as more than one string type.
+const usageCap = "test.act.delegate"
 
 // usageStore is the loop's store, keeping the model call records written
 // through it. Like a real write it fails under a cancelled context.
