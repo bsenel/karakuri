@@ -22,15 +22,21 @@ export function ArtifactsPage() {
   // not above the list, which it says nothing about.
   const [diffErr, setDiffErr] = useState<string | null>(null);
 
+  // Numbers the list requests, so a slow answer for an older filter is ignored.
+  const listRun = useRef(0);
+
   const load = async (objectiveID?: string) => {
+    const run = ++listRun.current;
     try {
       const q = objectiveID ? `?objective_id=${encodeURIComponent(objectiveID)}` : '';
       const list = await api.get<Artifact[]>(`/artifacts${q}`);
+      if (run !== listRun.current) return;
       setItems(list ?? []);
       setShownFor(objectiveID ?? '');
       setErr(null);
       setLoaded('ok');
     } catch (e) {
+      if (run !== listRun.current) return;
       setItems([]);
       setErr(describe(e));
       setLoaded('failed');
@@ -39,17 +45,30 @@ export function ArtifactsPage() {
 
   useEffect(() => { void load(); }, []);
 
-  const retry = () => {
+  // The filter last asked for, '' for none, whether or not it has answered.
+  const [applied, setApplied] = useState('');
+
+  const show = (objectiveID: string) => {
+    setApplied(objectiveID);
     setErr(null);
     setLoaded(null);
-    void load(filter || undefined);
+    void load(objectiveID || undefined);
   };
+
+  // Trimmed as the SHAs are: a pasted ID often carries a space.
+  const retry = () => show(filter.trim());
 
   // Clears the old rows first: left up while the filtered list loads, they
   // read as the answer to the new filter.
   const apply = () => {
     setItems([]);
     retry();
+  };
+
+  const clear = () => {
+    setFilter('');
+    setItems([]);
+    show('');
   };
 
   // A pasted SHA often carries a space, which would go into the path as it is.
@@ -104,10 +123,16 @@ export function ArtifactsPage() {
             <input id="artifact-objective" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="(all)" />
           </div>
           <button type="submit">Apply</button>
+          {applied && <button type="button" onClick={clear}>Clear</button>}
         </form>
       </div>
 
-      {err && <p className="pill red" role="alert">{err}</p>}
+      {err && (
+        <p>
+          <span className="pill red" role="alert">Could not load artifacts: {err}</span>{' '}
+          <button onClick={retry}>Retry</button>
+        </p>
+      )}
 
       {/* Named, as the other pages' tables are. */}
       <table aria-label="Artifacts">
@@ -135,15 +160,8 @@ export function ArtifactsPage() {
             </tr>
           ))}
           {loaded === null && (
-            <tr><td colSpan={6} className="muted" role="status">Loading…</td></tr>
-          )}
-          {loaded === 'failed' && (
-            <tr>
-              <td colSpan={6} className="muted">
-                <span>Could not load artifacts.</span>{' '}
-                <button onClick={retry}>Retry</button>
-              </td>
-            </tr>
+            // The role sits on a span: on the cell it would replace the cell role.
+            <tr><td colSpan={6} className="muted"><span role="status">Loading…</span></td></tr>
           )}
           {loaded === 'ok' && items.length === 0 && (
             <tr><td colSpan={6} className="muted">
@@ -157,7 +175,8 @@ export function ArtifactsPage() {
 
       <h2>Diff</h2>
       <div className="card">
-        <div className="row">
+        {/* A form, as the filter is, so Enter in either field runs the diff. */}
+        <form className="row" onSubmit={(e) => { e.preventDefault(); void runDiff(); }}>
           <div className="grow">
             <label htmlFor="artifact-sha-a">SHA A</label>
             <input id="artifact-sha-a" value={sha1} onChange={(e) => changeSha(setSha1, sha1, e.target.value)} className="mono" />
@@ -166,8 +185,8 @@ export function ArtifactsPage() {
             <label htmlFor="artifact-sha-b">SHA B</label>
             <input id="artifact-sha-b" value={sha2} onChange={(e) => changeSha(setSha2, sha2, e.target.value)} className="mono" />
           </div>
-          <button className="primary" onClick={() => void runDiff()} disabled={!shaA || !shaB || diffing}>Diff</button>
-        </div>
+          <button type="submit" className="primary" disabled={!shaA || !shaB || diffing}>Diff</button>
+        </form>
         {diffing && <p className="muted" role="status">Diffing…</p>}
         {diffErr && <p className="pill red" role="alert">Could not diff these artifacts: {diffErr}</p>}
         {!diffing && diff === '' && <p className="muted">No differences between these two artifacts.</p>}

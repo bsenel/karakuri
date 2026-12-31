@@ -178,11 +178,11 @@ export function QuotaRequests() {
                   </button>
                   <button
                     className="linklike small"
-                    aria-label={`reject ${r.name} for ${r.subject}`}
+                    aria-label={`Reject ${r.name} for ${r.subject}`}
                     disabled={busy === r.id}
                     onClick={() => void decide(r, false)}
                   >
-                    reject
+                    Reject
                   </button>
                 </div>
               ) : null,
@@ -224,11 +224,11 @@ export function QuotaRequests() {
               mayDecide ? (
                 <button
                   className="linklike small"
-                  aria-label={`revoke ${o.name} for ${o.subject}`}
+                  aria-label={`Revoke ${o.name} for ${o.subject}`}
                   disabled={busy === o.subject + o.name}
                   onClick={() => void revoke(o)}
                 >
-                  revoke
+                  Revoke
                 </button>
               ) : null,
           },

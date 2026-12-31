@@ -43,7 +43,16 @@ on its own, which is what "we need double for launch week" actually means.`,
 		Example: `  krk quota request --tier llm-tokens --twin t_7f2a --cap 5000000 --reason "launch week"
   krk quota request --tier llm-tokens --twin t_7f2a --cap 5000000 --reason "launch" --until 2026-09-01T00:00:00Z
   krk quota request --tier request --cap 600 --reason "bulk import"`,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(c *cobra.Command, _ []string) error {
+			if strings.TrimSpace(reason) == "" {
+				return fmt.Errorf(`--reason is empty; say why you need the raise, e.g. --reason "launch week"`)
+			}
+			if cap <= 0 {
+				return fmt.Errorf("--cap %d is not a limit; give the new ceiling, above 0, e.g. --cap 5000000", cap)
+			}
+			if err := refuseNegative("--window", window, "give a length of time, e.g. --window 1m, or leave it out to keep the current window"); err != nil {
+				return err
+			}
 			body := map[string]any{
 				"tier": tier, "twin": twin, "principal": principal,
 				"cap": cap, "reason": reason,
@@ -69,6 +78,7 @@ on its own, which is what "we need double for launch week" actually means.`,
 				return fmt.Errorf("request a %s limit of %d: %s\n`krk quota config` shows the limits in force, and `krk quota requests list --mine` what you have already asked for", tier, cap, refusal(data, status))
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "%s limit of %d requested; nothing changes until somebody approves it, check its state with: krk quota requests list --mine", tier, cap)
 			return nil
 		},
 	}
@@ -109,6 +119,11 @@ func quotaRequestsListCmd() *cobra.Command {
 		Example: `  krk quota requests list --status pending
   krk quota requests list --mine`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			switch status {
+			case "", "pending", "approved", "rejected":
+			default:
+				return fmt.Errorf("invalid --status %q: use pending, approved or rejected, e.g. `krk quota requests list --status pending`", status)
+			}
 			q := url.Values{}
 			if status != "" {
 				q.Set("status", status)
@@ -165,7 +180,7 @@ limit stays as it is.`
 
 <request-id> is a qr_... ID from "krk quota requests list --status pending".`,
 		Example: example,
-		Args:    cobra.ExactArgs(1),
+		Args:    idArgs(1, "request ID", "krk quota requests list --status pending"),
 		RunE: func(c *cobra.Command, args []string) error {
 			data, status, err := api.Post("/quota/requests/"+args[0]+"/decide", map[string]any{
 				"approve": verb == "approve",

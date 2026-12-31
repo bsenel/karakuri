@@ -14,6 +14,12 @@ import type { Criterion, LoopStatus, Objective, SSEEvent } from '@/api/types';
 // status pill can poll for the latest weighted score and iteration count.
 export function ObjectiveDetailPage() {
   const { id = '' } = useParams();
+  // Keyed by the ID: the router reuses this page from one objective to the
+  // next, and the old one's events, loop and late answers must not follow.
+  return <ObjectiveDetail key={id} id={id} />;
+}
+
+function ObjectiveDetail({ id }: { id: string }) {
   const [obj, setObj] = useState<Objective | null>(null);
   const [status, setStatus] = useState<LoopStatus | null>(null);
   const [events, setEvents] = useState<SSEEvent[]>([]);
@@ -75,12 +81,18 @@ export function ObjectiveDetailPage() {
   }, [loopID]);
 
   // Stops the running loop with the operator's reason, then reads its status
-  // at once rather than waiting for the next poll (Phase 37 step 6). An error
-  // propagates to the dialog, which shows it and stays open.
+  // at once rather than waiting for the next poll (Phase 37 step 6). A failed
+  // stop propagates to the dialog, which shows it and stays open. A failed read
+  // does not: the stop is recorded, and in the dialog it would read as a stop
+  // that failed.
   const stopLoop = async (reason: string) => {
     if (!loopID) return;
     await api.post(`/loops/${loopID}/stop`, { reason });
-    setStatus(await api.get<LoopStatus>(`/loops/${loopID}/status`));
+    // Not awaited, so a slow read does not hold the dialog open either.
+    void api.get<LoopStatus>(`/loops/${loopID}/status`).then(
+      (s) => { setStatus(s); setStatusErr(null); },
+      (e) => setStatusErr(describe(e)),
+    );
   };
 
   const ended = !!status && (status.completed || !!status.stopped);
@@ -174,7 +186,16 @@ export function ObjectiveDetailPage() {
           Live updates are disconnected. Reconnecting; the timeline may be missing recent steps.
         </p>
       )}
-      <div ref={eventsBoxRef} className="timeline" style={{ maxHeight: 480, overflowY: 'auto' }}>
+      {/* It scrolls on its own, so it takes focus: the keyboard can then scroll
+          it, and the name says what has been reached. */}
+      <div
+        ref={eventsBoxRef}
+        role="region"
+        aria-label="Loop timeline"
+        tabIndex={0}
+        className="timeline"
+        style={{ maxHeight: 480, overflowY: 'auto' }}
+      >
         {/* Before any loop runs, "waiting" reads as if something were already
             on its way; say what makes the timeline fill instead. */}
         {events.length === 0 && (

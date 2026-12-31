@@ -129,6 +129,12 @@ type ActionResult struct {
 	// the bounds it declared, such as a push to a ref it never named (Phase 40
 	// step 3). Typed so the loop never has to read it out of Error's text.
 	BoundsViolation *BoundsViolation
+
+	// OutcomeUnknown is set when a write's request may have been sent and the
+	// call ended by deadline or cancellation, so whether it happened is not
+	// known (Phase 55 step 2). Success is false whenever it is set, so an
+	// unknown outcome never counts as success.
+	OutcomeUnknown bool
 }
 
 // BoundsViolation is what an action did outside its declared bounds. Refs

@@ -159,6 +159,16 @@ describe('ObjectiveDetailPage', () => {
     await waitFor(() => expect(screen.getByText('Waiting for events…')).toBeInTheDocument());
     expect(screen.queryByText(/No events yet/)).not.toBeInTheDocument();
   });
+
+  it('names the scrolling timeline and lets the keyboard reach it', async () => {
+    get.mockResolvedValue(objective);
+
+    renderPage();
+    const timeline = await screen.findByRole('region', { name: 'Loop timeline' });
+    expect(timeline).toHaveAttribute('tabindex', '0');
+    timeline.focus();
+    expect(timeline).toHaveFocus();
+  });
 });
 
 // Phase 41 step 6: the success criteria panel shows what verify settled about

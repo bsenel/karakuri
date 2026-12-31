@@ -76,6 +76,20 @@ describe('describe(outcome)', () => {
     expect(e).not.toContain('failed');
   });
 
+  it('says what was decided on an escalation and whether the pass converged', () => {
+    const decided = { loop_id: 'l1', escalated: true, escalated_at: '2026-03-04T12:00:01Z' };
+    expect(describeOutcome(outcome({ ...decided, decision: 'approve', converged: true })))
+      .toBe('escalated — decided approve, converged');
+    expect(describeOutcome(outcome({ ...decided, decision: 'reject' })))
+      .toBe('escalated — decided reject, did not converge');
+  });
+
+  it('does not say a settled escalation with no decision is still waiting', () => {
+    const settled = { loop_id: 'l1', escalated: true, escalated_at: '2026-03-04T12:00:01Z' };
+    expect(describeOutcome(outcome({ ...settled, converged: true }))).toBe('escalated — converged');
+    expect(describeOutcome(outcome(settled))).toBe('escalated — did not converge');
+  });
+
   it('shows the error when there is one', () => {
     expect(describeOutcome(outcome({ loop_id: 'l1', error: 'adapter unreachable' })))
       .toBe('failed: adapter unreachable');

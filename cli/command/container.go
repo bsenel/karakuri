@@ -375,6 +375,10 @@ func projectRemoveCmd() *cobra.Command {
 // to be recomputed either way — so the current membership is read first and the
 // change applied to it here.
 func setTwinContainers(c *cobra.Command, project, twin string, add bool) error {
+	// MarkFlagRequired only checks that --twin was given, not that it names one.
+	if strings.TrimSpace(twin) == "" {
+		return fmt.Errorf("--twin is empty; give the twin ID, as shown by 'krk twin list'")
+	}
 	projectID, err := resolveContainer("project", project, "")
 	if err != nil {
 		return err

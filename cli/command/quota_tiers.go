@@ -44,12 +44,21 @@ should be allowed to arrive at once. The others are daily caps: give them --cap.
 		Example: `  krk quota set --tier llm-tokens --cap 5000000 --reason "team grew to twelve"
   krk quota set --tier request --per-minute 120 --burst 40 --reason "the SPA polls"
   krk quota set --tier capability --cap 2000 --reason "the nightly sweep needs headroom"`,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(c *cobra.Command, _ []string) error {
+			if strings.TrimSpace(reason) == "" {
+				return fmt.Errorf(`--reason is empty; say why you are changing the limit, e.g. --reason "team grew to twelve"`)
+			}
 			body := map[string]any{"reason": reason}
 			switch tier {
 			case "request":
 				if perMinute <= 0 {
 					return fmt.Errorf("--tier request is a rate; give it --per-minute, e.g. `krk quota set --tier request --per-minute 120 --burst 40 --reason %q`", reason)
+				}
+				if c.Flags().Changed("cap") {
+					return fmt.Errorf("--cap belongs to the daily tiers; for --tier request, --burst says how many may arrive at once, e.g. `krk quota set --tier request --per-minute %d --burst 40 --reason %q`", perMinute, reason)
+				}
+				if err := refuseNegative("--burst", burst, "give how many may arrive at once, e.g. --burst 40, or leave it out to use --per-minute"); err != nil {
+					return err
 				}
 				// Cap is the bucket's capacity and rate is the sustained
 				// refill, which is what "sixty a minute tolerating twenty at
@@ -81,6 +90,7 @@ should be allowed to arrive at once. The others are daily caps: give them --cap.
 				return fmt.Errorf("set limit for tier %s: %s\n`krk quota tiers` shows the limits stored now", tier, refusal(data, status))
 			}
 			client.PrintOutput(data, output)
+			saySucceeded(c, status, "limit for tier %s stored; see what is in force with: krk quota config", tier)
 			return nil
 		},
 	}
@@ -102,7 +112,7 @@ func quotaUnsetCmd() *cobra.Command {
 the next resolution — under a minute, and immediately on the server that handled
 this command.`,
 		Example: `  krk quota unset llm-tokens`,
-		Args:    cobra.ExactArgs(1),
+		Args:    idArgs(1, "tier", "krk quota tiers"),
 		RunE: func(c *cobra.Command, args []string) error {
 			tier := strings.TrimSpace(args[0])
 			data, status, err := api.Delete("/quota/tiers/" + tier)
