@@ -5704,6 +5704,8 @@ components:
           type: string
         objective_id:
           type: string
+        head_moved:
+          type: boolean
         outcome_unknown:
           type: boolean
         payload_json:

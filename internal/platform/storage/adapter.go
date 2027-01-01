@@ -125,6 +125,9 @@ type ToolEvent struct {
 	// OutcomeUnknown is set when the call was cut and its write may or may not
 	// have happened (Phase 55).
 	OutcomeUnknown bool `json:"outcome_unknown,omitempty"`
+	// HeadMoved is set when the call was refused only because the head it was
+	// made for had moved (EB-029).
+	HeadMoved bool `json:"head_moved,omitempty"`
 	// What produced the decision this row records (Phase 31). Provider and
 	// Model are those of the call that drafted the plan, both empty when no
 	// model did; TemplateID is the template the objective was created from;

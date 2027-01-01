@@ -106,16 +106,22 @@ func useRealLoop(t *testing.T, f *fixture) *realLoops {
 // useRealLoopPlanning is useRealLoop with the planner the test gives.
 func useRealLoopPlanning(t *testing.T, f *fixture, planner llm.ProviderAdapter) *realLoops {
 	t.Helper()
+	return useRealLoopIn(t, f, planner, environment.Factory{
+		EnvID: "test.env.ok", Domain: "test",
+		Serves: []capability.CapabilityID{"test.act.ok"},
+		Build:  func(environment.BuildContext) (environment.Environment, error) { return okEnv{}, nil },
+	})
+}
+
+// useRealLoopIn is useRealLoopPlanning with the environment the test gives.
+func useRealLoopIn(t *testing.T, f *fixture, planner llm.ProviderAdapter, factory environment.Factory) *realLoops {
+	t.Helper()
 	hub := event.NewHub()
 	otel := observability.NewOTel(nil)
 	providers := llm.NewRegistry(nil)
 	providers.Register(planner)
 	envReg := environment.NewRegistry()
-	if err := envReg.Register(environment.Factory{
-		EnvID: "test.env.ok", Domain: "test",
-		Serves: []capability.CapabilityID{"test.act.ok"},
-		Build:  func(environment.BuildContext) (environment.Environment, error) { return okEnv{}, nil },
-	}); err != nil {
+	if err := envReg.Register(factory); err != nil {
 		t.Fatalf("register: %v", err)
 	}
 	svc := featureloop.NewService(f.store, platformagent.NewFactory(providers, hub, otel, nil), nil, envReg,

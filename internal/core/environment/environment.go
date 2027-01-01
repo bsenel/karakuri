@@ -135,6 +135,10 @@ type ActionResult struct {
 	// known (Phase 55 step 2). Success is false whenever it is set, so an
 	// unknown outcome never counts as success.
 	OutcomeUnknown bool
+
+	// HeadMoved is set when a write was refused only because the commit it was
+	// made for is no longer the head of what it writes to (EB-029).
+	HeadMoved bool
 }
 
 // BoundsViolation is what an action did outside its declared bounds. Refs
