@@ -498,9 +498,7 @@ func (s *Service) reconcileNow(
 		if b.Attempts >= limit {
 			handed = handOverSpent(st, b, outcome.EndedAt) || handed
 			if !st.Paused {
-				// The objective itself as subject is no one item the stream
-				// could go on without.
-				if b.Subject != string(obj.ID) && mayHaveOtherWork(tmpl, fp) {
+				if namesOneItem(b.Kind) && mayHaveOtherWork(tmpl, fp) {
 					s.setAside(ctx, st, obj, attempted)
 				} else {
 					s.stopOnBlocker(ctx, st, obj, b)

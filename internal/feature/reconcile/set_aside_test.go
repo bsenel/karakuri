@@ -1,24 +1,29 @@
 package reconcile
 
 // Phase 40 step 14d, rule 1, "Set aside, not stopped": when the attempts on a
-// blocker are spent it is handed over as in step 14c, and the stream is paused
+// blocker are spent it is handed over as in step 14c. A blocker whose subject
+// names one item (unmergeable_pr, pushed_refs_violation) then pauses the stream
 // only when it has no other work. Whether it has is read from the has_work of
 // the one environment the template declares as its WorkEnvironment: working, or
 // blind (unknown is not nothing), sets the blocker aside and keeps the stream
 // going; idle, or no declaration, pauses it as before. A set-aside blocker is
-// never briefed, tried or handed over again.
+// never briefed, tried or handed over again. A verify_failed blocker's subject
+// is a criterion every item shares, so it is never set aside.
 //
 // In these tests "ticket" is the declared work environment and "inbox" another
 // one the stream observes.
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	coreloop "github.com/bsenel/karakuri/internal/core/loop"
 	"github.com/bsenel/karakuri/internal/core/objective"
 	"github.com/bsenel/karakuri/internal/core/reconcile"
+	"github.com/bsenel/karakuri/internal/platform/storage"
 )
 
 const (
@@ -26,6 +31,8 @@ const (
 	otherEnv     = "inbox"
 	twoAttempts  = 2
 	spentSubject = "tests-pass"
+	itemBranch   = "karakuri/phase-90-a"
+	nextBranch   = "karakuri/phase-90-b"
 )
 
 // workTemplate is a stream that declares workEnv and two attempts per blocker.
@@ -36,17 +43,41 @@ func workTemplate() objective.Template {
 	}
 }
 
-// workStream is a stream built from tmpl whose fix never clears the signal,
-// observing the git ref, the work environment and another one.
+// workStream is a stream built from tmpl whose branch no fix makes mergeable,
+// observing the git ref, the work environment and another one. Its breaker and
+// stall limits are out of the way.
 func workStream(t *testing.T, tmpl objective.Template) (*fixture, objective.Objective, *requestLog) {
 	t.Helper()
-	f, obj := handoverStream(t, tmpl, 50)
+	f, obj, log := defaultLimitStream(t, tmpl)
+	f.svc.cfg.BreakerFailures = 50
 	f.svc.cfg.StallReconciles = 50
+	return f, obj, log
+}
+
+// defaultLimitStream is workStream with the service's default limits.
+func defaultLimitStream(t *testing.T, tmpl objective.Template) (*fixture, objective.Objective, *requestLog) {
+	t.Helper()
+	f, obj := handoverStream(t, tmpl, 0)
 	f.use(t, map[string]string{"git": "aaa", workEnv: "t1", otherEnv: "i1"})
 	log := &requestLog{fakeLoop: f.loops}
 	f.svc.loops = log
-	f.fixNeverClears()
+	f.neverMerges(itemBranch)
 	return f, obj, log
+}
+
+// neverMerges lists these branches as unmergeable, with passes that name a
+// diagnosis and a remedy and end failed without making them mergeable.
+func (f *fixture) neverMerges(branches ...string) {
+	f.listUnmergeable(branches...)
+	f.failVerify()
+	f.loops.remedy = verifyRemedy
+	f.loops.diagnosis = neverClearsDiagnosis
+}
+
+// merges is a pass after which no branch is listed as unmergeable.
+func (f *fixture) merges() {
+	f.listUnmergeable()
+	f.verifyGreen()
 }
 
 // hasWork sets what an environment's snapshot says about work.
@@ -89,7 +120,7 @@ func wantPaused(t *testing.T, f *fixture, obj objective.Objective) {
 
 func wantSetAside(t *testing.T, f *fixture, obj objective.Objective, subject string) {
 	t.Helper()
-	b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerVerifyFailed, subject)
+	b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, subject)
 	if b.SetAsideAt == nil {
 		t.Fatalf("blocker on %q is not set aside: %+v", subject, b)
 	}
@@ -101,9 +132,9 @@ func TestASpentBlockerIsSetAsideWhileTheStreamHasOtherWork(t *testing.T) {
 	spendAttempts(t, f, obj)
 
 	wantRunning(t, f, obj)
-	wantSetAside(t, f, obj, spentSubject)
-	if hs := handoversOf(t, f, obj); len(hs) != 1 || hs[0].Subject != spentSubject || hs[0].Reason != reconcile.HandoverAttemptsSpent {
-		t.Fatalf("handovers = %+v, want one, attempts spent on %s", hs, spentSubject)
+	wantSetAside(t, f, obj, itemBranch)
+	if hs := handoversOf(t, f, obj); len(hs) != 1 || hs[0].Subject != itemBranch || hs[0].Reason != reconcile.HandoverAttemptsSpent {
+		t.Fatalf("handovers = %+v, want one, attempts spent on %s", hs, itemBranch)
 	}
 
 	runs := f.loops.count()
@@ -116,7 +147,7 @@ func TestASpentBlockerIsSetAsideWhileTheStreamHasOtherWork(t *testing.T) {
 		t.Errorf("a set-aside blocker was briefed again: %+v", u)
 	}
 	wantRunning(t, f, obj)
-	if b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerVerifyFailed, spentSubject); b.Attempts != twoAttempts {
+	if b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, itemBranch); b.Attempts != twoAttempts {
 		t.Errorf("attempts = %d on a set-aside blocker, want %d", b.Attempts, twoAttempts)
 	}
 	if hs := handoversOf(t, f, obj); len(hs) != 1 || len(hs[0].Attempts) != twoAttempts {
@@ -132,7 +163,7 @@ func TestABlindWorkEnvironmentSetsTheBlockerAside(t *testing.T) {
 	spendAttempts(t, f, obj)
 
 	wantRunning(t, f, obj)
-	wantSetAside(t, f, obj, spentSubject)
+	wantSetAside(t, f, obj, itemBranch)
 }
 
 func TestASpentBlockerStopsAStreamWithNoOtherWork(t *testing.T) {
@@ -194,36 +225,25 @@ func TestAnEscalatedPassDoesNotStopTheStreamOnASetAsideBlocker(t *testing.T) {
 	wantRunning(t, f, obj)
 }
 
-// A criterion's blocker stays listed until it is met, so a pass that did not
-// raise it again says nothing about it and does not stop the stream.
-func TestAPassThatDidNotRaiseTheSetAsideBlockerDoesNotStopTheStream(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		pass func(*fakeLoop)
-	}{
-		{"the pass errored", func(l *fakeLoop) { l.outcome = coreloop.RunErrored }},
-		{"the criterion was inconclusive", func(l *fakeLoop) {
-			l.criteria = []objective.Criterion{{ID: spentSubject, State: objective.CriterionInconclusive}}
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f, obj, _ := workStream(t, workTemplate())
-			f.hasWork(workEnv, true)
-			spendAttempts(t, f, obj)
-			wantSetAside(t, f, obj, spentSubject)
+// A criterion's ID is shared by every item, so setting it aside would suppress
+// the next item's repair: a spent verify_failed blocker stops the stream.
+func TestASpentCriterionStopsTheStreamWithOtherWorkAndIsNeverMarked(t *testing.T) {
+	f, obj, log := workStream(t, workTemplate())
+	f.listUnmergeable()
+	f.hasWork(workEnv, true)
+	f.fixNeverClears()
+	spendAttempts(t, f, obj)
 
-			f.hasWork(workEnv, false)
-			tc.pass(f.loops)
-			f.again(t, obj.ID)
-
-			wantRunning(t, f, obj)
-			wantSetAside(t, f, obj, spentSubject)
-
-			f.loops.outcome = ""
-			f.fixNeverClears()
-			f.again(t, obj.ID)
-			wantPaused(t, f, obj)
-		})
+	wantPaused(t, f, obj)
+	st := f.state(t, obj.ID)
+	if b := blockerOn(t, st, reconcile.BlockerVerifyFailed, spentSubject); b.SetAsideAt != nil {
+		t.Errorf("a criterion was set aside: %+v", b)
+	}
+	if !strings.Contains(st.PausedReason, neverClearsDiagnosis) {
+		t.Errorf("paused reason = %q, want the blocker's diagnosis", st.PausedReason)
+	}
+	if got := log.last(t).SetAside; len(got) != 0 {
+		t.Errorf("a pass was told a criterion is set aside: %+v", got)
 	}
 }
 
@@ -231,21 +251,21 @@ func TestASetAsideBlockerThatClearsAndComesBackStartsFresh(t *testing.T) {
 	f, obj, log := workStream(t, workTemplate())
 	f.hasWork(workEnv, true)
 	spendAttempts(t, f, obj)
-	wantSetAside(t, f, obj, spentSubject)
+	wantSetAside(t, f, obj, itemBranch)
 
-	f.verifyGreen(spentSubject)
+	f.merges()
 	f.again(t, obj.ID)
 	wantBlockers(t, f.state(t, obj.ID))
 
-	f.fixNeverClears()
+	f.neverMerges(itemBranch)
 	f.again(t, obj.ID)
-	b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerVerifyFailed, spentSubject)
+	b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, itemBranch)
 	if b.SetAsideAt != nil || b.Attempts != 0 {
 		t.Fatalf("the blocker came back as %+v, want no mark and no attempts", b)
 	}
 	f.again(t, obj.ID)
-	if u := log.last(t).Unblock; u == nil || u.Subject != spentSubject {
-		t.Errorf("brief = %+v, want a new one for %s", u, spentSubject)
+	if u := log.last(t).Unblock; u == nil || u.Subject != itemBranch {
+		t.Errorf("brief = %+v, want a new one for %s", u, itemBranch)
 	}
 }
 
@@ -253,19 +273,136 @@ func TestAnotherBlockerIsBriefedWhileTheFirstIsSetAside(t *testing.T) {
 	f, obj, log := workStream(t, workTemplate())
 	f.hasWork(workEnv, true)
 	spendAttempts(t, f, obj)
-	wantSetAside(t, f, obj, spentSubject)
+	wantSetAside(t, f, obj, itemBranch)
 
-	f.failVerify(spentSubject, "lint")
-	f.again(t, obj.ID) // raises lint
+	f.neverMerges(itemBranch, nextBranch)
+	f.again(t, obj.ID) // raises the second
 	f.again(t, obj.ID)
 	// The set-aside blocker has the higher count and is still not chosen.
-	if u := log.last(t).Unblock; u == nil || u.Subject != "lint" {
-		t.Fatalf("brief = %+v, want one for lint", u)
+	if u := log.last(t).Unblock; u == nil || u.Subject != nextBranch {
+		t.Fatalf("brief = %+v, want one for %s", u, nextBranch)
 	}
 	f.again(t, obj.ID)
 
 	wantRunning(t, f, obj)
-	wantSetAside(t, f, obj, "lint")
+	wantSetAside(t, f, obj, nextBranch)
+}
+
+// The second item's branch and check are its own: the first item's mark covers
+// neither.
+func TestTheNextItemGetsItsOwnAttemptsAndHandover(t *testing.T) {
+	f, obj, log := workStream(t, workTemplate())
+	f.hasWork(workEnv, true)
+	spendAttempts(t, f, obj)
+	wantSetAside(t, f, obj, itemBranch)
+
+	f.neverMerges(itemBranch, nextBranch)
+	f.failVerify("ci")
+	f.again(t, obj.ID) // raises the second branch and ci
+	for range twoAttempts {
+		f.again(t, obj.ID)
+		if u := log.last(t).Unblock; u == nil || u.Subject != nextBranch {
+			t.Fatalf("brief = %+v, want one for %s", u, nextBranch)
+		}
+	}
+	wantSetAside(t, f, obj, nextBranch)
+	if b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, nextBranch); b.Attempts != twoAttempts {
+		t.Errorf("attempts on %s = %d, want its own %d", nextBranch, b.Attempts, twoAttempts)
+	}
+	if h := handoversOf(t, f, obj); len(h) != 1 || h[0].Subject != nextBranch || len(h[0].Attempts) != 2*twoAttempts {
+		t.Errorf("handovers = %+v, want the unmergeable_pr one on %s with both items' attempts", h, nextBranch)
+	}
+
+	for range twoAttempts {
+		f.again(t, obj.ID)
+		if u := log.last(t).Unblock; u == nil || u.Subject != "ci" {
+			t.Fatalf("brief = %+v, want one for ci", u)
+		}
+	}
+	wantPaused(t, f, obj)
+	if b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerVerifyFailed, "ci"); b.SetAsideAt != nil || b.Attempts != twoAttempts {
+		t.Errorf("ci = %+v, want its own %d attempts and no mark", b, twoAttempts)
+	}
+	hs := handoversOf(t, f, obj)
+	if len(hs) != 2 || hs[1].Subject != "ci" || len(hs[1].Attempts) != twoAttempts {
+		t.Errorf("handovers = %+v, want a second one on ci with its own attempts", hs)
+	}
+}
+
+// The failed passes counted until a set-aside were spent on that item.
+func TestASetAsideStartsTheBreakerCountAfresh(t *testing.T) {
+	f, obj, _ := defaultLimitStream(t, workTemplate())
+	f.hasWork(workEnv, true)
+	spendAttempts(t, f, obj) // the raising pass is a failed one
+	wantSetAside(t, f, obj, itemBranch)
+
+	for range f.svc.cfg.BreakerFailures - 1 {
+		f.again(t, obj.ID)
+	}
+	wantRunning(t, f, obj)
+
+	f.again(t, obj.ID)
+	if st := f.state(t, obj.ID); !st.Paused || st.ConsecutiveFailures != f.svc.cfg.BreakerFailures {
+		t.Errorf("paused = %t after %d consecutive failures, want the breaker at %d",
+			st.Paused, st.ConsecutiveFailures, f.svc.cfg.BreakerFailures)
+	}
+}
+
+// So were the passes that did not improve the score.
+func TestASetAsideStartsTheScoreStreakAfresh(t *testing.T) {
+	f, obj, _ := defaultLimitStream(t, workTemplate())
+	f.hasWork(workEnv, true)
+	// A pass that ends without failing and without converging is flat.
+	f.loops.status = objective.StatusCompleted
+	for range twoAttempts {
+		f.again(t, obj.ID)
+	}
+	f.failVerify() // the last attempt ends by name, which moves no counter
+	f.again(t, obj.ID)
+	wantSetAside(t, f, obj, itemBranch)
+
+	f.loops.status = objective.StatusCompleted
+	for range f.svc.cfg.StallReconciles - 1 {
+		f.again(t, obj.ID)
+	}
+	wantRunning(t, f, obj)
+
+	f.again(t, obj.ID)
+	if st := f.state(t, obj.ID); !st.Paused || st.ScoreStreak != f.svc.cfg.StallReconciles {
+		t.Errorf("paused = %t with score_streak = %d, want the stall detector at %d",
+			st.Paused, st.ScoreStreak, f.svc.cfg.StallReconciles)
+	}
+}
+
+func TestSettingABlockerAsideWritesOneAuditRow(t *testing.T) {
+	f, obj, _ := workStream(t, workTemplate())
+	f.hasWork(workEnv, true)
+	spendAttempts(t, f, obj)
+	f.again(t, obj.ID)
+
+	rows, err := f.store.ListToolEvents(context.Background(), storage.ToolEventFilter{
+		ObjectiveID: string(obj.ID), Kind: storage.ToolEventSetAside,
+	})
+	if err != nil {
+		t.Fatalf("list audit rows: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("set_aside rows = %+v, want one", rows)
+	}
+	var got struct {
+		Kind      string `json:"kind"`
+		Subject   string `json:"subject"`
+		Attempts  int    `json:"attempts"`
+		Diagnosis string `json:"diagnosis"`
+	}
+	if err := json.Unmarshal([]byte(rows[0].PayloadJSON), &got); err != nil {
+		t.Fatalf("payload %q: %v", rows[0].PayloadJSON, err)
+	}
+	if got.Kind != string(reconcile.BlockerUnmergeable) || got.Subject != itemBranch ||
+		got.Attempts != twoAttempts || got.Diagnosis != neverClearsDiagnosis {
+		t.Errorf("payload = %+v, want %s on %s, %d attempts, %q",
+			got, reconcile.BlockerUnmergeable, itemBranch, twoAttempts, neverClearsDiagnosis)
+	}
 }
 
 // A plan_error, a plan_refused and a no_progress blocker have the objective
@@ -283,6 +420,7 @@ func TestABlockerOnTheObjectiveItselfStillStopsTheStream(t *testing.T) {
 		t.Run(string(tc.kind), func(t *testing.T) {
 			f, obj, _ := workStream(t, workTemplate())
 			f.hasWork(workEnv, true)
+			f.listUnmergeable()
 			f.failVerify() // a failed pass with no criterion unmet
 			f.loops.failure = "the pass failed"
 			tc.fail(f.loops)
@@ -303,7 +441,7 @@ func TestResumeClearsTheSetAsideMark(t *testing.T) {
 	f, obj, log := workStream(t, workTemplate())
 	f.hasWork(workEnv, true)
 	spendAttempts(t, f, obj)
-	wantSetAside(t, f, obj, spentSubject)
+	wantSetAside(t, f, obj, itemBranch)
 
 	if err := f.svc.Pause(context.Background(), obj.ID, "owner", "looking"); err != nil {
 		t.Fatalf("pause: %v", err)
@@ -312,13 +450,13 @@ func TestResumeClearsTheSetAsideMark(t *testing.T) {
 		t.Fatalf("resume: %v", err)
 	}
 
-	b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerVerifyFailed, spentSubject)
+	b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, itemBranch)
 	if b.SetAsideAt != nil || b.Attempts != 0 {
 		t.Fatalf("after resume the blocker is %+v, want no mark and fresh attempts", b)
 	}
 	f.again(t, obj.ID)
-	if u := log.last(t).Unblock; u == nil || u.Subject != spentSubject {
-		t.Errorf("brief = %+v, want one for %s", u, spentSubject)
+	if u := log.last(t).Unblock; u == nil || u.Subject != itemBranch {
+		t.Errorf("brief = %+v, want one for %s", u, itemBranch)
 	}
 }
 
@@ -327,14 +465,14 @@ func TestTheSetAsideMarkSurvivesASaveAndARead(t *testing.T) {
 	at := time.Date(2026, 3, 4, 13, 0, 0, 0, time.UTC)
 	st := f.state(t, obj.ID)
 	st.Blockers = []reconcile.Blocker{{
-		Kind: reconcile.BlockerVerifyFailed, Subject: spentSubject, Count: 3,
+		Kind: reconcile.BlockerUnmergeable, Subject: itemBranch, Count: 3,
 		SetAsideAt: &at, FirstSeen: at, LastSeen: at,
 	}}
 	if err := f.store.SaveReconcileState(context.Background(), st); err != nil {
 		t.Fatalf("save state: %v", err)
 	}
 
-	got := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerVerifyFailed, spentSubject).SetAsideAt
+	got := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, itemBranch).SetAsideAt
 	if got == nil || !got.Equal(at) {
 		t.Errorf("set_aside_at = %v, want %v", got, at)
 	}
@@ -348,7 +486,7 @@ func TestEveryPassCarriesWhatIsSetAside(t *testing.T) {
 	if got := log.last(t).SetAside; len(got) != 0 {
 		t.Fatalf("a pass before the blocker was set aside carries %+v", got)
 	}
-	marked := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerVerifyFailed, spentSubject).SetAsideAt
+	marked := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, itemBranch).SetAsideAt
 	if marked == nil {
 		t.Fatal("the blocker is not set aside")
 	}
@@ -356,14 +494,14 @@ func TestEveryPassCarriesWhatIsSetAside(t *testing.T) {
 	for range 2 {
 		f.again(t, obj.ID)
 		got := log.last(t).SetAside
-		if len(got) != 1 || got[0].Kind != string(reconcile.BlockerVerifyFailed) ||
-			got[0].Subject != spentSubject || !got[0].At.Equal(*marked) {
+		if len(got) != 1 || got[0].Kind != string(reconcile.BlockerUnmergeable) ||
+			got[0].Subject != itemBranch || !got[0].At.Equal(*marked) {
 			t.Fatalf("set aside on the request = %+v, want %s on %s at %s",
-				got, reconcile.BlockerVerifyFailed, spentSubject, marked)
+				got, reconcile.BlockerUnmergeable, itemBranch, marked)
 		}
 	}
 
-	f.verifyGreen(spentSubject)
+	f.merges()
 	f.again(t, obj.ID) // reads it cleared
 	f.again(t, obj.ID)
 	if got := log.last(t).SetAside; len(got) != 0 {

@@ -26,8 +26,9 @@ type Template struct {
 	BlockerRemedies map[string]string `json:"blocker_remedies,omitempty"`
 	// BlockerAttempts is how many failed diagnose-and-fix passes on the same
 	// blocker the stream makes before it hands the blocker to the backlog (Phase
-	// 40 step 14c) and then stops, or sets it aside where WorkEnvironment says
-	// there may be other work (step 14d); 0 means DefaultBlockerAttempts.
+	// 40 step 14c) and then stops, or, for a blocker naming one item, sets it
+	// aside where WorkEnvironment says there may be other work (step 14d); 0
+	// means DefaultBlockerAttempts.
 	BlockerAttempts int `json:"blocker_attempts,omitempty"`
 	// BlockerRecurrenceWindow is the Go duration inside which a blocker cleared
 	// for the second time on the same subject (any subject for
@@ -37,7 +38,8 @@ type Template struct {
 	// WorkEnvironment is the ID of the environment whose has_work says whether
 	// this stream has other work (Phase 40 step 14d). A stream may observe
 	// environments that report other streams' work, so only this one counts.
-	// Empty means the stream cannot tell, and stops on a spent blocker.
+	// Empty means the stream cannot tell, and stops on a spent blocker, as it
+	// does on one whose subject names no one item (verify_failed among them).
 	WorkEnvironment string `json:"work_environment,omitempty"`
 	// TakesHandovers says that streams built from this template file what
 	// other streams hand over (Phase 40 step 14d).

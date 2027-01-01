@@ -34,9 +34,10 @@ type Blocker struct {
 	Tried []Attempt `json:"tried,omitempty"`
 	// SetAsideAt is when the blocker's subject was set aside: its attempts were
 	// spent and handed over, and the stream went on with other work (Phase 40
-	// step 14d). Nil when it is not set aside. The mark goes with the blocker
-	// when it clears, when the stream is later stopped on it, and when a person
-	// resumes the stream.
+	// step 14d). Nil when it is not set aside. Only a blocker whose subject names
+	// one item (unmergeable_pr, pushed_refs_violation) is ever set aside. The
+	// mark goes with the blocker when it clears, when the stream is later stopped
+	// on it, and when a person resumes the stream.
 	SetAsideAt *time.Time `json:"set_aside_at,omitempty"`
 	FirstSeen  time.Time  `json:"first_seen"`
 	LastSeen   time.Time  `json:"last_seen"`
