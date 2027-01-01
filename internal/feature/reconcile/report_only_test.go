@@ -203,6 +203,113 @@ func TestTheBranchsOwnFailureIsBriefedBesideAReportOnlyOne(t *testing.T) {
 	wantReportedAside(t, f, obj, brokenRef)
 }
 
+// besideAReportOnlyRef is a stream with no other work, after the pass that
+// first saw brokenRef, report-only, and secondRef, failing on its own.
+func besideAReportOnlyRef(t *testing.T) (*fixture, objective.Objective, *requestLog) {
+	t.Helper()
+	f, obj, log := reportStream(t)
+	f.sensedWork(false, []string{brokenRef, secondRef}, onlyMains(brokenRef, mainJob))
+	f.again(t, obj.ID)
+	return f, obj, log
+}
+
+// Unmergeable refs are not "work", and one that can still be repaired is
+// something to go on with all the same.
+func TestAReportOnlyRefIsSetAsideWhileAnotherRefCanBeRepaired(t *testing.T) {
+	f, obj, log := besideAReportOnlyRef(t)
+
+	wantRunning(t, f, obj)
+	wantReportedAside(t, f, obj, brokenRef)
+
+	next(t, f, obj)
+	if u := log.last(t).Unblock; u == nil || u.Subject != secondRef {
+		t.Fatalf("brief = %+v, want one for %s", u, secondRef)
+	}
+	wantRunning(t, f, obj)
+
+	t.Run("the other ref is repaired", func(t *testing.T) {
+		f, obj, _ := besideAReportOnlyRef(t)
+		f.sensedWork(false, []string{brokenRef}, onlyMains(brokenRef, mainJob))
+		next(t, f, obj)
+
+		wantPaused(t, f, obj)
+		if got := f.state(t, obj.ID).PausedReason; !strings.Contains(got, mainJob) {
+			t.Errorf("paused reason = %q, want it to name %s", got, mainJob)
+		}
+	})
+	t.Run("the other ref's attempts are spent", func(t *testing.T) {
+		// f has made the first of workTemplate's two attempts on secondRef.
+		next(t, f, obj)
+
+		wantPaused(t, f, obj)
+		b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, secondRef)
+		if b.Attempts != twoAttempts || b.SetAsideAt != nil {
+			t.Errorf("blocker = %+v, want the stream stopped on it after %d attempts", b, twoAttempts)
+		}
+	})
+}
+
+// The same for a spent blocker: the stream is paused only when there is
+// nothing else it can do.
+func TestASpentRefIsSetAsideWhileAnotherRefCanBeRepaired(t *testing.T) {
+	f, obj, log := reportStream(t)
+	f.sensedWork(false, []string{brokenRef}, map[string][]string{})
+	f.again(t, obj.ID)
+	next(t, f, obj)
+
+	f.sensedWork(false, []string{brokenRef, secondRef}, map[string][]string{})
+	next(t, f, obj)
+
+	wantRunning(t, f, obj)
+	wantSetAside(t, f, obj, brokenRef)
+	next(t, f, obj)
+	if u := log.last(t).Unblock; u == nil || u.Subject != secondRef {
+		t.Errorf("brief = %+v, want one for %s", u, secondRef)
+	}
+}
+
+// A ref another objective answers for is nothing this stream can repair.
+func TestARefTheObjectiveDoesNotAnswerForKeepsNoStreamRunning(t *testing.T) {
+	f, obj, _ := reportStream(t)
+	other := declareStream(t, f, "other", "twin-1", "", "24h")
+	other.Refs = []string{secondRef}
+	if err := f.store.SaveObjective(context.Background(), other); err != nil {
+		t.Fatalf("save objective: %v", err)
+	}
+	f.sensedWork(false, []string{brokenRef, secondRef}, onlyMains(brokenRef, mainJob))
+
+	f.again(t, obj.ID)
+
+	wantPaused(t, f, obj)
+}
+
+// The planner is told a check of main is handed over, so it is, for a ref set
+// aside because its attempts were spent too. That ref keeps its own mark.
+func TestACheckOfMainIsHandedOverForASpentRefToo(t *testing.T) {
+	f, obj, _ := reportStream(t)
+	f.sensedWork(true, []string{brokenRef}, map[string][]string{})
+	f.again(t, obj.ID)
+	next(t, f, obj)
+	next(t, f, obj)
+	wantSetAside(t, f, obj, brokenRef)
+	spent := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, brokenRef)
+
+	f.sensedWork(true, []string{brokenRef}, onlyMains(brokenRef, mainJob))
+	next(t, f, obj)
+
+	hs := handoversOf(t, f, obj)
+	if len(hs) != 1 || hs[0].Reason != reconcile.HandoverAttemptsSpent {
+		t.Fatalf("handovers = %+v, want the spent one", hs)
+	}
+	if !slices.Equal(hs[0].Checks, []string{mainJob}) || !strings.Contains(hs[0].Diagnosis, mainJob) {
+		t.Errorf("handover checks = %v, diagnosis %q; want %s", hs[0].Checks, hs[0].Diagnosis, mainJob)
+	}
+	b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, brokenRef)
+	if len(b.FailsOnMain) != 0 || b.Attempts != spent.Attempts || b.SetAsideAt == nil || !b.SetAsideAt.Equal(*spent.SetAsideAt) {
+		t.Errorf("blocker = %+v, want it as it was: %+v", b, spent)
+	}
+}
+
 // reportWake is the handing stream of wakeStreams with a work environment, and
 // a filing stream that ran before anything was broken.
 func reportWake(t *testing.T) (*fixture, objective.Objective, objective.Objective) {
@@ -549,8 +656,8 @@ func TestACheckOfMainLeavesASpentHandoverItsSubject(t *testing.T) {
 	}, at)
 
 	handOverMainChecks(&st, reconcile.Blocker{
-		Kind: reconcile.BlockerUnmergeable, Subject: secondRef, FailsOnMain: []string{mainJob},
-	}, at.Add(time.Hour))
+		Kind: reconcile.BlockerUnmergeable, Subject: secondRef,
+	}, []string{mainJob}, at.Add(time.Hour))
 
 	h := st.Handovers[0]
 	if h.Subject != brokenRef || h.Reason != reconcile.HandoverAttemptsSpent {
