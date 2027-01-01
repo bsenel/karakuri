@@ -509,7 +509,7 @@ func (s *Service) reconcileNow(
 		}
 	}
 	if !escalated && outcome.Deferred == "" && !st.Paused {
-		s.stopOnSetAside(ctx, st, obj, tmpl, fp)
+		s.stopOnSetAside(ctx, st, obj, tmpl, fp, outcome.EndedAt)
 	}
 	s.keepConfirmedRemedy(ctx, st, def.ID, brief, final.Remedy)
 	err = s.finish(ctx, st, obj, cadence, outcome, &fp)

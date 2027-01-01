@@ -12,6 +12,7 @@ package report
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -274,15 +275,11 @@ func withBlockers(blocks []digest.Block, blockers []reconcile.Blocker, handovers
 			// since name another subject.
 			block.Reason = reconcile.SetAsideOn(reconcile.LastDiagnosis(b.Tried), b.Tried)
 		} else if h, ok := spentHandover(handovers, b); ok {
-			diagnosis := h.Diagnosis
-			if diagnosis == "" {
-				diagnosis = reconcile.LastDiagnosis(b.Tried)
+			diagnosis := reconcile.LastDiagnosis(b.Tried)
+			if diagnosis == "" && h.Subject == b.Subject {
+				diagnosis = h.Diagnosis
 			}
-			tried := b.Tried
-			if len(tried) == 0 {
-				tried = h.Attempts
-			}
-			block.Reason = reconcile.BlockedOn(diagnosis, tried)
+			block.Reason = reconcile.BlockedOn(diagnosis, b.Tried)
 		}
 		blocks = append(blocks, block)
 	}
@@ -296,10 +293,18 @@ func withBlockers(blocks []digest.Block, blockers []reconcile.Blocker, handovers
 }
 
 // spentHandover is the handover that says the stream spent its attempts on
-// this very blocker; a recurring kind, or another subject of it, is not.
+// this very blocker: its kind's, holding the blocker's own attempts. The
+// subject it names is the newest spent one, which may be another.
 func spentHandover(handovers []reconcile.Handover, b reconcile.Blocker) (reconcile.Handover, bool) {
 	for _, h := range handovers {
-		if h.Kind == b.Kind && h.Subject == b.Subject && h.Reason == reconcile.HandoverAttemptsSpent {
+		if h.Kind != b.Kind || h.Reason != reconcile.HandoverAttemptsSpent {
+			continue
+		}
+		if slices.ContainsFunc(h.Attempts, func(a reconcile.Attempt) bool {
+			return slices.ContainsFunc(b.Tried, func(own reconcile.Attempt) bool {
+				return own.LoopID == a.LoopID && own.At.Equal(a.At)
+			})
+		}) {
 			return h, true
 		}
 	}
