@@ -54,8 +54,7 @@ type Template struct {
 
 // PassAllowance is how much one pass may do toward a criterion that stays not
 // met while items wait: each successful action of one of Capabilities uses one
-// of Limit, and Verifier is what settles that criterion (EB-029). The
-// supervisor does not read it yet.
+// of Limit, and Verifier is what settles that criterion (EB-029).
 type PassAllowance struct {
 	Verifier     capability.CapabilityID   `json:"verifier"`
 	Capabilities []capability.CapabilityID `json:"capabilities"`
