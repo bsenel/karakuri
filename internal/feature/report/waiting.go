@@ -36,6 +36,10 @@ type StreamProposal struct {
 	Review string
 	// ReviewedHead reports whether that review was left at the current head.
 	ReviewedHead bool
+	// WaitingSince and WaitingReason are set on a draft that waits for a person
+	// (EB-027): since its newest commit, and for what. Both are zero otherwise.
+	WaitingSince  time.Time
+	WaitingReason string
 }
 
 // readProposals reads the twin's stream proposals once for the whole digest. No

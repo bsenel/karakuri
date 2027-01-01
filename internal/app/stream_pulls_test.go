@@ -15,16 +15,26 @@ import (
 	"github.com/bsenel/karakuri/internal/platform/tools/versioncontrol"
 )
 
-// forge answers the three reads the reader makes and nothing else; the
-// embedded interface is nil, so any other call would panic.
+// forge answers the reads the reader makes and nothing else; the embedded
+// interface is nil, so any other call would panic.
 type forge struct {
 	versioncontrol.VersionControlAdapter
 	active  bool
 	prs     []versioncontrol.PRSummary
 	reviews map[string][]versioncontrol.Review
 	err     error
+
+	checks                []versioncontrol.CheckRun
+	commits               []versioncontrol.Commit
+	checksErr, compareErr error
 }
 
+func (f forge) ListChecks(context.Context, string, string) ([]versioncontrol.CheckRun, error) {
+	return f.checks, f.checksErr
+}
+func (f forge) CompareCommits(context.Context, string, string, string) ([]versioncontrol.Commit, error) {
+	return f.commits, f.compareErr
+}
 func (f forge) Active() bool { return f.active }
 func (f forge) ListPRs(context.Context, string, time.Time) ([]versioncontrol.PRSummary, error) {
 	return f.prs, f.err
@@ -105,6 +115,58 @@ func TestStreamPullRequestsAreTaggedByStreamWithTheLatestReview(t *testing.T) {
 		if p.ObjectiveID != w.obj || p.Review != w.review || p.ReviewedHead != w.head || p.Draft != w.draft || p.State != "open" {
 			t.Errorf("#%d = %+v, want %+v", p.Number, p, w)
 		}
+	}
+}
+
+// waitingForge holds one stream draft with an open item, green, whose newest
+// commit was made at pushed.
+func waitingForge(pushed time.Time) forge {
+	return forge{
+		active: true,
+		prs: []versioncontrol.PRSummary{{
+			ID: "11", Number: 11, Title: "ux", HeadBranch: "karakuri/ux-copy", BaseBranch: "main",
+			HeadSHA: "u1", Draft: true, Body: "- [ ] the web label\n",
+		}},
+		checks: []versioncontrol.CheckRun{{
+			ID: 1, Name: "build", HeadSHA: "u1", Status: "completed", Conclusion: "success",
+		}},
+		commits: []versioncontrol.Commit{{SHA: "u1", Date: pushed}},
+	}
+}
+
+// EB-027: a draft that waits carries since when and for what to the digest.
+func TestStreamPullRequestsCarryAWaitingDraft(t *testing.T) {
+	pushed := time.Now().Add(-48 * time.Hour).UTC()
+	got, err := streamPullRequests{store: seedStreams(t), tools: registryWith(waitingForge(pushed))}.
+		StreamProposals(context.Background(), "twin-1")
+	if err != nil {
+		t.Fatalf("StreamProposals: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %+v, want the one draft", got)
+	}
+	if !got[0].WaitingSince.Equal(pushed) || got[0].WaitingReason != "the web label" {
+		t.Errorf("waiting since %s for %q, want since %s for %q",
+			got[0].WaitingSince, got[0].WaitingReason, pushed, "the web label")
+	}
+}
+
+// Blind, not quiet: a draft whose wait cannot be read is an error, as an
+// unreadable review is.
+func TestStreamPullRequestsErrorWhenAWaitingDraftCannotBeRead(t *testing.T) {
+	store := seedStreams(t)
+	for name, broken := range map[string]func(*forge){
+		"unreadable checks":  func(f *forge) { f.checksErr = errors.New("403") },
+		"unreadable commits": func(f *forge) { f.compareErr = errors.New("502") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := waitingForge(time.Now().Add(-48 * time.Hour))
+			broken(&f)
+			got, err := streamPullRequests{store: store, tools: registryWith(f)}.StreamProposals(context.Background(), "twin-1")
+			if err == nil {
+				t.Fatalf("got %+v and no error, want an error", got)
+			}
+		})
 	}
 }
 
