@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/bsenel/karakuri/cli/client"
@@ -447,11 +448,18 @@ func setTwinContainers(c *cobra.Command, project, twin string, add bool) error {
 	// stderr says, by the names typed, what changed. Stdout is the same in
 	// every format.
 	if output == "pretty" {
-		state := "now"
-		if !add {
-			state = "no longer"
+		// IDs are unique across kinds and a project has no parent, so its ID
+		// is in the closure only when the twin was placed in it.
+		switch was := slices.Contains(current, projectID); {
+		case add && was:
+			fmt.Fprintf(c.ErrOrStderr(), "twin %s was already shared into project %s; nothing changed\n", twin, project)
+		case add:
+			fmt.Fprintf(c.ErrOrStderr(), "twin %s is now shared into project %s\n", twin, project)
+		case was:
+			fmt.Fprintf(c.ErrOrStderr(), "twin %s is no longer shared into project %s\n", twin, project)
+		default:
+			fmt.Fprintf(c.ErrOrStderr(), "twin %s was not shared into project %s; nothing changed\n", twin, project)
 		}
-		fmt.Fprintf(c.ErrOrStderr(), "twin %s is %s shared into project %s\n", twin, state, project)
 	}
 	return nil
 }
