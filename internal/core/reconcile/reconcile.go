@@ -99,6 +99,11 @@ type Fingerprint struct {
 	// (Phase 40 step 14d). Like Proposals it is not stored, and drift does not
 	// read it.
 	ReportOnly map[string][]string `json:"-"`
+	// Resolved maps each blocker kind to the evidence time its filed backlog
+	// entry covers, as the snapshot state "handovers_resolved" names it (Phase
+	// 40 step 14d). Like ReportOnly it is not stored, and drift does not read
+	// it.
+	Resolved map[string]time.Time `json:"-"`
 	// TakenAt is when the snapshots were read.
 	TakenAt time.Time `json:"taken_at"`
 }

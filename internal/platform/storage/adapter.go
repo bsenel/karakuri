@@ -187,6 +187,10 @@ const (
 	// spent being set aside so that its stream goes on with other work. The
 	// payload names the kind, subject, attempts and diagnosis.
 	ToolEventSetAside = "set_aside"
+	// ToolEventTakenUp (Phase 40 step 14d) records a set-aside blocker being
+	// taken up again because what was filed for its kind is resolved. The
+	// payload names the kind and subject.
+	ToolEventTakenUp = "taken_up"
 	// ToolEventBaseline (Phase 41 step 7) records an at_start baseline being
 	// measured once and frozen, or that measurement being inconclusive. One row
 	// per criterion for the life of the objective, because a baseline that
