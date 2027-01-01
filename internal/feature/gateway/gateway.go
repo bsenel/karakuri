@@ -553,6 +553,7 @@ func (g *Gateway) audit(ctx context.Context, call Call, result environment.Actio
 		CreatedAt:   time.Now().UTC(),
 
 		OutcomeUnknown: result.OutcomeUnknown,
+		HeadMoved:      result.HeadMoved,
 	}
 	g.save(ctx, call, row, payload)
 

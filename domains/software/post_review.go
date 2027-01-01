@@ -58,9 +58,11 @@ func (e *gitEnv) postReview(ctx context.Context, a environment.Action) environme
 	}
 	repo := asString(a.Params, "repo")
 
-	pr, delta, trust, refusal := e.reviewedPR(ctx, repo, branch, headSHA)
+	pr, delta, trust, refusal, moved := e.reviewedPR(ctx, repo, branch, headSHA)
 	if refusal != "" {
-		return fail(refusal, trust, delta)
+		res := fail(refusal, trust, delta)
+		res.HeadMoved = moved
+		return res
 	}
 	if workdir != "" {
 		// An error from here carries the branch's output or the forge's text, so
@@ -90,23 +92,25 @@ func (e *gitEnv) postReview(ctx context.Context, a environment.Action) environme
 
 // reviewedPR is the open pull request on branch, which headSHA, when given,
 // must be the head of. A refusal that is not empty says why there is none to
-// review, and trust is then the refusal's.
-func (e *gitEnv) reviewedPR(ctx context.Context, repo, branch, headSHA string) (pr versioncontrol.PRSummary, delta map[string]any, trust environment.Trust, refusal string) {
+// review, and trust is then the refusal's. moved reports that the only reason
+// is that headSHA is no longer the head (EB-029).
+func (e *gitEnv) reviewedPR(ctx context.Context, repo, branch, headSHA string) (pr versioncontrol.PRSummary, delta map[string]any, trust environment.Trust, refusal string, moved bool) {
 	pr, found, err := e.branchPR(ctx, repo, branch, time.Time{})
 	if err != nil {
-		return pr, nil, environment.TrustThirdParty, "could not list pull requests: " + err.Error()
+		return pr, nil, environment.TrustThirdParty, "could not list pull requests: " + err.Error(), false
 	}
 	if !found {
-		return pr, nil, environment.TrustOperator, "no open pull request on " + branch
+		return pr, nil, environment.TrustOperator, "no open pull request on " + branch, false
 	}
 	trust = prTrust([]versioncontrol.PRSummary{pr})
 	delta = prRef(pr)
-	if headSHA != "" && headSHA != pr.HeadSHA {
+	moved = headSHA != "" && headSHA != pr.HeadSHA
+	if moved {
 		// The current head is the forge's text, so the result carries its trust.
 		refusal = fmt.Sprintf("the review is for head %s, but pull request %s is now at %s: review the current head",
 			headSHA, pr.ID, pr.HeadSHA)
 	}
-	return pr, delta, trust, refusal
+	return pr, delta, trust, refusal, moved
 }
 
 // runPRBranch makes a review's runs in workdir, which must be a clean worktree

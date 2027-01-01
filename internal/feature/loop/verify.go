@@ -532,7 +532,9 @@ func VerdictIsPass(content string) bool {
 	return false
 }
 
-// outcomesFor returns the outcomes produced by a named capability.
+// outcomesFor returns the outcomes produced by a named capability. A skipped
+// action did not run, so it produced none: a criterion reads its verifier as
+// never run, not as one that ran and could not be carried out.
 //
 // Matched on the whole ID rather than a substring. The substring test — which
 // only ever covered "run_tests" and "lint" — would have matched a pack's
@@ -544,7 +546,7 @@ func outcomesFor(outcomes []actionOutcome, capabilityID string) []actionOutcome 
 	}
 	var out []actionOutcome
 	for _, o := range outcomes {
-		if o.CapabilityID == capabilityID {
+		if o.CapabilityID == capabilityID && !o.Skipped {
 			out = append(out, o)
 		}
 	}

@@ -99,6 +99,9 @@ type actionOutcome struct {
 	// from one that ran and reported failure. For a verifier it is a
 	// verifier_error, which says nothing about the work.
 	Errored bool
+	// Skipped is true when the action never ran because one it depends on
+	// failed. It is Errored too, and no criterion counts it as a run.
+	Skipped bool
 	// Err is the error the environment returned, when it returned one, so
 	// verify can tell a verifier that cannot measure from one that failed.
 	Err error
@@ -494,6 +497,7 @@ dispatch:
 				EnvID:        action.EnvID,
 				Params:       action.Params,
 				Errored:      true,
+				Skipped:      true,
 				Err:          fmt.Errorf("skipped: it depends on action %d, which failed", skippedFor),
 			}
 			if unknown[skippedFor] {
