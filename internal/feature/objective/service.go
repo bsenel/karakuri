@@ -101,7 +101,13 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (objective.Obje
 	if req.TemplateID != "" {
 		if tmpl, ok := s.templates[req.TemplateID]; ok {
 			o.SuccessCriteria = tmpl.SuccessCriteria
-			o.Constraints = tmpl.Constraints
+			// Copied, so that marking them leaves the registered template
+			// alone. The mark is what lets the loop show this objective the
+			// template's current text rather than this copy (EB-026).
+			o.Constraints = append([]objective.Constraint(nil), tmpl.Constraints...)
+			for i := range o.Constraints {
+				o.Constraints[i].FromTemplate = true
+			}
 			o.TemplateID = tmpl.ID
 			// The template's place in the order streams share the quota in,
 			// unless the owner set their own (Phase 40 step 9).

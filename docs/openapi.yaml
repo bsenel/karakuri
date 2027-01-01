@@ -6440,6 +6440,8 @@ components:
           type: string
         expression:
           type: string
+        from_template:
+          type: boolean
         hard:
           type: boolean
         id:
