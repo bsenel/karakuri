@@ -69,6 +69,12 @@ func TestListPRsCheckStateReadsTheNewestRunOfEachCheck(t *testing.T) {
 		{"a failing check wins over a pending one",
 			[]listedRun{{ID: 2, Name: "test", Status: "in_progress"}, done(1, "build", "failure")},
 			"failure", []string{"build"}},
+		{"a failed run replaced by one still running",
+			[]listedRun{{ID: 2, Name: "build", Status: "in_progress"}, done(1, "build", "failure")},
+			"pending", nil},
+		{"a cancelled run replaced by one still running",
+			[]listedRun{{ID: 2, Name: "PR title", Status: "in_progress"}, done(1, "PR title", "cancelled")},
+			"pending", nil},
 	} {
 		reversed := slices.Clone(tc.runs)
 		slices.Reverse(reversed)
