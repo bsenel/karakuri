@@ -455,3 +455,26 @@ func TestWithoutTheReportOnlyKeysAnUnmergeableRefIsBriefed(t *testing.T) {
 		t.Errorf("blocker = %+v, want one attempt and no mark", b)
 	}
 }
+
+// The oversight view matches a spent handover on its subject, so a check of
+// main handed over afterwards adds to its diagnosis and takes nothing over.
+func TestACheckOfMainLeavesASpentHandoverItsSubject(t *testing.T) {
+	var st reconcile.State
+	at := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	handOverSpent(&st, reconcile.Blocker{
+		Kind: reconcile.BlockerUnmergeable, Subject: brokenRef,
+		Tried: []reconcile.Attempt{{Diagnosis: neverClearsDiagnosis}},
+	}, at)
+
+	handOverMainChecks(&st, reconcile.Blocker{
+		Kind: reconcile.BlockerUnmergeable, Subject: secondRef, FailsOnMain: []string{mainJob},
+	}, at.Add(time.Hour))
+
+	h := st.Handovers[0]
+	if h.Subject != brokenRef || h.Reason != reconcile.HandoverAttemptsSpent {
+		t.Errorf("handover = %+v, want it still spent and about %s", h, brokenRef)
+	}
+	if !strings.Contains(h.Diagnosis, neverClearsDiagnosis) || !strings.Contains(h.Diagnosis, mainJob) {
+		t.Errorf("diagnosis = %q, want the attempts' and %s", h.Diagnosis, mainJob)
+	}
+}

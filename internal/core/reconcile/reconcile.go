@@ -93,6 +93,12 @@ type Fingerprint struct {
 	// (Phase 40 step 14b). It serves the pass this fingerprint was sensed for
 	// and is not stored.
 	Proposals map[string]int `json:"-"`
+	// ReportOnly maps each ref of Unmergeable whose every failing check fails
+	// on main too to those checks' names, as the snapshot state
+	// "unmergeable_report_only" and "unmergeable_report_only_checks" name them
+	// (Phase 40 step 14d). Like Proposals it is not stored, and drift does not
+	// read it.
+	ReportOnly map[string][]string `json:"-"`
 	// TakenAt is when the snapshots were read.
 	TakenAt time.Time `json:"taken_at"`
 }

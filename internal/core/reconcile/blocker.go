@@ -38,8 +38,14 @@ type Blocker struct {
 	// when it clears, when the stream is later stopped on it, and when a person
 	// resumes the stream.
 	SetAsideAt *time.Time `json:"set_aside_at,omitempty"`
-	FirstSeen  time.Time  `json:"first_seen"`
-	LastSeen   time.Time  `json:"last_seen"`
+	// FailsOnMain names the failing checks of a ref that fails nothing but
+	// checks main fails too, so the blocker was handed over with no attempt and
+	// set aside, or the stream stopped on it (Phase 40 step 14d). It is dropped
+	// once the ref no longer reads that way, and when a person resumes the
+	// stream.
+	FailsOnMain []string  `json:"fails_on_main,omitempty"`
+	FirstSeen   time.Time `json:"first_seen"`
+	LastSeen    time.Time `json:"last_seen"`
 }
 
 // Attempt is one diagnose-and-fix pass on a blocker that read its signal
@@ -60,6 +66,9 @@ const (
 	// HandoverAttemptsSpent is a blocker the stream tried the declared number
 	// of times without clearing its signal; the stream stops trying.
 	HandoverAttemptsSpent HandoverReason = "attempts_spent"
+	// HandoverFailsOnMain is a blocker whose only failing checks fail on main
+	// too, which no attempt on the ref can clear; it is handed over at once.
+	HandoverFailsOnMain HandoverReason = "fails_on_main"
 	// HandoverRecurring is a blocker cleared for the second time on the same
 	// subject inside the declared window (any subject for
 	// pushed_refs_violation); the stream keeps running.
@@ -77,6 +86,9 @@ type Handover struct {
 	Reason    HandoverReason `json:"reason"`
 	Diagnosis string         `json:"diagnosis,omitempty"`
 	Attempts  []Attempt      `json:"attempts,omitempty"`
+	// Checks are the failing checks of main already handed over, each one once
+	// (Phase 40 step 14d).
+	Checks []string `json:"checks,omitempty"`
 	// Cleared is when each occurrence counted as evidence was cleared.
 	Cleared []time.Time `json:"cleared,omitempty"`
 	At      time.Time   `json:"at"`
@@ -88,6 +100,22 @@ type Clear struct {
 	Kind    BlockerKind `json:"kind"`
 	Subject string      `json:"subject"`
 	At      time.Time   `json:"at"`
+}
+
+// FailsOnMainDiagnosis is the diagnosis of a blocker whose only failing checks
+// fail on main too (Phase 40 step 14d). It names the checks, not the tests in
+// them.
+func FailsOnMainDiagnosis(checks []string) string {
+	return "failing checks that also fail on main: " + strings.Join(checks, ", ")
+}
+
+// Diagnosis is what the blocker is put down to: the failure of main it was
+// handed over for, else the newest diagnosis among its attempts.
+func (b Blocker) Diagnosis() string {
+	if len(b.FailsOnMain) > 0 {
+		return FailsOnMainDiagnosis(b.FailsOnMain)
+	}
+	return LastDiagnosis(b.Tried)
 }
 
 // BlockedOn is how a stream that spent its attempts on a blocker reads in the
