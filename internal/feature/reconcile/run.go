@@ -385,6 +385,7 @@ func (s *Service) reconcileNow(
 		AutonomyRung: level,
 		Resume:       s.resumeBrief(ctx, obj),
 		Unblock:      brief,
+		SetAside:     setAsideBrief(st.Blockers),
 		Held:         s.heldBrief(ctx, obj),
 	})
 	if p, stopped := stoppedBy(ctx); stopped {

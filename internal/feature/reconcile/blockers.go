@@ -42,6 +42,18 @@ func unblockBrief(blockers []reconcile.Blocker, tmpl objective.Template) *corelo
 	}
 }
 
+// setAsideBrief is what the stream's next pass is told is set aside (Phase 40
+// step 14d): nil when nothing is.
+func setAsideBrief(blockers []reconcile.Blocker) []coreloop.SetAside {
+	var out []coreloop.SetAside
+	for _, b := range blockers {
+		if b.SetAsideAt != nil {
+			out = append(out, coreloop.SetAside{Kind: string(b.Kind), Subject: b.Subject, At: *b.SetAsideAt})
+		}
+	}
+	return out
+}
+
 // maxRecalledRemedies bounds how many stored remedies of one kind a pass is
 // shown; the newest come first.
 const maxRecalledRemedies = 3
