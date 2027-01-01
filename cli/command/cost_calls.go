@@ -68,6 +68,10 @@ own calls are not recorded.`,
   krk cost calls --since 24h
   krk cost calls --objective <objective-id> --until 2026-12-20T00:00:00Z`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			// A negative span would otherwise read as no filter and sum everything.
+			if since < 0 {
+				return fmt.Errorf("--since takes a positive duration, how far back to sum: krk cost calls --since 24h")
+			}
 			q := url.Values{}
 			if since > 0 {
 				q.Set("since", time.Now().UTC().Add(-since).Format(time.RFC3339))

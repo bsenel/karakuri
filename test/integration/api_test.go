@@ -86,6 +86,10 @@ func startServerWith(t *testing.T, configure func(*config.Config), extra ...capa
 // can serve a pack behind it before the app is built.
 var onTestGateway func(*gateway.Gateway)
 
+// onTestProviders, when set, may replace the model providers newTestApp
+// registers before the app is built.
+var onTestProviders func(*llm.Registry)
+
 // testPacks are domain packs newTestApp registers beside the software pack.
 var testPacks []domain.Pack
 
@@ -151,6 +155,9 @@ func newTestApp(t *testing.T, configure func(*config.Config), extra ...capabilit
 		t.Fatalf("claude provider: %v", err)
 	}
 	providers.Register(claude)
+	if onTestProviders != nil {
+		onTestProviders(providers)
+	}
 
 	// Observability — empty registry is fine
 	exporters := observability.NewExporterRegistry()
