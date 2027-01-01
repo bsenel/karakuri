@@ -10,6 +10,7 @@ import (
 
 	"github.com/bsenel/karakuri/internal/core/objective"
 	"github.com/bsenel/karakuri/internal/core/reconcile"
+	featureloop "github.com/bsenel/karakuri/internal/feature/loop"
 	"github.com/bsenel/karakuri/internal/platform/schedule"
 )
 
@@ -114,9 +115,14 @@ func (s *Service) lookAt(ctx context.Context, obj objective.Objective) error {
 	b := &st.Blockers[i]
 	stopped := *b
 	sawAll := fp.SHA != "" && len(fp.Blind) == 0
+	handed := false
 	switch {
 	case b.Kind == reconcile.BlockerUnmergeable && sawAll && !slices.Contains(fp.Unmergeable, b.Subject):
 		st.Blockers = slices.Delete(st.Blockers, i, i+1)
+		// A clear, as a pass reading it would record: it may come back.
+		tmpl, _ := featureloop.FindTemplate(s.domReg, obj.TemplateID)
+		_, window := blockerLimits(tmpl)
+		handed = noteRecurrence(&st, []reconcile.Clear{{Kind: stopped.Kind, Subject: stopped.Subject, At: now}}, window, now)
 	case refreshResolved(&st, b, fp):
 		b.StoppedAt = nil
 	default:
@@ -130,7 +136,12 @@ func (s *Service) lookAt(ctx context.Context, obj objective.Objective) error {
 	if err != nil || !written {
 		return err
 	}
+	// The pause is lifted, so what has to follow it outlives a shutdown.
+	ctx = context.WithoutCancel(ctx)
 	s.auditTakenUp(ctx, obj, stopped)
+	if handed {
+		s.wakeHandoverTakers(ctx, obj)
+	}
 	// As Resume puts it back; read again, since the look took a while.
 	current, err := s.store.GetObjective(ctx, obj.ID)
 	if err != nil || current.Status != objective.StatusBlocked {

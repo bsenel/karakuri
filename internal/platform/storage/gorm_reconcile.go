@@ -163,6 +163,7 @@ func (s *GORMStorage) UpdateStoppedReconcileState(ctx context.Context, read []re
 			"next_reconcile_at": next.NextReconcileAt,
 			"blockers_json":     jsonArray(next.Blockers),
 			"handovers_json":    jsonArray(next.Handovers),
+			"clears_json":       jsonArray(next.Clears),
 			"last_run_at":       next.LastRunAt,
 			"updated_at":        now.UTC(),
 		})
