@@ -209,6 +209,15 @@ func TestCostModelCallsReportsARefusal(t *testing.T) {
 	}
 }
 
+// A body with no reason and no message leaves nothing to add after the code.
+func TestCostModelCallsRefusalWithoutADetailHasNoTrailingColon(t *testing.T) {
+	apiURL, _ := callsServer(t, http.StatusInternalServerError, "database is closed\n")
+	_, _, err := callsOutput(t, "--api-url", apiURL, "cost", "calls")
+	if err == nil || !strings.HasSuffix(err.Error(), "database is closed") {
+		t.Errorf("error = %q, want it to end with the server's text", err)
+	}
+}
+
 func TestCostModelCallsRefusesANegativeSince(t *testing.T) {
 	apiURL, asked := callsServer(t, http.StatusOK, callsBody)
 	_, _, err := callsOutput(t, "--api-url", apiURL, "cost", "calls", "--since", "-24h")

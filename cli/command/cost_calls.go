@@ -137,7 +137,11 @@ Only calls of objectives of twins you may see are counted.`,
 				// The code alone does not say which filter was wrong.
 				var said struct{ Reason, Message string }
 				_ = json.Unmarshal(data, &said)
-				return fmt.Errorf("get model call sums: %s: %s", refusal(data, status), cmp.Or(said.Reason, said.Message))
+				text := refusal(data, status)
+				if detail := cmp.Or(said.Reason, said.Message); detail != "" {
+					text += ": " + detail
+				}
+				return fmt.Errorf("get model call sums: %s", text)
 			}
 			if output == "json" || output == "quiet" {
 				client.PrintOutput(data, output)

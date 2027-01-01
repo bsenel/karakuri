@@ -95,7 +95,15 @@ describe('AuditEventPage', () => {
     expect(details).not.toHaveTextContent('Approved by');
   });
 
-  it('names the region that holds the event details', async () => {
+  it('does not call an unknown outcome failed', async () => {
+    get.mockResolvedValue({ ...auditEvent, success: false, outcome_unknown: true });
+
+    renderPage();
+    expect(await screen.findByText('unknown')).toHaveClass('pill', 'amber');
+    expect(screen.queryByText('failed')).not.toBeInTheDocument();
+  });
+
+  it('names the region that holds the event details',async () => {
     get.mockResolvedValue(auditEvent);
 
     renderPage();

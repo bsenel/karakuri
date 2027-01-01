@@ -136,7 +136,12 @@ func (e *shellEnv) run(ctx context.Context, a environment.Action) (environment.A
 	// shell leads its own process group and the limit kills the group;
 	// WaitDelay bounds the wait on a descendant that left the group.
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
+	// Called only for a started command whose context ended; Run returns after.
+	killed := false
+	c.Cancel = func() error {
+		killed = true
+		return syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+	}
 	c.WaitDelay = time.Second
 	var stdout, stderr bytes.Buffer
 	c.Stdout = &stdout
@@ -174,6 +179,9 @@ func (e *shellEnv) run(ctx context.Context, a environment.Action) (environment.A
 	return environment.ActionResult{
 		Success: success,
 		Error:   errMsg,
+		// The command is arbitrary, so one killed by its limit or a
+		// cancellation may have changed something (Phase 55 step 2).
+		OutcomeUnknown: killed && !success,
 		StateDelta: map[string]any{
 			"action":    string(a.CapabilityID),
 			"status":    statusFor(success, timedOut),

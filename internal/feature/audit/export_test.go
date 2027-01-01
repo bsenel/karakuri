@@ -522,6 +522,24 @@ func TestExportSaysWhetherAPersonWasConsulted(t *testing.T) {
 		}
 	})
 
+	// already_delivered is listed as an intervention and is none of the other
+	// three, so the statement that counts it has to name it (EB-002).
+	t.Run("the only decision was already_delivered", func(t *testing.T) {
+		store := &fakeExportStore{events: []storage.ToolEvent{{
+			ID: "ev-delivered", ObjectiveID: "obj-1", Kind: storage.ToolEventAlreadyDelivered, Approver: "ada",
+			Success: true, PayloadJSON: `{"choice":"already_delivered"}`, CreatedAt: exportFrom.Add(time.Minute),
+		}}}
+		doc, _ := exportDoc(t, store, exportRetention, exportFrom, exportTo)
+		o := doc.Oversight
+		if len(o.Interventions) != 1 || o.Interventions[0].ID != "ev-delivered" {
+			t.Fatalf("interventions = %+v, want the already_delivered row", o.Interventions)
+		}
+		const want = "1 approvals, rejections, modifications or already-delivered answers were recorded"
+		if !strings.Contains(o.Statement, want) {
+			t.Errorf("statement = %q, want it to say %q", o.Statement, want)
+		}
+	})
+
 	t.Run("empty window has no nulls", func(t *testing.T) {
 		b := exportBytes(t, &fakeExportStore{}, exportRetention, exportFrom, exportTo, exportNow)
 		if bytes.Contains(b, []byte("null")) {

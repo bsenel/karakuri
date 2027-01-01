@@ -12,6 +12,7 @@ package report
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -254,6 +255,8 @@ func (s *Service) refusalsAndBlocks(ctx context.Context, obj objective.Objective
 // it is shown as waiting for quota. Each shows how many diagnose-and-fix
 // passes failed on it, and one whose attempts are spent and handed to the
 // backlog reads "blocked on <diagnosis>, tried <what>" (Phase 40 step 14c).
+// One the stream set aside reads "set aside: ..." instead, as the stream is not
+// stopped on it (step 14d).
 func withBlockers(blocks []digest.Block, blockers []reconcile.Blocker, handovers []reconcile.Handover, until time.Time) []digest.Block {
 	for _, b := range blockers {
 		if b.FirstSeen.After(until) {
@@ -267,16 +270,16 @@ func withBlockers(blocks []digest.Block, blockers []reconcile.Blocker, handovers
 			}
 		}
 		block := digest.Block{Kind: kind, Subject: b.Subject, Count: b.Count, Attempts: b.Attempts, At: b.LastSeen}
-		if h, ok := spentHandover(handovers, b); ok {
-			diagnosis := h.Diagnosis
-			if diagnosis == "" {
-				diagnosis = reconcile.LastDiagnosis(b.Tried)
+		if b.SetAsideAt != nil {
+			// Read from the blocker's own attempts: its kind's handover may
+			// since name another subject.
+			block.Reason = reconcile.SetAsideOn(reconcile.LastDiagnosis(b.Tried), b.Tried)
+		} else if h, ok := spentHandover(handovers, b); ok {
+			diagnosis := reconcile.LastDiagnosis(b.Tried)
+			if diagnosis == "" && h.Subject == b.Subject {
+				diagnosis = h.Diagnosis
 			}
-			tried := b.Tried
-			if len(tried) == 0 {
-				tried = h.Attempts
-			}
-			block.Reason = reconcile.BlockedOn(diagnosis, tried)
+			block.Reason = reconcile.BlockedOn(diagnosis, b.Tried)
 		}
 		blocks = append(blocks, block)
 	}
@@ -290,10 +293,18 @@ func withBlockers(blocks []digest.Block, blockers []reconcile.Blocker, handovers
 }
 
 // spentHandover is the handover that says the stream spent its attempts on
-// this very blocker; a recurring kind, or another subject of it, is not.
+// this very blocker: its kind's, holding the blocker's own attempts. The
+// subject it names is the newest spent one, which may be another.
 func spentHandover(handovers []reconcile.Handover, b reconcile.Blocker) (reconcile.Handover, bool) {
 	for _, h := range handovers {
-		if h.Kind == b.Kind && h.Subject == b.Subject && h.Reason == reconcile.HandoverAttemptsSpent {
+		if h.Kind != b.Kind || h.Reason != reconcile.HandoverAttemptsSpent {
+			continue
+		}
+		if slices.ContainsFunc(h.Attempts, func(a reconcile.Attempt) bool {
+			return slices.ContainsFunc(b.Tried, func(own reconcile.Attempt) bool {
+				return own.LoopID == a.LoopID && own.At.Equal(a.At)
+			})
+		}) {
 			return h, true
 		}
 	}

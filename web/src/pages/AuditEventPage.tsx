@@ -10,6 +10,7 @@ interface AuditEvent {
   capability?: string;
   adapter?: string;
   success: boolean;
+  outcome_unknown?: boolean;
   confidence?: number;
   payload_json?: string;
   kind: string;
@@ -102,9 +103,14 @@ function AuditEvent() {
           {e.capability && <Field label="Capability">{e.capability}</Field>}
           {e.adapter && <Field label="Adapter">{e.adapter}</Field>}
           <Field label="Outcome">
-            <span className={e.success ? 'pill green' : 'pill red'}>
-              {e.success ? 'succeeded' : 'failed'}
-            </span>
+            {/* A cut write has success false, but was not seen to fail. */}
+            {e.outcome_unknown ? (
+              <span className="pill amber">unknown</span>
+            ) : (
+              <span className={e.success ? 'pill green' : 'pill red'}>
+                {e.success ? 'succeeded' : 'failed'}
+              </span>
+            )}
           </Field>
           {e.confidence !== undefined && e.confidence > 0 && (
             <Field label="Confidence">{e.confidence.toFixed(2)}</Field>

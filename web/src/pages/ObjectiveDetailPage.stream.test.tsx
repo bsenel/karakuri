@@ -1,5 +1,5 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { get, post, stream } = vi.hoisted(() => ({
@@ -50,6 +50,55 @@ describe('ObjectiveDetailPage stream', () => {
 
     act(() => stream.emit({ type: 'step', timestamp: '2026-11-22T10:00:05Z' }));
     expect(screen.queryByText(/Live updates are disconnected/)).not.toBeInTheDocument();
+  });
+
+  // One route with a link beside it, so the page is reused as the router reuses it.
+  const renderWithNext = () =>
+    render(
+      <MemoryRouter initialEntries={['/objectives/o1']}>
+        <Link to="/objectives/o2">Next objective</Link>
+        <Routes>
+          <Route path="/objectives/:id" element={<ObjectiveDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  const second = { ...objective, id: 'o2', title: 'Fix the build' };
+
+  it("leaves one objective's events and loop behind when the route moves to another", async () => {
+    const running = { loop_id: 'l1', objective_id: 'o1', iteration: 3, paused: false, completed: false };
+    get.mockImplementation((path: string) =>
+      Promise.resolve(path.startsWith('/loops/') ? running : path === '/objectives/o2' ? second : objective),
+    );
+    post.mockResolvedValue({ loop_id: 'l1' });
+    renderWithNext();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Ship the docs' })).toBeInTheDocument());
+    act(() => stream.emit({ type: 'step', timestamp: '2026-11-22T10:00:00Z' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start loop' }));
+    await waitFor(() => expect(screen.getByText(/iteration 3/)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('link', { name: 'Next objective' }));
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Fix the build' })).toBeInTheDocument());
+    expect(screen.queryByText(/iteration 3/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start loop' })).toBeEnabled();
+    expect(screen.getByText(/No events yet/)).toBeInTheDocument();
+  });
+
+  it('ignores an answer for the objective the route has left', async () => {
+    let answerOld: (o: unknown) => void = () => {};
+    get.mockImplementation((path: string) =>
+      path === '/objectives/o1'
+        ? new Promise((resolve) => { answerOld = resolve; })
+        : Promise.resolve(second),
+    );
+    renderWithNext();
+    fireEvent.click(screen.getByRole('link', { name: 'Next objective' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Fix the build' })).toBeInTheDocument());
+
+    await act(async () => answerOld(objective));
+
+    expect(screen.getByRole('heading', { name: 'Fix the build' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Ship the docs' })).not.toBeInTheDocument();
   });
 
   it('drops the notice once the stream reconnects, even when no event follows', async () => {

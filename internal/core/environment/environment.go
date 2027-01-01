@@ -130,6 +130,12 @@ type ActionResult struct {
 	// step 3). Typed so the loop never has to read it out of Error's text.
 	BoundsViolation *BoundsViolation
 
+	// OutcomeUnknown is set when a write's request may have been sent and the
+	// call ended by deadline or cancellation, so whether it happened is not
+	// known (Phase 55 step 2). Success is false whenever it is set, so an
+	// unknown outcome never counts as success.
+	OutcomeUnknown bool
+
 	// AgentRuns is one entry for each coding agent run the action started
 	// (Phase 54 step 1b). The environment reports them; the loop records them.
 	AgentRuns []CodingAgentRun

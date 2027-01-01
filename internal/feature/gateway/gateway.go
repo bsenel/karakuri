@@ -50,6 +50,10 @@ type Call struct {
 	AgentID     string
 	// Capability is the capability or tool name the call invokes.
 	Capability string
+	// ChangesOutside is the capability's declaration of that name, which the
+	// caller reads for the gateway: only such a call that the gateway's
+	// timeout cuts has an unknown outcome.
+	ChangesOutside bool
 	// EnvID is the environment or adapter that runs the call; empty when
 	// nothing could take it.
 	EnvID string
@@ -195,7 +199,7 @@ func (g *Gateway) servedBy(call Call, perform Perform, issued *domain.CallCreden
 			contract.Credential = cred.Token
 		}
 		run := func(ctx context.Context) (environment.ActionResult, error) {
-			return g.bounded(ctx, server, packID, contract, tool, call.Params)
+			return g.bounded(ctx, server, packID, contract, tool, call.Params, call.ChangesOutside)
 		}
 		var result environment.ActionResult
 		var err error
@@ -231,10 +235,11 @@ const packGrace = 30 * time.Second
 // coding agent at once (Phase 37). The caller's cancellation does not end the
 // wait: a coding agent cut by a stop still reports whether its process group
 // exited and where its edits went, and only the timeout ends the call. At the timeout
-// the call fails; the pack's late answer goes to a buffered channel nobody
-// reads, so its goroutine does not block for ever. With no timeout set the
-// pack gets the caller's context and the wait is unbounded.
-func (g *Gateway) bounded(ctx context.Context, server domain.PackServer, packID string, contract domain.CallContract, tool capability.CapabilityID, params map[string]any) (environment.ActionResult, error) {
+// the call fails, its outcome unknown when changesOutside says the tool may
+// have changed something; the pack's late answer goes to a buffered channel
+// nobody reads, so its goroutine does not block for ever. With no timeout set
+// the pack gets the caller's context and the wait is unbounded.
+func (g *Gateway) bounded(ctx context.Context, server domain.PackServer, packID string, contract domain.CallContract, tool capability.CapabilityID, params map[string]any, changesOutside bool) (environment.ActionResult, error) {
 	timeout := g.callTimeout
 	packCtx := ctx
 	cancel := context.CancelFunc(func() {})
@@ -268,7 +273,7 @@ func (g *Gateway) bounded(ctx context.Context, server domain.PackServer, packID 
 	case <-expired:
 		err := fmt.Errorf("gateway: pack %s did not answer %s within the %s call timeout", packID, tool, timeout)
 		slog.Warn("gateway: pack call timed out", "pack", packID, "tool", string(tool), "timeout", timeout.String())
-		return environment.ActionResult{Success: false, Error: err.Error()}, err
+		return environment.ActionResult{Success: false, Error: err.Error(), OutcomeUnknown: changesOutside}, err
 	}
 }
 
@@ -457,6 +462,11 @@ func (g *Gateway) Call(ctx context.Context, call Call, perform Perform) (environ
 			result.Error = err.Error()
 		}
 	}
+	// A result that cannot say whether its write happened never counts as a
+	// success, whatever else it claims (Phase 55).
+	if result.OutcomeUnknown {
+		result.Success = false
+	}
 
 	record := func() {
 		g.audit(ctx, call, result, cred)
@@ -541,6 +551,8 @@ func (g *Gateway) audit(ctx context.Context, call Call, result environment.Actio
 		Success:     result.Success,
 		Confidence:  call.Confidence,
 		CreatedAt:   time.Now().UTC(),
+
+		OutcomeUnknown: result.OutcomeUnknown,
 	}
 	g.save(ctx, call, row, payload)
 

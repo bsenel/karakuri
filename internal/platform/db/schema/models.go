@@ -180,6 +180,9 @@ type ToolEventModel struct {
 	EscalationReason string `gorm:"column:escalation_reason;not null;default:''"`
 	Approver         string `gorm:"column:approver;not null;default:''"`
 	BoundsViolation  bool   `gorm:"column:bounds_violation;not null;default:false;index"`
+	// OutcomeUnknown marks a call that was cut, so that its write may or may
+	// not have happened (Phase 55).
+	OutcomeUnknown bool `gorm:"column:outcome_unknown;not null;default:false"`
 	// What produced the decision (Phase 31). Columns rather than payload
 	// fields so "everything this model decided" is a WHERE clause. Empty
 	// means "not recorded", which is what every earlier row means.
@@ -365,8 +368,11 @@ type ReconcileOutcomeModel struct {
 
 	Escalated    bool   `gorm:"column:escalated;not null;default:false"`
 	CheckpointID string `gorm:"column:checkpoint_id;not null;default:''"`
-	Error        string `gorm:"column:error;not null;default:''"`
-	Inconclusive bool   `gorm:"column:inconclusive;not null;default:false"`
+	// Decision and EscalatedAt record how an escalated pass ended (EB-013).
+	Decision     string     `gorm:"column:decision;not null;default:''"`
+	EscalatedAt  *time.Time `gorm:"column:escalated_at"`
+	Error        string     `gorm:"column:error;not null;default:''"`
+	Inconclusive bool       `gorm:"column:inconclusive;not null;default:false"`
 	// ReadThirdParty: the pass's loop read third-party text (Phase 46 step 2).
 	ReadThirdParty bool `gorm:"column:read_third_party;not null;default:false"`
 	// Ending names a pass that ended neither as a result nor as a failure:

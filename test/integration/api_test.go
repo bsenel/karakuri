@@ -95,9 +95,11 @@ var testPacks []domain.Pack
 
 // newTestApp builds the whole app on a temporary database and returns it with
 // an admin token, without serving it. A test that inspects the router itself
-// (the OpenAPI coverage check) needs the app, not a URL.
+// (the OpenAPI coverage check) needs the app, not a URL. Its models are local
+// stand-ins; see standInModels.
 func newTestApp(t *testing.T, configure func(*config.Config), extra ...capability.Capability) (*api.App, string, func()) {
 	t.Helper()
+	standInModels(t)
 
 	// Create a temp SQLite file
 	dbFile, err := os.CreateTemp("", "karakuri-test-*.db")
@@ -147,7 +149,7 @@ func newTestApp(t *testing.T, configure func(*config.Config), extra ...capabilit
 	}
 	store := storage.NewGORMStorage(gormDB)
 
-	// LLM providers — Claude handles missing key gracefully (returns mock)
+	// LLM providers. standInModels has pointed Claude at a local stand-in.
 	providers := llm.NewRegistry(nil)
 	claude, err := llm.NewClaudeProvider(llm.WithClaudeModel("claude-sonnet-4-6"))
 	if err != nil {

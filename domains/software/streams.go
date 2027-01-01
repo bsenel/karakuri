@@ -38,6 +38,9 @@ const (
 	engineeringBacklogTemplateID = "software.objective.engineering_backlog"
 	uxImprovementTemplateID      = "software.objective.ux_improvement"
 	roadmapDeliveryTemplateID    = "software.objective.roadmap_delivery"
+
+	// deliveryWorkEnvID is the environment whose has_work is delivery's work.
+	deliveryWorkEnvID = "software.env.delivery_work"
 )
 
 // The order the streams share the quota in, highest first (Phase 40 step 9):
@@ -62,19 +65,24 @@ const (
 func streamTemplates() []objective.Template {
 	ts := streamTemplateList()
 	for i := range ts {
-		ts[i].BlockerRemedies = blockerRemedies()
+		ts[i].BlockerRemedies = blockerRemedies(ts[i].ID)
 	}
 	return ts
 }
 
 // blockerRemedies are the remedies the pack declares for the blocker kinds a
-// step of this phase already fixes (Phase 40 step 14b).
-func blockerRemedies() map[string]string {
+// step of this phase already fixes (Phase 40 step 14b), for the stream of
+// template id.
+func blockerRemedies(id string) map[string]string {
+	failedCheck := "make no repair and do not merge main for it; report it to the owner as a blocker, " +
+		"with the failing job's name and the first error line of its log at the head. "
+	if repairsFailedChecks(id) {
+		failedCheck = failedCheckRepair + ". "
+	}
 	return map[string]string{
 		"unmergeable_pr": "Act on the reason on the pull request's unmergeable_prs line, in that reason's case only, and never rebase and never force-push. " +
 			"For conflicts with main: merge main into the branch, keeping both sides of each conflict; rerun the tests of what the merge touched; then push the branch. " +
-			"For check failed: <names>: make no repair and do not merge main for it; report it to the owner as a blocker, " +
-			"with the failing job's name and the first error line of its log at the head. " +
+			"For check failed: <names>: " + failedCheck +
 			"For no check reported: merge main into the branch once, as a clean merge, and push it; " +
 			"if the checks are still missing after that, report it to the owner as a blocker.",
 	}
@@ -128,6 +136,8 @@ func streamTemplateList() []objective.Template {
 			Constraints: []objective.Constraint{noMerge,
 				branchConstraint("this stream's karakuri/tech-backlog-<date> branch", "main"), unmergeablePRsConstraint, branchesWithoutPRConstraint, reviewCommentsFirstConstraint, pathsConstraint(backlogPaths)},
 			ActionLimits: backlogLimits(),
+			// A handover makes this stream due at once (Phase 40 step 14d).
+			TakesHandovers: true,
 		},
 		{
 			ID:       uxImprovementTemplateID,
@@ -147,6 +157,7 @@ func streamTemplateList() []objective.Template {
 		{
 			ID:              roadmapDeliveryTemplateID,
 			Priority:        deliveryPriority,
+			WorkEnvironment: deliveryWorkEnvID,
 			Title:           "Deliver what the roadmap approves",
 			Domain:          "software",
 			Risk:            objective.RiskConsequential,
@@ -181,7 +192,7 @@ func streamTemplateList() []objective.Template {
 			},
 			Constraints: []objective.Constraint{noMerge, branchConstraint(
 				"the item's branch, karakuri/phase-<n>-<slug> for a phase's group or karakuri/eb-<id>-<slug> for a backlog entry",
-				"main, or the earlier group's head for a later group of the same phase"), unmergeablePRsConstraint, branchesWithoutPRConstraint, reviewCommentsFirstConstraint},
+				"main, or the earlier group's head for a later group of the same phase"), repairingUnmergeablePRsConstraint, branchesWithoutPRConstraint, reviewCommentsFirstConstraint},
 			ActionLimits: deliveryLimits(),
 		},
 	}

@@ -122,6 +122,9 @@ type ToolEvent struct {
 	EscalationReason string `json:"escalation_reason,omitempty"`
 	Approver         string `json:"approver,omitempty"`
 	BoundsViolation  bool   `json:"bounds_violation,omitempty"`
+	// OutcomeUnknown is set when the call was cut and its write may or may not
+	// have happened (Phase 55).
+	OutcomeUnknown bool `json:"outcome_unknown,omitempty"`
 	// What produced the decision this row records (Phase 31). Provider and
 	// Model are those of the call that drafted the plan, both empty when no
 	// model did; TemplateID is the template the objective was created from;
@@ -149,6 +152,10 @@ const (
 	// ToolEventRejection (Phase 13.5) records a checkpoint resolved with
 	// Decision.Choice = "reject". The loop terminates on this kind.
 	ToolEventRejection = "rejection"
+	// ToolEventAlreadyDelivered records a checkpoint resolved with
+	// Decision.Choice = "already_delivered" (EB-002): neither an approval of
+	// the plan nor a rejection of the work.
+	ToolEventAlreadyDelivered = "already_delivered"
 	// ToolEventAuthzDenied (Phase 14) records an API request refused by RBAC.
 	// Attempts belong beside approvals: reviewing who approved what should also
 	// show who was turned away. The payload carries the full decision trace.
@@ -177,6 +184,10 @@ const (
 	// spare a provider quota window. The payload names the reason, the window,
 	// what of it is used or projected, and when it resets.
 	ToolEventQuotaDeferral = "quota_deferral"
+	// ToolEventSetAside (Phase 40 step 14d) records a blocker whose attempts are
+	// spent being set aside so that its stream goes on with other work. The
+	// payload names the kind, subject, attempts and diagnosis.
+	ToolEventSetAside = "set_aside"
 	// ToolEventBaseline (Phase 41 step 7) records an at_start baseline being
 	// measured once and frozen, or that measurement being inconclusive. One row
 	// per criterion for the life of the objective, because a baseline that

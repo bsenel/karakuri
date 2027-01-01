@@ -28,12 +28,23 @@ describe('ArtifactsPage', () => {
     expect(screen.queryByText(/No artifacts/)).not.toBeInTheDocument();
   });
 
+  it('keeps the cell role around the loading line', () => {
+    get.mockReturnValue(new Promise(() => {}));
+
+    render(<ArtifactsPage />);
+    const cell = screen.getByRole('status').closest('td');
+    expect(cell).not.toBeNull();
+    expect(cell).not.toHaveAttribute('role');
+  });
+
   it('does not report a failed request as an empty list', async () => {
     get.mockRejectedValue(new Error('API 500: boom'));
 
     render(<ArtifactsPage />);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('API 500: boom'));
-    expect(screen.getByText('Could not load artifacts.')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load artifacts: API 500: boom');
+    // Said once, not again in the table.
+    expect(screen.getAllByText(/Could not load artifacts/)).toHaveLength(1);
     expect(screen.queryByText(/No artifacts/)).not.toBeInTheDocument();
   });
 
@@ -50,7 +61,9 @@ describe('ArtifactsPage', () => {
     get.mockResolvedValueOnce([]);
 
     render(<ArtifactsPage />);
-    await waitFor(() => expect(screen.getByText('Could not load artifacts.')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not load artifacts: API 503: store unavailable'),
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.getByText(/No artifacts yet/)).toBeInTheDocument());
@@ -97,6 +110,19 @@ describe('ArtifactsPage', () => {
     fireEvent.change(screen.getByLabelText('SHA B'), { target: { value: 'bbb' } });
   };
 
+  it('runs the diff when the diff form is submitted, as Enter in a field does', () => {
+    get.mockReturnValue(new Promise(() => {}));
+
+    render(<ArtifactsPage />);
+    fillShas();
+    const form = screen.getByLabelText('SHA B').closest('form') as HTMLFormElement;
+    expect(form).toContainElement(screen.getByRole('button', { name: 'Diff' }));
+    expect(screen.getByRole('button', { name: 'Diff' })).toHaveAttribute('type', 'submit');
+    fireEvent.submit(form);
+
+    expect(get).toHaveBeenLastCalledWith('/artifacts/aaa/diff/bbb');
+  });
+
   it('says it is diffing while the diff request is pending', async () => {
     get.mockImplementation((path: string) =>
       path === '/artifacts' ? Promise.resolve([]) : new Promise(() => {}),
@@ -128,7 +154,7 @@ describe('ArtifactsPage', () => {
       ),
     );
     // The list did load; its own failure line must not appear.
-    expect(screen.queryByText('Could not load artifacts.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Could not load artifacts/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Diff' })).not.toBeDisabled();
   });
 
