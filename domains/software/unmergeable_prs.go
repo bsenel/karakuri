@@ -50,9 +50,11 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 
 	listed := []map[string]any{}
 	lines := []string{}
+	// The branches for which it is not known whether main fails too.
+	var unknown []string
 	// Read at the first failed check and kept for this observation only: main
 	// moves.
-	mainFailing := sync.OnceValues(func() ([]string, error) { return failingAtMain(ctx, adapter, repo) })
+	atMain := sync.OnceValues(func() (mainChecks, error) { return checksAtMain(ctx, adapter, repo) })
 	for _, pr := range prs {
 		stream := branchStream(pr.HeadBranch)
 		if stream == "" {
@@ -77,12 +79,21 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 			}
 			instruction := reasonInstruction(stream, reason)
 			if len(failed) > 0 {
-				mains, err := mainFailing()
+				mains, err := atMain()
 				var theirs []string
+				running := 0
 				for _, c := range failed {
-					if slices.Contains(mains, c) {
+					switch {
+					case slices.Contains(mains.failing, c):
 						theirs = append(theirs, c)
+					case slices.Contains(mains.running, c):
+						running++
 					}
+				}
+				// Neither main's nor the branch's own until main is read
+				// through: a handover for main's failure stays as it is.
+				if err != nil || (running > 0 && len(theirs)+running == len(failed)) {
+					unknown = append(unknown, pr.HeadBranch)
 				}
 				switch {
 				case err != nil:
@@ -109,6 +120,7 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 	}
 	state["unmergeable_prs"] = listed
 	state["unmergeable_prs_lines"] = lines
+	state["unmergeable_prs_main_unknown"] = unknown
 }
 
 // checkReason is why the checks at pr's head keep it from being merged: a
@@ -130,26 +142,30 @@ func checkReason(ctx context.Context, adapter versioncontrol.VersionControlAdapt
 	return "", nil, nil
 }
 
-// failingAtMain names the checks whose newest run at main's head failed. A
-// check that is running or absent there is not among them. A main that cannot
-// be read is an error, never a main that passes (AGENTS.md rule 10). Only the
-// head is read: the forge leaves out a check's earlier runs at one commit.
-func failingAtMain(ctx context.Context, adapter versioncontrol.VersionControlAdapter, repo string) ([]string, error) {
+// mainChecks names the checks whose newest run at main's head failed, and
+// those whose newest run there has not finished.
+type mainChecks struct{ failing, running []string }
+
+// checksAtMain reads them. A check absent from main's head is in neither. A
+// main that cannot be read is an error, never a main that passes (AGENTS.md
+// rule 10). Only the head is read: the forge leaves out a check's earlier runs
+// at one commit.
+func checksAtMain(ctx context.Context, adapter versioncontrol.VersionControlAdapter, repo string) (mainChecks, error) {
 	// A prefix, so "main-old" comes too.
 	branches, err := adapter.ListBranches(ctx, repo, "main")
 	if err != nil {
-		return nil, err
+		return mainChecks{}, err
 	}
 	i := slices.IndexFunc(branches, func(b versioncontrol.Branch) bool { return b.Name == "main" })
 	if i < 0 {
-		return nil, errors.New("the forge lists no branch main")
+		return mainChecks{}, errors.New("the forge lists no branch main")
 	}
 	checks, err := adapter.ListChecks(ctx, repo, branches[i].SHA)
 	if err != nil {
-		return nil, err
+		return mainChecks{}, err
 	}
-	failing, _, _, _, _ := sortChecks(versioncontrol.LatestRuns(atHead(checks, branches[i].SHA)))
-	return failing, nil
+	failing, running, _, _, _ := sortChecks(versioncontrol.LatestRuns(atHead(checks, branches[i].SHA)))
+	return mainChecks{failing, running}, nil
 }
 
 // repairsFailedChecks says whether a stream may repair a failed check on its

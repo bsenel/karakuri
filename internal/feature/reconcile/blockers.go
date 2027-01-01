@@ -496,12 +496,14 @@ func withMainChecks(diagnosis string, checks []string) string {
 
 // releaseFromMain gives a blocker handed over for a failure of main its
 // attempts again once its ref is still unmergeable and no longer reads that way:
-// what fails now is the ref's own (Phase 40 step 14d). A ref no longer listed
-// is cleared by noteBlockers instead.
+// what fails now is the ref's own (Phase 40 step 14d). While it is not known
+// whether main fails too, the mark stays (AGENTS.md rule 10). A ref no longer
+// listed is cleared by noteBlockers instead.
 func releaseFromMain(st *reconcile.State, fp reconcile.Fingerprint) {
 	for i := range st.Blockers {
 		b := &st.Blockers[i]
-		if len(b.FailsOnMain) > 0 && len(fp.ReportOnly[b.Subject]) == 0 && slices.Contains(fp.Unmergeable, b.Subject) {
+		if len(b.FailsOnMain) > 0 && len(fp.ReportOnly[b.Subject]) == 0 && slices.Contains(fp.Unmergeable, b.Subject) &&
+			!slices.Contains(fp.ReportOnlyUnknown, b.Subject) {
 			b.Attempts, b.Tried, b.SetAsideAt, b.FailsOnMain = 0, nil, nil, nil
 		}
 	}

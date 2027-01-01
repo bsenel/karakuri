@@ -157,6 +157,29 @@ func TestAClearAfterTheRefsOwnSpentAttemptsIsEvidence(t *testing.T) {
 	}
 }
 
+// Unknown is not repaired (AGENTS.md rule 10): while the work environment
+// cannot say whether main fails too, the mark is kept and nothing is briefed.
+func TestTheMarkIsKeptWhileMainIsNotKnown(t *testing.T) {
+	f, obj, log := reportStream(t)
+	f.sensedWork(true, []string{brokenRef}, onlyMains(brokenRef, mainJob))
+	f.again(t, obj.ID)
+	wantReportedAside(t, f, obj, brokenRef)
+
+	f.sensedWork(true, []string{brokenRef}, map[string][]string{})
+	for _, e := range f.envs {
+		if e.id == workEnv {
+			e.state["unmergeable_report_only_unknown"] = []string{brokenRef}
+		}
+	}
+	next(t, f, obj)
+	next(t, f, obj)
+
+	wantReportedAside(t, f, obj, brokenRef)
+	if u := log.last(t).Unblock; u != nil {
+		t.Errorf("a pass was briefed while main is not known: %+v", u)
+	}
+}
+
 // The spent case is as it was: its subject, reason and attempts stay, and
 // main's checks are added to them.
 func TestAReportOnlyRefLeavesASpentHandoverAboutItsSubject(t *testing.T) {

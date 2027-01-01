@@ -99,6 +99,10 @@ type Fingerprint struct {
 	// (Phase 40 step 14d). Like Proposals it is not stored, and drift does not
 	// read it.
 	ReportOnly map[string][]string `json:"-"`
+	// ReportOnlyUnknown lists the refs of Unmergeable for which it is not
+	// known whether main fails too, as the snapshot state
+	// "unmergeable_report_only_unknown" names them. It is not stored either.
+	ReportOnlyUnknown []string `json:"-"`
 	// TakenAt is when the snapshots were read.
 	TakenAt time.Time `json:"taken_at"`
 }
