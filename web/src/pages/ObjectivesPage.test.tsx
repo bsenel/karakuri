@@ -148,6 +148,29 @@ describe('ObjectivesPage', () => {
     expect(await screen.findByText('Created objective “Next”.')).toBeInTheDocument();
   });
 
+  it('colours a converged objective as done and a blocked one as waiting', async () => {
+    const row = {
+      domain: 'software',
+      created_at: '2026-11-21T00:00:00Z',
+      updated_at: '2026-11-21T00:00:00Z',
+    };
+    get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/objectives'
+          ? [
+              { ...row, id: 'o_1', title: 'Keep the docs fresh', status: 'converged' },
+              { ...row, id: 'o_2', title: 'Triage issues', status: 'blocked' },
+            ]
+          : [],
+      ),
+    );
+
+    render(<MemoryRouter><ObjectivesPage /></MemoryRouter>);
+
+    expect(await screen.findByText('converged')).toHaveClass('pill', 'green');
+    expect(screen.getByText('blocked')).toHaveClass('pill', 'amber');
+  });
+
   it('names the objectives table for a screen reader', async () => {
     get.mockResolvedValue([]);
 
