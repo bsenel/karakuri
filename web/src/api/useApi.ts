@@ -35,6 +35,8 @@ export function useFetch<T>(path: string | null, deps: unknown[] = []): Fetched<
   useEffect(() => {
     if (path === null) {
       setData(null);
+      setError(null);
+      setErrorStatus(undefined);
       setLoading(false);
       return;
     }

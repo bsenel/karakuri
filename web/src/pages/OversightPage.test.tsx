@@ -374,6 +374,21 @@ describe('OversightPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('drops a failed report once no twin is picked', async () => {
+    get.mockImplementation((path: string) =>
+      path === '/twins' ? Promise.resolve(twins) : Promise.reject(new Error('API 500: boom')),
+    );
+
+    renderPage();
+    await pickTwin('twin-1');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the oversight report');
+
+    await pickTwin('');
+
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(screen.getByText(/pick a twin to see/i)).toBeInTheDocument();
+  });
+
   it('says there are no standing objectives when the twin has none', async () => {
     get.mockImplementation((path: string) =>
       Promise.resolve(path === '/twins' ? twins : { ...digest, objectives: undefined }),
