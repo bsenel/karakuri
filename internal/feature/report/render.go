@@ -51,6 +51,8 @@ func (s *Service) render(ctx context.Context, d digest.Digest) string {
 
 	out, err := agent.Run(ctx, coreagent.Input{
 		Task: reporterPrompt + "\n\n" + string(facts),
+		// A digest covers a twin, so it names no objective.
+		Call: coreagent.Call{Kind: coreagent.CallReport},
 	})
 	if err != nil || strings.TrimSpace(out.Content) == "" {
 		slog.Debug("digest prose fell back to the plain rendering", "err", err)

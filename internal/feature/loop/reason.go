@@ -151,6 +151,7 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 		Objective:  sc.shownObjective(),
 		WorldState: ws,
 		Memory:     memEntries,
+		Call:       sc.modelCall(coreagent.CallPlan),
 		Task: "Plan the next actions to make progress on this objective. " +
 			"Return a JSON object with 'actions' (array of {capability, params, reason, env_id, depends_on}), " +
 			"an action may carry depends_on, a list of indices of earlier actions in the same plan; leave it out to depend on the action before; write depends_on: [] only for an action whose changes no other action in the plan touches, " +
@@ -183,7 +184,9 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 			"loop", sc.loopID, "objective", string(sc.obj.ID), "err", err)
 		sc.waitBeforeRetry(callCtx, rateLimitWait(err))
 		if !reasonDeadlineHit(callCtx) {
-			output, err = sc.agent.Run(callCtx, input)
+			again := input
+			again.Call = sc.modelCall(coreagent.CallRetry)
+			output, err = sc.agent.Run(callCtx, again)
 			if errors.Is(err, coreerrors.ErrProviderRateLimited) {
 				p.end(fmt.Errorf("model provider rate limit: %w", err))
 				// The reset the provider named goes on the run's row, where
@@ -225,6 +228,7 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 			slog.Warn("plan did not parse; retrying once",
 				"loop", sc.loopID, "objective", string(sc.obj.ID), "err", parseErr)
 			retry := input
+			retry.Call = sc.modelCall(coreagent.CallRetry)
 			retry.Task = "Your previous reply could not be parsed as a plan and was discarded: " + parseErr.Error() + "\n\n" +
 				"--- your previous reply ---\n" + truncateForRetry(output.Content) + "\n--- end ---\n\n" +
 				input.Task
@@ -318,6 +322,11 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 	return p
 }
 
+// modelCall says what a model call of this step is for, for the record of it.
+func (sc *stepContext) modelCall(kind string) coreagent.Call {
+	return coreagent.Call{Kind: kind, ObjectiveID: string(sc.obj.ID), LoopID: sc.loopID, Iteration: sc.iteration}
+}
+
 // end marks p as an iteration that ends without a plan because of err.
 func (p *plan) end(err error) {
 	p.endErr = err
@@ -397,6 +406,7 @@ func reflexionPass(ctx context.Context, sc *stepContext, draft plan) (plan, stri
 		WorldState: nil,
 		Memory:     nil,
 		Task:       critiqueTask,
+		Call:       sc.modelCall(coreagent.CallCritique),
 	})
 	if err != nil || critOut.Content == "" {
 		return draft, "", false
@@ -414,6 +424,7 @@ func reflexionPass(ctx context.Context, sc *stepContext, draft plan) (plan, stri
 		WorldState: nil,
 		Memory:     nil,
 		Task:       reviseTask,
+		Call:       sc.modelCall(coreagent.CallRevise),
 	})
 	if err != nil {
 		return draft, critOut.Content, false
@@ -506,6 +517,7 @@ func stepReasonRevise(ctx context.Context, sc *stepContext, draft plan, dec core
 		WorldState: nil,
 		Memory:     nil,
 		Task:       reviseTask,
+		Call:       sc.modelCall(coreagent.CallRevise),
 	})
 	if err != nil {
 		return draft, false

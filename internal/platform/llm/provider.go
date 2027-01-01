@@ -40,6 +40,18 @@ type CompletionResponse struct {
 	// AnsweredModel is the model id the provider's response named, empty
 	// when it named none. It is never filled from the requested id.
 	AnsweredModel string
+	// Usage is the token counts as the provider reported them. It tells a
+	// reported zero from a count that was not reported, and never holds an
+	// estimate.
+	Usage Usage
+}
+
+// Usage is what one reply said it used; a nil field was not reported.
+type Usage struct {
+	InputTokens      *int
+	CacheReadTokens  *int
+	CacheWriteTokens *int
+	OutputTokens     *int
 }
 
 type CompletionChunk struct {
