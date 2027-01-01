@@ -46,6 +46,10 @@ type Blocker struct {
 	FailsOnMain []string  `json:"fails_on_main,omitempty"`
 	FirstSeen   time.Time `json:"first_seen"`
 	LastSeen    time.Time `json:"last_seen"`
+	// StoppedAt is when the stream was paused on this blocker (Phase 40 step
+	// 14d). Nil when the stream was not stopped on it, so the cause of a pause
+	// is read from this field and never from PausedReason.
+	StoppedAt *time.Time `json:"stopped_at,omitempty"`
 }
 
 // Attempt is one diagnose-and-fix pass on a blocker that read its signal

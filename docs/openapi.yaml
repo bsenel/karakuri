@@ -7839,6 +7839,11 @@ components:
                 format: date-time
                 nullable: true
                 type: string
+              stopped_at:
+                description: When the stream was paused on this blocker (Phase 40 step 14d). Absent when the stream was not stopped on it.
+                format: date-time
+                nullable: true
+                type: string
               subject:
                 description: The pull request, branch or item the blocker is about.
                 type: string

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -152,6 +153,9 @@ type fakeEnv struct {
 	present bool
 	// state is what the environment's snapshot carries besides its hash.
 	state map[string]any
+	// snaps counts the snapshots taken, and onSnapshot runs in each one.
+	snaps      atomic.Int32
+	onSnapshot func()
 }
 
 func (e *fakeEnv) ID() environment.EnvironmentID { return environment.EnvironmentID(e.id) }
@@ -166,6 +170,10 @@ func (e *fakeEnv) Subscribe(context.Context, environment.EventFilter) (<-chan en
 	return nil, nil
 }
 func (e *fakeEnv) Snapshot(context.Context) (environment.EnvironmentSnapshot, error) {
+	e.snaps.Add(1)
+	if e.onSnapshot != nil {
+		e.onSnapshot()
+	}
 	if e.sha == "" {
 		return environment.EnvironmentSnapshot{EnvID: e.ID()}, nil
 	}
