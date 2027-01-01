@@ -77,6 +77,40 @@ func TestDeliveryWorkReportOnlyListsTheBranchesThatFailOnlyWithMain(t *testing.T
 	}
 }
 
+// A branch for which it is not known whether main fails too is named apart, so
+// that a mark it already has is kept (AGENTS.md rule 10): main cannot be read,
+// or main's job of a failed check is still running.
+func TestDeliveryWorkNamesTheBranchesForWhichMainIsNotKnown(t *testing.T) {
+	unreadable := reportOnlyForge("failure")
+	unreadable.mainChecksErr = versioncontrol.ErrUnsupported
+	// zz-build is running on main; mainCheck fails there.
+	oneRunning := newMainForge(mainRun(1, mainCheck, mainSHA, "failure"), mainRun(2, "zz-build", mainSHA, ""))
+	oneRunning.addPR(1, defectBranch, map[string]string{mainCheck: "failure", "zz-build": "failure"})
+	oneRunning.addPR(2, defectBranch2, map[string]string{mainCheck: "failure"})
+	// A check of the branch's own that main does not run settles it.
+	oneRunning.addPR(3, deliveryBranch1, map[string]string{"zz-build": "failure", ownCheck: "failure"})
+
+	// Every delivery branch with a failed check; the conflicting one is not.
+	all := []string{defectBranch2, deliveryBranch1, defectBranch}
+	slices.Sort(all)
+	for name, tc := range map[string]struct {
+		forge *mainForge
+		want  []string
+	}{
+		"main cannot be read":   {unreadable, all},
+		"main's job is running": {oneRunning, []string{defectBranch}},
+		"main fails":            {reportOnlyForge("failure"), nil},
+		"main passes":           {reportOnlyForge("success"), nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, state := reportOnlySnapshot(t, tc.forge)
+			if got, _ := state["unmergeable_report_only_unknown"].([]string); !slices.Equal(got, tc.want) {
+				t.Errorf("state[unmergeable_report_only_unknown] = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // With main unreadable nothing is report-only: the failures stay the branches'.
 func TestDeliveryWorkReportOnlyIsEmptyWhenMainCannotBeRead(t *testing.T) {
 	forge := reportOnlyForge("failure")

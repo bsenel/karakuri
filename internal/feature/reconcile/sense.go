@@ -82,6 +82,9 @@ func fingerprint(ctx context.Context, envs []environment.Environment) reconcile.
 				}
 			}
 		}
+		if refs, ok := snap.State["unmergeable_report_only_unknown"].([]string); ok {
+			fp.ReportOnlyUnknown = append(fp.ReportOnlyUnknown, refs...)
+		}
 		if work, ok := snap.State["has_work"].(bool); ok {
 			if work {
 				fp.Working = append(fp.Working, id)

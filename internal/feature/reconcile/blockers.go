@@ -162,7 +162,10 @@ func clearUnlistedUnmergeable(st *reconcile.State, fp *reconcile.Fingerprint, at
 	kept := st.Blockers[:0]
 	for _, b := range st.Blockers {
 		if b.Kind == reconcile.BlockerUnmergeable && !listed[b.Subject] {
-			cleared = append(cleared, reconcile.Clear{Kind: b.Kind, Subject: b.Subject, At: at})
+			// Main's repair clearing it is no evidence that it came back.
+			if !b.FailedOnMain {
+				cleared = append(cleared, reconcile.Clear{Kind: b.Kind, Subject: b.Subject, At: at})
+			}
 			continue
 		}
 		kept = append(kept, b)
@@ -283,7 +286,10 @@ func (s *Service) noteBlockers(st *reconcile.State, outcome reconcile.Outcome, f
 		switch b.Kind {
 		case reconcile.BlockerPlanError, reconcile.BlockerPlanRefused, reconcile.BlockerPushedRefsViolation, reconcile.BlockerDeferredQuota, reconcile.BlockerUnmergeable:
 			if !raised[blockerKey{b.Kind, b.Subject}] {
-				cleared = append(cleared, reconcile.Clear{Kind: b.Kind, Subject: b.Subject, At: at})
+				// Main's repair clearing it is no evidence that it came back.
+				if !b.FailedOnMain {
+					cleared = append(cleared, reconcile.Clear{Kind: b.Kind, Subject: b.Subject, At: at})
+				}
 				continue
 			}
 		}
@@ -442,7 +448,7 @@ func (s *Service) handOverFailsOnMain(ctx context.Context, st *reconcile.State, 
 		// a set-aside that cost no attempt.
 		spent := b.SetAsideAt != nil && len(b.FailsOnMain) == 0
 		if !spent {
-			b.FailsOnMain = slices.Clone(checks)
+			b.FailsOnMain, b.FailedOnMain = slices.Clone(checks), true
 		}
 		added = handOverMainChecks(st, *b, checks, at) || added
 		if b.SetAsideAt == nil {
@@ -453,10 +459,10 @@ func (s *Service) handOverFailsOnMain(ctx context.Context, st *reconcile.State, 
 }
 
 // handOverMainChecks adds checks, the failing checks of main on the blocker's
-// ref, to its kind's handover. Each check is handed over once: one already listed, from this ref or
-// another, changes nothing, the handover's time included. A spent handover stays
-// about the subject whose attempts were spent, as in noteRecurrence. It says
-// whether a check was added.
+// ref, to its kind's handover. Each check is handed over once: one already
+// listed, from this ref or another, changes nothing, the handover's time
+// included. A spent or a recurring handover stays about its own subject, which
+// its attempts and clears are about. It says whether a check was added.
 func handOverMainChecks(st *reconcile.State, b reconcile.Blocker, checks []string, at time.Time) bool {
 	h := handoverOf(st, b.Kind)
 	var fresh []string
@@ -473,13 +479,11 @@ func handOverMainChecks(st *reconcile.State, b reconcile.Blocker, checks []strin
 		h = &st.Handovers[len(st.Handovers)-1]
 	}
 	h.Checks = append(h.Checks, fresh...)
-	var spent string
-	if h.Reason == reconcile.HandoverAttemptsSpent {
-		spent = reconcile.LastDiagnosis(h.Attempts)
-	} else {
+	if h.Reason != reconcile.HandoverAttemptsSpent && h.Reason != reconcile.HandoverRecurring {
 		h.Subject, h.Reason = b.Subject, reconcile.HandoverFailsOnMain
 	}
-	h.Diagnosis = withMainChecks(spent, h.Checks)
+	// Only a spent handover holds attempts, so only it has a diagnosis of its own.
+	h.Diagnosis = withMainChecks(reconcile.LastDiagnosis(h.Attempts), h.Checks)
 	h.At = at
 	return true
 }
@@ -498,12 +502,14 @@ func withMainChecks(diagnosis string, checks []string) string {
 
 // releaseFromMain gives a blocker handed over for a failure of main its
 // attempts again once its ref is still unmergeable and no longer reads that way:
-// what fails now is the ref's own (Phase 40 step 14d). A ref no longer listed
-// is cleared by noteBlockers instead.
+// what fails now is the ref's own (Phase 40 step 14d). While it is not known
+// whether main fails too, the mark stays (AGENTS.md rule 10). A ref no longer
+// listed is cleared by noteBlockers instead.
 func releaseFromMain(st *reconcile.State, fp reconcile.Fingerprint) {
 	for i := range st.Blockers {
 		b := &st.Blockers[i]
-		if len(b.FailsOnMain) > 0 && len(fp.ReportOnly[b.Subject]) == 0 && slices.Contains(fp.Unmergeable, b.Subject) {
+		if len(b.FailsOnMain) > 0 && len(fp.ReportOnly[b.Subject]) == 0 && slices.Contains(fp.Unmergeable, b.Subject) &&
+			!slices.Contains(fp.ReportOnlyUnknown, b.Subject) {
 			refreshBlocker(b)
 		}
 	}
@@ -572,7 +578,9 @@ func countTogether(kind reconcile.BlockerKind, a, b string) bool {
 // step 14c, EB-023). Once a kind is handed over, a clear about the handover's
 // subject adds its time as evidence; another subject adds its times only when it
 // too clears twice inside the window, and a recurring handover then names it.
-// pushed_refs_violation counts per kind (countTogether). The stream keeps
+// A handover of main's checks holds no clears: a subject, its own included,
+// comes back only by clearing twice, which makes the handover recurring and
+// keeps the checks. pushed_refs_violation counts per kind (countTogether). The stream keeps
 // running either way. Quota is waiting, not a blocker a fix removes, and is
 // never handed over. It says whether it added a handover or evidence to one.
 func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.Duration, at time.Time) (added bool) {
@@ -589,7 +597,7 @@ func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.
 			continue
 		}
 		h := handoverOf(st, c.Kind)
-		if h != nil && countTogether(c.Kind, h.Subject, c.Subject) {
+		if h != nil && h.Reason != reconcile.HandoverFailsOnMain && countTogether(c.Kind, h.Subject, c.Subject) {
 			h.Cleared = append(h.Cleared, c.At)
 			added = true
 		} else {
@@ -612,8 +620,8 @@ func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.
 				h.Cleared = append(h.Cleared, times...)
 				// A spent handover stays about the subject whose attempts were
 				// spent: the backlog report matches it on that subject.
-				if h.Reason == reconcile.HandoverRecurring {
-					h.Subject = c.Subject
+				if h.Reason != reconcile.HandoverAttemptsSpent {
+					h.Subject, h.Reason = c.Subject, reconcile.HandoverRecurring
 				}
 			}
 		}

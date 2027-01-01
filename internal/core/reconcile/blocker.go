@@ -45,9 +45,14 @@ type Blocker struct {
 	// set aside, or the stream stopped on it (Phase 40 step 14d). It is dropped
 	// once the ref no longer reads that way, when what was filed for its kind is
 	// resolved, and when a person resumes the stream.
-	FailsOnMain []string  `json:"fails_on_main,omitempty"`
-	FirstSeen   time.Time `json:"first_seen"`
-	LastSeen    time.Time `json:"last_seen"`
+	FailsOnMain []string `json:"fails_on_main,omitempty"`
+	// FailedOnMain is kept once FailsOnMain is dropped: the clear of such a
+	// blocker is what main's repair is expected to bring, so it is no
+	// evidence that the blocker came back. It is dropped when the ref's own
+	// failure spends the declared attempts.
+	FailedOnMain bool      `json:"failed_on_main,omitempty"`
+	FirstSeen    time.Time `json:"first_seen"`
+	LastSeen     time.Time `json:"last_seen"`
 	// StoppedAt is when the stream was paused on this blocker (Phase 40 step
 	// 14d). Nil when the stream was not stopped on it, so the cause of a pause
 	// is read from this field and never from PausedReason. A stream stopped
