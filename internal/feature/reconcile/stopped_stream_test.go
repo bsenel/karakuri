@@ -65,11 +65,49 @@ type stoppedStream struct {
 
 func stoppedOnCriterion(t *testing.T) stoppedStream {
 	t.Helper()
-	f, obj, _ := workStream(t, workTemplate())
-	f.hasWork(workEnv, false)
+	s, _ := stoppedOnCriterionWithWork(t, false)
+	return s
+}
+
+// stoppedOnCriterionWithWork is stopped after its attempts on a criterion,
+// whether or not the work environment has work: a criterion is never set aside.
+func stoppedOnCriterionWithWork(t *testing.T, work bool) (stoppedStream, *requestLog) {
+	t.Helper()
+	f, obj, log := workStream(t, workTemplate())
+	f.listUnmergeable()
+	f.fixNeverClears()
+	f.hasWork(workEnv, work)
 	spendAttempts(t, f, obj)
 	wantPaused(t, f, obj)
-	return stoppedStream{f, obj, reconcile.BlockerVerifyFailed, spentSubject, newestAttempt(t, f, obj, spentSubject)}
+	return stoppedStream{f, obj, reconcile.BlockerVerifyFailed, spentSubject, newestAttempt(t, f, obj, reconcile.BlockerVerifyFailed, spentSubject)}, log
+}
+
+// For a stream stopped on a criterion this is the only way back without a
+// person, so other work being there must not get in its way.
+func TestACriterionStopWithWorkLeftStartsAgainWithFreshAttempts(t *testing.T) {
+	s, log := stoppedOnCriterionWithWork(t, true)
+	s.resolve()
+	runs := s.f.loops.count()
+
+	s.f.later(t)
+
+	s.wantStartedAgain(t)
+	if b := blockerOn(t, s.f.state(t, s.obj.ID), s.kind, s.subject); b.Attempts != 0 || len(b.Tried) != 0 {
+		t.Fatalf("blocker = %+v, want it listed with no attempts", b)
+	}
+
+	s.f.later(t)
+
+	if got := s.f.loops.count(); got != runs+1 {
+		t.Fatalf("%d loops ran after the start, want 1", got-runs)
+	}
+	if u := log.last(t).Unblock; u == nil || u.Subject != s.subject {
+		t.Fatalf("brief = %+v, want one for %s", u, s.subject)
+	}
+	wantRunning(t, s.f, s.obj)
+	if b := blockerOn(t, s.f.state(t, s.obj.ID), s.kind, s.subject); b.Attempts != 1 || len(b.Tried) != 1 {
+		t.Errorf("blocker = %+v, want only the new pass's attempt", b)
+	}
 }
 
 // stoppedOnRef is stopped after its attempts on an unmergeable ref.
@@ -410,7 +448,7 @@ func TestAPauseThatIsNotForABlockerIsNeverLifted(t *testing.T) {
 					t.Errorf("blocker = %+v, want no stopped mark", b)
 				}
 			}
-			f.resolve(otherEnv, reconcile.BlockerVerifyFailed, newest.Add(24*time.Hour))
+			f.resolve(otherEnv, reconcile.BlockerUnmergeable, newest.Add(24*time.Hour))
 			wantStillStopped(t, f, obj)
 		})
 	}
@@ -428,7 +466,7 @@ func TestAViolationOnTheStoppingPassIsNeverLifted(t *testing.T) {
 	if !f.state(t, obj.ID).Paused {
 		t.Fatalf("the stream is not paused")
 	}
-	f.resolve(otherEnv, reconcile.BlockerVerifyFailed, f.clock.Add(24*time.Hour))
+	f.resolve(otherEnv, reconcile.BlockerUnmergeable, f.clock.Add(24*time.Hour))
 	wantStillStopped(t, f, obj)
 }
 

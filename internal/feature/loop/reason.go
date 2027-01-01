@@ -747,8 +747,7 @@ func SetAsideNotice(aside []loop.SetAside) string {
 		fmt.Fprintf(&b, "  - %s (%s), since %s\n", subject, strings.Join(kinds, ", "), since.UTC().Format(time.RFC3339))
 	}
 	b.WriteString("Plan no action to repair any of them: for this subject only, that takes the place of any rule " +
-		"that says to repair it first. Go on with the next independent item. No limit, test, check or review is lifted. " +
-		"Where a subject is a criterion, new work still has to meet it.\n\n")
+		"that says to repair it first. Go on with the next independent item. No limit, test, check or review is lifted.\n\n")
 	return b.String()
 }
 

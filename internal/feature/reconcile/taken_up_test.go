@@ -45,7 +45,7 @@ func (f *fixture) resolve(env string, kind reconcile.BlockerKind, at time.Time) 
 	}
 }
 
-// asideStream is a stream that has set its tests-pass blocker aside, with the
+// asideStream is a stream that has set its unmergeable ref aside, with the
 // time of the newest attempt on it. Its clock runs between two seconds, so that
 // "to the second" is what the tests read.
 func asideStream(t *testing.T) (*fixture, objective.Objective, *requestLog, time.Time) {
@@ -54,13 +54,13 @@ func asideStream(t *testing.T) (*fixture, objective.Objective, *requestLog, time
 	f.clock = f.clock.Add(500 * time.Millisecond)
 	f.hasWork(workEnv, true)
 	spendAttempts(t, f, obj)
-	wantSetAside(t, f, obj, spentSubject)
-	return f, obj, log, newestAttempt(t, f, obj, spentSubject)
+	wantSetAside(t, f, obj, itemBranch)
+	return f, obj, log, newestAttempt(t, f, obj, reconcile.BlockerUnmergeable, itemBranch)
 }
 
-func newestAttempt(t *testing.T, f *fixture, obj objective.Objective, subject string) time.Time {
+func newestAttempt(t *testing.T, f *fixture, obj objective.Objective, kind reconcile.BlockerKind, subject string) time.Time {
 	t.Helper()
-	b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerVerifyFailed, subject)
+	b := blockerOn(t, f.state(t, obj.ID), kind, subject)
 	if len(b.Tried) == 0 {
 		t.Fatalf("the blocker on %q records no attempt: %+v", subject, b)
 	}
@@ -110,7 +110,7 @@ func wantBriefedAfresh(t *testing.T, f *fixture, obj objective.Objective, log *r
 			t.Errorf("the request still lists %s as set aside", subject)
 		}
 	}
-	b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerVerifyFailed, subject)
+	b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, subject)
 	if b.SetAsideAt != nil || b.Attempts != 1 || len(b.Tried) != 1 {
 		t.Errorf("blocker = %+v, want no mark and only this pass's attempt", b)
 	}
@@ -127,13 +127,13 @@ func TestAResolvedSetAsideBlockerIsTakenUpAgain(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, obj, log, newest := asideStream(t)
-			f.resolve(otherEnv, reconcile.BlockerVerifyFailed, tc.resolved(newest))
+			f.resolve(otherEnv, reconcile.BlockerUnmergeable, tc.resolved(newest))
 
 			next(t, f, obj)
 
-			wantBriefedAfresh(t, f, obj, log, spentSubject)
+			wantBriefedAfresh(t, f, obj, log, itemBranch)
 			wantRunning(t, f, obj)
-			wantTakenUpRow(t, f, obj, reconcile.BlockerVerifyFailed, spentSubject)
+			wantTakenUpRow(t, f, obj, reconcile.BlockerUnmergeable, itemBranch)
 		})
 	}
 }
@@ -144,10 +144,10 @@ func TestASetAsideBlockerStaysAsideWhenNothingResolvesIt(t *testing.T) {
 		sense func(f *fixture, newest time.Time)
 	}{
 		{"resolved through a second before the newest attempt", func(f *fixture, newest time.Time) {
-			f.resolve(otherEnv, reconcile.BlockerVerifyFailed, newest.Truncate(time.Second).Add(-time.Second))
+			f.resolve(otherEnv, reconcile.BlockerUnmergeable, newest.Truncate(time.Second).Add(-time.Second))
 		}},
 		{"another kind resolved", func(f *fixture, newest time.Time) {
-			f.resolve(otherEnv, reconcile.BlockerUnmergeable, newest.Add(time.Hour))
+			f.resolve(otherEnv, reconcile.BlockerVerifyFailed, newest.Add(time.Hour))
 		}},
 		{"nothing resolved", func(f *fixture, _ time.Time) {
 			for _, e := range f.envs {
@@ -168,11 +168,11 @@ func TestASetAsideBlockerStaysAsideWhenNothingResolvesIt(t *testing.T) {
 			if u := log.last(t).Unblock; u != nil {
 				t.Errorf("a set-aside blocker was briefed: %+v", u)
 			}
-			if got := log.last(t).SetAside; len(got) != 1 || got[0].Subject != spentSubject {
-				t.Errorf("set aside on the request = %+v, want %s", got, spentSubject)
+			if got := log.last(t).SetAside; len(got) != 1 || got[0].Subject != itemBranch {
+				t.Errorf("set aside on the request = %+v, want %s", got, itemBranch)
 			}
-			wantSetAside(t, f, obj, spentSubject)
-			if b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerVerifyFailed, spentSubject); b.Attempts != twoAttempts || len(b.Tried) != twoAttempts {
+			wantSetAside(t, f, obj, itemBranch)
+			if b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, itemBranch); b.Attempts != twoAttempts || len(b.Tried) != twoAttempts {
 				t.Errorf("blocker = %+v, want its %d attempts kept", b, twoAttempts)
 			}
 			if rows := takenUpRows(t, f, obj); len(rows) != 0 {
@@ -189,11 +189,11 @@ func TestAResolvedKindLeavesABlockerStillBeingTriedAsItIs(t *testing.T) {
 	f.hasWork(workEnv, true)
 	f.again(t, obj.ID) // raises it
 	f.again(t, obj.ID) // the first attempt
-	f.resolve(otherEnv, reconcile.BlockerVerifyFailed, f.clock.Add(time.Hour))
+	f.resolve(otherEnv, reconcile.BlockerUnmergeable, f.clock.Add(time.Hour))
 
 	next(t, f, obj)
 
-	wantSetAside(t, f, obj, spentSubject)
+	wantSetAside(t, f, obj, itemBranch)
 	if rows := takenUpRows(t, f, obj); len(rows) != 0 {
 		t.Errorf("rows = %+v, want none", rows)
 	}
@@ -201,33 +201,33 @@ func TestAResolvedKindLeavesABlockerStillBeingTriedAsItIs(t *testing.T) {
 
 func TestOnlyTheSubjectTheFilingCoversIsTakenUp(t *testing.T) {
 	f, obj, log, first := asideStream(t)
-	f.failVerify(spentSubject, "lint")
-	next(t, f, obj) // raises lint
+	f.neverMerges(itemBranch, nextBranch)
+	next(t, f, obj) // raises the second ref
 	next(t, f, obj)
 	next(t, f, obj)
-	wantSetAside(t, f, obj, "lint")
+	wantSetAside(t, f, obj, nextBranch)
 
-	f.resolve(otherEnv, reconcile.BlockerVerifyFailed, first)
+	f.resolve(otherEnv, reconcile.BlockerUnmergeable, first)
 	next(t, f, obj)
 
-	wantBriefedAfresh(t, f, obj, log, spentSubject)
-	if got := log.last(t).SetAside; len(got) != 1 || got[0].Subject != "lint" {
-		t.Errorf("set aside on the request = %+v, want only lint", got)
+	wantBriefedAfresh(t, f, obj, log, itemBranch)
+	if got := log.last(t).SetAside; len(got) != 1 || got[0].Subject != nextBranch {
+		t.Errorf("set aside on the request = %+v, want only the second ref", got)
 	}
-	wantSetAside(t, f, obj, "lint")
-	wantTakenUpRow(t, f, obj, reconcile.BlockerVerifyFailed, spentSubject)
+	wantSetAside(t, f, obj, nextBranch)
+	wantTakenUpRow(t, f, obj, reconcile.BlockerUnmergeable, itemBranch)
 }
 
 // Its new attempts are newer evidence than the filing, so it is not taken up in
 // a circle.
 func TestATakenUpBlockerThatFailsAgainIsSetAsideForGood(t *testing.T) {
 	f, obj, log, newest := asideStream(t)
-	f.resolve(otherEnv, reconcile.BlockerVerifyFailed, newest)
+	f.resolve(otherEnv, reconcile.BlockerUnmergeable, newest)
 
 	next(t, f, obj)
 	next(t, f, obj)
 
-	wantSetAside(t, f, obj, spentSubject)
+	wantSetAside(t, f, obj, itemBranch)
 	hs := handoversOf(t, f, obj)
 	if len(hs) != 1 || len(hs[0].Attempts) != 2*twoAttempts || !hs[0].At.After(newest) {
 		t.Errorf("handovers = %+v, want one with %d attempts and evidence after %s", hs, 2*twoAttempts, newest)
@@ -239,9 +239,9 @@ func TestATakenUpBlockerThatFailsAgainIsSetAsideForGood(t *testing.T) {
 			t.Fatalf("the blocker was briefed again on the same filing: %+v", u)
 		}
 	}
-	wantSetAside(t, f, obj, spentSubject)
+	wantSetAside(t, f, obj, itemBranch)
 	wantRunning(t, f, obj)
-	wantTakenUpRow(t, f, obj, reconcile.BlockerVerifyFailed, spentSubject)
+	wantTakenUpRow(t, f, obj, reconcile.BlockerUnmergeable, itemBranch)
 }
 
 // A check of main is handed over once, so taking the blocker up takes its

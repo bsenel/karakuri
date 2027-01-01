@@ -7810,7 +7810,7 @@ components:
         autonomy:
           type: string
         blockers:
-          description: What the stream is stuck on, counted per kind and subject across passes (Phase 40 step 14a). One whose attempts are spent pauses the stream or is set aside (steps 14c and 14d). Absent when none.
+          description: What the stream is stuck on, counted per kind and subject across passes (Phase 40 step 14a). One whose attempts are spent pauses the stream (step 14c), except that an unmergeable_pr or pushed_refs_violation one may be set aside instead (step 14d). Absent when none.
           items:
             additionalProperties: false
             properties:
