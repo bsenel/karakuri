@@ -117,6 +117,19 @@ describe('AuditPage', () => {
     expect(row).not.toHaveAttribute('aria-controls');
   });
 
+  it('shows the capability of an event that has no objective', async () => {
+    get.mockResolvedValue([
+      { id: 'ev-1', kind: 'authz_denied', created_at: '2026-10-01T10:00:00Z', capability: 'objective:write' },
+    ]);
+
+    renderPage();
+    const region = await screen.findByRole('region', { name: 'Audit events' });
+    await screen.findByRole('button', { name: /ev-1/ });
+    expect(region).toHaveTextContent('capability: objective:write');
+    expect(region).not.toHaveTextContent('objective: ');
+    expect(region).not.toHaveTextContent('·');
+  });
+
   it('names the region that holds the events', async () => {
     get.mockResolvedValue([
       { id: 'ev-1', kind: 'approval', created_at: '2026-10-01T10:00:00Z', payload_json: '' },

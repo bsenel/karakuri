@@ -240,11 +240,12 @@ function AuditEventRow({ ev, expanded, onToggle }: RowProps) {
         {ev.approver && <span className="small">approver: <strong>{ev.approver}</strong></span>}
         <span className="mono small muted">{ev.id}</span>
       </div>
-      {ev.objective_id && (
+      {/* A refused API request has an agent and a capability but no objective. */}
+      {(ev.objective_id || ev.agent_id || ev.capability) && (
         <div className="row small muted" style={{ marginTop: 4 }}>
-          objective: <code>{ev.objective_id}</code>
-          {ev.agent_id && <> · agent: <code>{ev.agent_id}</code></>}
-          {ev.capability && <> · capability: <code>{ev.capability}</code></>}
+          {ev.objective_id && <>objective: <code>{ev.objective_id}</code></>}
+          {ev.agent_id && <>{ev.objective_id && ' · '}agent: <code>{ev.agent_id}</code></>}
+          {ev.capability && <>{(ev.objective_id || ev.agent_id) && ' · '}capability: <code>{ev.capability}</code></>}
         </div>
       )}
       {expanded && (
