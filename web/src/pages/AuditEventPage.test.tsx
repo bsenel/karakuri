@@ -147,6 +147,26 @@ describe('AuditEventPage', () => {
     expect(details).not.toHaveTextContent('Escalated because');
   });
 
+  it('links to the objective of a row, and to its other events', async () => {
+    get.mockResolvedValue(auditEvent);
+
+    renderPage();
+    expect(await screen.findByRole('link', { name: 'obj-1' })).toHaveAttribute('href', '/objectives/obj-1');
+    expect(screen.getByRole('link', { name: 'Everything else on this objective' })).toHaveAttribute(
+      'href',
+      '/audit?objective=obj-1',
+    );
+  });
+
+  it('offers the audit log for a row that has no objective', async () => {
+    get.mockResolvedValue({ ...auditEvent, objective_id: '', kind: 'authz_denied', success: false });
+
+    renderPage();
+    expect(await screen.findByRole('link', { name: 'Back to the audit log' })).toHaveAttribute('href', '/audit');
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.queryByText('Objective')).not.toBeInTheDocument();
+  });
+
   it('names the region that holds the event details',async () => {
     get.mockResolvedValue(auditEvent);
 

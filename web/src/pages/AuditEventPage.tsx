@@ -100,9 +100,12 @@ function AuditEvent() {
       {/* A named region, as TwinsPage names its table, so a screen reader can jump to the details. */}
       <section className="card" aria-label="Audit event details">
         <dl>
-          <Field label="Objective">
-            <Link to={`/objectives/${e.objective_id}`}>{e.objective_id}</Link>
-          </Field>
+          {/* A refused API request is recorded against no objective. */}
+          {e.objective_id && (
+            <Field label="Objective">
+              <Link to={`/objectives/${e.objective_id}`}>{e.objective_id}</Link>
+            </Field>
+          )}
           {e.agent_id && <Field label="Agent">{e.agent_id}</Field>}
           {e.capability && <Field label="Capability">{e.capability}</Field>}
           {e.adapter && <Field label="Adapter">{e.adapter}</Field>}
@@ -136,9 +139,13 @@ function AuditEvent() {
       )}
 
       <p style={{ marginTop: 16 }}>
-        <Link to={`/audit?objective=${encodeURIComponent(e.objective_id)}`}>
-          Everything else on this objective
-        </Link>
+        {e.objective_id ? (
+          <Link to={`/audit?objective=${encodeURIComponent(e.objective_id)}`}>
+            Everything else on this objective
+          </Link>
+        ) : (
+          <Link to="/audit">Back to the audit log</Link>
+        )}
       </p>
     </>
   );
