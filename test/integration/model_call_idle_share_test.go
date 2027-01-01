@@ -59,8 +59,9 @@ func modelCallIdleShare(t *testing.T, baseURL, token string, query url.Values) i
 }
 
 // recordPasses keeps a pass row for each loop, and a plan row with one action
-// for each loop that acted.
-func recordPasses(t *testing.T, dbPath string, idle, acted []string) {
+// for each loop that acted. The plan rows are kept under actedObjective, which
+// is the objective of those loops' model calls, as the loop writes them.
+func recordPasses(t *testing.T, dbPath, actedObjective string, idle, acted []string) {
 	t.Helper()
 	db, err := platformdb.Open("sqlite", dbPath)
 	if err != nil {
@@ -83,7 +84,7 @@ func recordPasses(t *testing.T, dbPath string, idle, acted []string) {
 	}
 	for _, loop := range acted {
 		if err := store.SaveToolEvent(ctx, storage.ToolEvent{
-			ID: "plan-" + loop, Kind: storage.ToolEventPlan, CreatedAt: callsAt,
+			ID: "plan-" + loop, ObjectiveID: actedObjective, Kind: storage.ToolEventPlan, CreatedAt: callsAt,
 			PayloadJSON: fmt.Sprintf(`{"loop_id":%q,"actions":[{"capability":"send_message"}]}`, loop),
 		}); err != nil {
 			t.Fatalf("record plan: %v", err)
@@ -157,7 +158,7 @@ func TestModelCallIdleShare(t *testing.T) {
 		// Hour 4: no idle call at all.
 		usage(plan, "one", "acted", hour(4), 8, 1, 1, 1),
 	)
-	recordPasses(t, dbPath, []string{"idle-a", "idle-b", "idle-c", "idle-d"}, []string{"acted"})
+	recordPasses(t, dbPath, "one", []string{"idle-a", "idle-b", "idle-c", "idle-d"}, []string{"acted"})
 
 	got := modelCallIdleShare(t, baseURL, adminToken, window(0))
 	checkShare(t, "input", got.Input, 100, 0.2, 1, 1)
@@ -223,7 +224,7 @@ func TestModelCallIdleShareIsConfinedToTheCallersTwins(t *testing.T) {
 		usage(coreagent.CallPlan, theirObjective, "idle-theirs", callsAt, 100, -1, -1, -1),
 		usage(coreagent.CallReport, "", "", callsAt, 1000, -1, -1, -1),
 	)
-	recordPasses(t, dbPath, []string{"idle-mine", "idle-theirs"}, []string{"acted"})
+	recordPasses(t, dbPath, myObjective, []string{"idle-mine", "idle-theirs"}, []string{"acted"})
 
 	admin := modelCallIdleShare(t, baseURL, adminToken, nil)
 	checkShare(t, "admin input", admin.Input, 101, 101.0/1104, 0, 0)
