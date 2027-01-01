@@ -66,6 +66,10 @@ type stepContext struct {
 	// operator's modify may have lowered below the one the agent declares.
 	// The act step records it on the rows for the actions that bar let through.
 	threshold float64
+
+	// planRestored is set for an iteration that acts on a plan restored from a
+	// checkpoint, whose evidence only the process that drafted it held.
+	planRestored bool
 }
 
 // stampProvenance records what produced the decision a row is about: the
@@ -257,7 +261,9 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 			// have changed (Phase 50).
 			approvedNow bool
 		)
-		if approved := state.takeApproved(); approved != nil {
+		approved := state.takeApproved()
+		sc.planRestored = approved != nil
+		if approved != nil {
 			// A loop restored at a checkpoint that has since been approved acts
 			// on the plan that checkpoint showed. Observing and reasoning again
 			// would put a plan nobody saw in front of an approval of another

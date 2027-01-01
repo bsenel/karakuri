@@ -568,6 +568,28 @@ func TestHandedEvidenceReadsANamedRowOlderThanTheWindow(t *testing.T) {
 	}
 }
 
+// Newer rows an attempt names do not push out the row that says why the
+// blocker was raised: rows of its own kind are kept first, and the others fill
+// what is left, newest first.
+func TestHandedEvidenceKeepsTheRowsOfTheBlockersKindFirst(t *testing.T) {
+	var named []string
+	for i := range handedEvidenceRows {
+		named = append(named, fmt.Sprintf("te-tool-%d", i))
+	}
+	s, env := evidenceEnv(t, nil, handing("obj-a", "twin-1", reconcile.BlockerPlanRefused, named...))
+	saveRows(t, s, refusalRow(t, "audit-why", "obj-a", 0, "outside its limits"))
+	for i, id := range named {
+		saveRows(t, s, storage.ToolEvent{ID: id, ObjectiveID: "obj-a", Kind: storage.ToolEventExecute,
+			CreatedAt:   handedAt.Add(time.Duration(i+1) * time.Minute),
+			PayloadJSON: evidencePayload(t, map[string]any{"result": environment.ActionResult{Error: "failed"}})})
+	}
+	got := evidenceIDs(evidenceOf(t, observeEvidence(t, env), reconcile.BlockerPlanRefused))
+	want := []string{"te-tool-4", "te-tool-3", "te-tool-2", "te-tool-1", "audit-why"}
+	if !slices.Equal(got, want) {
+		t.Errorf("evidence IDs = %v, want %v", got, want)
+	}
+}
+
 // The reads by ID are bounded, newest attempt and last row first; a row that
 // is not there is skipped.
 func TestHandedEvidenceBoundsTheReadsByID(t *testing.T) {

@@ -28,9 +28,11 @@ import (
 const handedEvidenceWindow = 100
 
 // handedEvidence reads the rows behind h from the objectives that handed it
-// over, newest first, and reports whether any of them may carry text somebody
-// outside the deployment wrote. secrets are taken out of a reason before it is
-// cut: the pack's redactor cannot match half a secret.
+// over, keeping those of the blocker's own kind before any other so that newer
+// rows do not push out the one that says why. It returns them newest first and
+// reports whether any of them may carry text somebody outside the deployment
+// wrote. secrets are taken out of a reason before it is cut: the pack's
+// redactor cannot match half a secret.
 func handedEvidence(ctx context.Context, listEvents func(context.Context, storage.ToolEventFilter) ([]storage.ToolEvent, error), getEvent func(context.Context, string) (storage.ToolEvent, error), secrets *redactor, h HandedBlocker) ([]HandedEvidence, bool, error) {
 	var found []storage.ToolEvent
 	// The rows of the kind that states this blocker's reason, when one does.
@@ -78,11 +80,18 @@ func handedEvidence(ctx context.Context, listEvents func(context.Context, storag
 			}
 		}
 	}
-	sort.Slice(found, func(i, j int) bool {
-		if !found[i].CreatedAt.Equal(found[j].CreatedAt) {
-			return found[i].CreatedAt.After(found[j].CreatedAt)
+	newer := func(at time.Time, id string, thanAt time.Time, thanID string) bool {
+		if !at.Equal(thanAt) {
+			return at.After(thanAt)
 		}
-		return found[i].ID > found[j].ID
+		return id > thanID
+	}
+	own := func(row storage.ToolEvent) bool { return explains != nil && row.Kind == kind && explains(row) }
+	sort.Slice(found, func(i, j int) bool {
+		if own(found[i]) != own(found[j]) {
+			return own(found[i])
+		}
+		return newer(found[i].CreatedAt, found[i].ID, found[j].CreatedAt, found[j].ID)
 	})
 
 	var out []HandedEvidence
@@ -103,6 +112,7 @@ func handedEvidence(ctx context.Context, listEvents func(context.Context, storag
 			break
 		}
 	}
+	sort.Slice(out, func(i, j int) bool { return newer(out[i].At, out[i].ID, out[j].At, out[j].ID) })
 	return out, thirdParty, nil
 }
 

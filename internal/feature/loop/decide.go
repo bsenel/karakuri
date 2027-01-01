@@ -111,9 +111,13 @@ func (sc *stepContext) policyInputs(p plan) ([]environment.Action, []string, cor
 // the run to end there with nothing carried into act.
 func (sc *stepContext) refusePlan(ctx context.Context, p plan, planned []environment.Action, reason string) {
 	payload := map[string]any{
-		"actions":             planned,
-		"confidence":          p.Confidence,
-		"third_party_sources": sc.evidence.ThirdParty,
+		"actions":    planned,
+		"confidence": p.Confidence,
+	}
+	// An empty list says nothing outside was read. A restored plan's evidence
+	// is not known, so its row says nothing about it.
+	if !sc.planRestored {
+		payload["third_party_sources"] = sc.evidence.ThirdParty
 	}
 	row := storage.ToolEvent{
 		ID:               fmt.Sprintf("audit-%d", time.Now().UnixNano()),
@@ -144,8 +148,9 @@ func (sc *stepContext) refusePlan(ctx context.Context, p plan, planned []environ
 // and nothing is observed or reasoned.
 //
 // A loop restored at a checkpoint does not hold the evidence of the process
-// that made the plan. That does not matter here: a refusal rests on the action
-// limits alone, never on confidence or evidence.
+// that made the plan. That does not matter to the verdict: a refusal rests on
+// the action limits alone, never on confidence or evidence. Its row leaves the
+// third-party sources out.
 func (sc *stepContext) recheckApproved(ctx context.Context, explicit coreagent.Definition, p plan) error {
 	obj, err := sc.svc.store.GetObjective(ctx, sc.obj.ID)
 	if err != nil {

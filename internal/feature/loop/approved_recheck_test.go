@@ -6,6 +6,7 @@ package loop
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync/atomic"
@@ -442,6 +443,44 @@ func TestApprovedRecheckRefusalIsAuditedAsAfterApproval(t *testing.T) {
 			lower := strings.ToLower(reason)
 			if !strings.Contains(lower, "after") || !strings.Contains(lower, "approv") {
 				t.Errorf("refusal reason %q does not say the action was refused after it was approved", reason)
+			}
+		})
+	}
+}
+
+// EB-020: a loop restored at a checkpoint does not hold the evidence of the
+// process that made the plan, so its refusal row does not state what outside
+// sources were read: an empty list would say there were none. A process that
+// drafted the plan does hold it, and states it.
+func TestApprovedRecheckRefusalStatesSourcesOnlyWhenTheyAreKnown(t *testing.T) {
+	paths := []struct {
+		name   string
+		run    func(*testing.T) *recheckRun
+		stated bool
+	}{
+		{"in process", narrowedInProcess, true},
+		{"after a modify", narrowedAfterModify, true},
+		{"restored", narrowedRestored, false},
+	}
+	for _, path := range paths {
+		t.Run(path.name, func(t *testing.T) {
+			r := path.run(t)
+			r.ended(t)
+			rows, err := r.svc.store.ListToolEvents(context.Background(),
+				storage.ToolEventFilter{ObjectiveID: string(r.obj.ID), Kind: storage.ToolEventRefusal})
+			if err != nil {
+				t.Fatalf("list tool events: %v", err)
+			}
+			if len(rows) != 1 {
+				t.Fatalf("refusal rows = %d, want exactly one", len(rows))
+			}
+			var payload map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(rows[0].PayloadJSON), &payload); err != nil {
+				t.Fatalf("payload: %v", err)
+			}
+			sources, stated := payload["third_party_sources"]
+			if stated != path.stated {
+				t.Errorf("third_party_sources stated = %v (%s), want %v", stated, sources, path.stated)
 			}
 		})
 	}
