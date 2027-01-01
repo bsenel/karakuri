@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '@/api/client';
 import { describe } from '@/api/useApi';
 import type { AuditEvent } from '@/api/types';
@@ -258,6 +258,11 @@ function AuditEventRow({ ev, expanded, onToggle }: RowProps) {
           ) : (
             <p className="muted small">no payload</p>
           )}
+          {/* The event's own page, for a ticket or a bookmark. Down here because a
+              link may not sit inside the row, which is a button. */}
+          <p className="small" style={{ marginTop: 8 }}>
+            <Link to={`/audit/${encodeURIComponent(ev.id)}`}>Open this event</Link>
+          </p>
         </div>
       )}
     </div>

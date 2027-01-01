@@ -130,6 +130,21 @@ describe('AuditPage', () => {
     expect(region).not.toHaveTextContent('·');
   });
 
+  it('links an expanded row to the page of that event', async () => {
+    get.mockResolvedValue([
+      { id: 'ev/1', kind: 'approval', created_at: '2026-10-01T10:00:00Z', payload_json: '' },
+    ]);
+
+    renderPage();
+    const row = await screen.findByRole('button', { name: /ev\/1/ });
+    expect(screen.queryByRole('link', { name: 'Open this event' })).not.toBeInTheDocument();
+
+    fireEvent.click(row);
+    const link = screen.getByRole('link', { name: 'Open this event' });
+    expect(link).toHaveAttribute('href', '/audit/ev%2F1');
+    expect(row).not.toContainElement(link);
+  });
+
   it('names the region that holds the events', async () => {
     get.mockResolvedValue([
       { id: 'ev-1', kind: 'approval', created_at: '2026-10-01T10:00:00Z', payload_json: '' },
