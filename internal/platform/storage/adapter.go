@@ -188,8 +188,10 @@ const (
 	// payload names the kind, subject, attempts and diagnosis.
 	ToolEventSetAside = "set_aside"
 	// ToolEventTakenUp (Phase 40 step 14d) records a set-aside blocker being
-	// taken up again because what was filed for its kind is resolved. The
-	// payload names the kind and subject.
+	// taken up again, or a stream stopped on a blocker being started again. The
+	// payload names the kind, subject and cause: "resolved" when what was filed
+	// for its kind is resolved, "ref_unlisted" when a stopped stream's ref is no
+	// longer listed as unmergeable.
 	ToolEventTakenUp = "taken_up"
 	// ToolEventBaseline (Phase 41 step 7) records an at_start baseline being
 	// measured once and frozen, or that measurement being inconclusive. One row

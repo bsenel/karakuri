@@ -78,6 +78,14 @@ func takenUpRows(t *testing.T, f *fixture, obj objective.Objective) []storage.To
 	return rows
 }
 
+func wantTakenUpCause(t *testing.T, f *fixture, obj objective.Objective, cause string) {
+	t.Helper()
+	rows := takenUpRows(t, f, obj)
+	if len(rows) != 1 || !strings.Contains(rows[0].PayloadJSON, `"cause":"`+cause+`"`) {
+		t.Errorf("rows = %+v, want one with cause %q", rows, cause)
+	}
+}
+
 func wantTakenUpRow(t *testing.T, f *fixture, obj objective.Objective, kind reconcile.BlockerKind, subject string) {
 	t.Helper()
 	rows := takenUpRows(t, f, obj)
@@ -134,6 +142,7 @@ func TestAResolvedSetAsideBlockerIsTakenUpAgain(t *testing.T) {
 			wantBriefedAfresh(t, f, obj, log, itemBranch)
 			wantRunning(t, f, obj)
 			wantTakenUpRow(t, f, obj, reconcile.BlockerUnmergeable, itemBranch)
+			wantTakenUpCause(t, f, obj, "resolved")
 		})
 	}
 }

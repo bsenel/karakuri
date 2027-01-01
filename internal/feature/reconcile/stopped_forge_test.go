@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,6 +26,12 @@ type onePRForge struct {
 	mergeErr   error
 	checks     []versioncontrol.CheckRun
 	checksErr  error
+	// main is the check runs at main's head.
+	main []versioncontrol.CheckRun
+}
+
+func (f onePRForge) ListBranches(context.Context, string, string) ([]versioncontrol.Branch, error) {
+	return []versioncontrol.Branch{{Name: "main", SHA: "main-head"}}, nil
 }
 
 func (f onePRForge) ListPRs(context.Context, string, time.Time) ([]versioncontrol.PRSummary, error) {
@@ -38,8 +45,78 @@ func (f onePRForge) MergeState(context.Context, string, string) (string, error) 
 	return f.mergeState, f.mergeErr
 }
 
-func (f onePRForge) ListChecks(context.Context, string, string) ([]versioncontrol.CheckRun, error) {
+func (f onePRForge) ListChecks(_ context.Context, _, ref string) ([]versioncontrol.CheckRun, error) {
+	if ref == "main-head" {
+		return f.main, nil
+	}
 	return f.checks, f.checksErr
+}
+
+// failsMainJob is a forge whose pull request fails mainJob, which reads
+// conclusion at main's head; "" is a run that has not finished.
+func failsMainJob(conclusion string) onePRForge {
+	status := "completed"
+	if conclusion == "" {
+		status = "in_progress"
+	}
+	failed := versioncontrol.CheckRun{ID: 1, Name: mainJob, HeadSHA: "head", Status: "completed", Conclusion: "failure"}
+	onMain := versioncontrol.CheckRun{ID: 2, Name: mainJob, HeadSHA: "main-head", Status: status, Conclusion: conclusion}
+	return onePRForge{mergeState: "clean", checks: []versioncontrol.CheckRun{failed}, main: []versioncontrol.CheckRun{onMain}}
+}
+
+// unsettledOnMain is each way main has not settled mainJob.
+func unsettledOnMain() map[string]onePRForge {
+	absent := failsMainJob("")
+	absent.main[0].Name = otherJob
+	return map[string]onePRForge{
+		"still running":                failsMainJob(""),
+		"absent while main still runs": absent,
+		"cancelled":                    failsMainJob("cancelled"),
+		"action required":              failsMainJob("action_required"),
+	}
+}
+
+func TestAStoppedStreamStaysStoppedWhileMainHasNotSettledTheCheck(t *testing.T) {
+	for name, forge := range unsettledOnMain() {
+		t.Run(name, func(t *testing.T) {
+			s := stoppedOnMain(t)
+			s.observes(forge)
+
+			wantStillStopped(t, s.f, s.obj)
+		})
+	}
+}
+
+// A blocker set aside for main's failure keeps its mark until main has settled
+// the check. The passing run shows that the environment's verdict is read.
+func TestASetAsideItemIsNotTakenUpWhileMainHasNotSettledTheCheck(t *testing.T) {
+	cases := unsettledOnMain()
+	cases["passed"] = failsMainJob("success")
+	for name, forge := range cases {
+		t.Run(name, func(t *testing.T) {
+			f, obj, log := reportStream(t)
+			f.sensedWork(true, []string{brokenRef}, onlyMains(brokenRef, mainJob))
+			f.again(t, obj.ID)
+			wantReportedAside(t, f, obj, brokenRef)
+			stoppedStream{f: f, obj: obj}.observes(forge, "| EB-001 | other work | Planned |")
+
+			next(t, f, obj)
+
+			b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, brokenRef)
+			if name == "passed" {
+				if b.SetAsideAt != nil || len(b.FailsOnMain) != 0 {
+					t.Errorf("blocker = %+v, want it taken up as the ref's own failure", b)
+				}
+				return
+			}
+			if b.SetAsideAt == nil || !slices.Equal(b.FailsOnMain, []string{mainJob}) {
+				t.Errorf("blocker = %+v, want it still set aside for %s", b, mainJob)
+			}
+			if u := log.last(t).Unblock; u != nil {
+				t.Errorf("a pass was briefed while main is not known: %+v", u)
+			}
+		})
+	}
 }
 
 func run(status, conclusion string) []versioncontrol.CheckRun {
@@ -47,9 +124,9 @@ func run(status, conclusion string) []versioncontrol.CheckRun {
 }
 
 // observes makes the stream's work environment the delivery-work one over forge.
-func (s stoppedStream) observes(forge onePRForge) {
+func (s stoppedStream) observes(forge onePRForge, planned ...string) {
 	env := software.NewDeliveryWorkEnvironment(workEnv, forge,
-		func(context.Context) (string, error) { return "", nil }, config.OwnAuthorsConfig{}, nil)
+		func(context.Context) (string, error) { return strings.Join(planned, "\n"), nil }, config.OwnAuthorsConfig{}, nil)
 	e := s.f.env(workEnv)
 	e.onSnapshot = func() {
 		snap, err := env.Snapshot(context.Background())
@@ -95,6 +172,7 @@ func TestAStoppedStreamStartsAgainOnceTheForgeSaysTheRefIsRepaired(t *testing.T)
 			s.f.later(t)
 
 			s.wantStartedAgain(t)
+			wantTakenUpCause(t, s.f, s.obj, "ref_unlisted")
 		})
 	}
 }

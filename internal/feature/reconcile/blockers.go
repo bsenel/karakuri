@@ -526,7 +526,7 @@ func (s *Service) takeUpResolved(ctx context.Context, st *reconcile.State, obj o
 		if b.SetAsideAt == nil || !refreshResolved(st, b, fp) {
 			continue
 		}
-		s.auditTakenUp(ctx, obj, *b)
+		s.auditTakenUp(ctx, obj, *b, takenUpResolved)
 	}
 }
 
@@ -559,10 +559,17 @@ func refreshResolved(st *reconcile.State, b *reconcile.Blocker, fp reconcile.Fin
 	return true
 }
 
-func (s *Service) auditTakenUp(ctx context.Context, obj objective.Objective, b reconcile.Blocker) {
+// Why a blocker was taken up, as the audit row says it.
+const (
+	takenUpResolved    = "resolved"     // what was filed for its kind is resolved
+	takenUpRefUnlisted = "ref_unlisted" // a stopped stream's ref left the list
+)
+
+func (s *Service) auditTakenUp(ctx context.Context, obj objective.Objective, b reconcile.Blocker, cause string) {
 	s.saveAudit(ctx, obj, storage.ToolEventTakenUp, "blocker_taken_up", map[string]any{
 		"kind":    string(b.Kind),
 		"subject": b.Subject,
+		"cause":   cause,
 	})
 }
 

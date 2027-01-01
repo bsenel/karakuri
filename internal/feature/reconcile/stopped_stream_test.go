@@ -92,6 +92,7 @@ func TestACriterionStopWithWorkLeftStartsAgainWithFreshAttempts(t *testing.T) {
 	s.f.later(t)
 
 	s.wantStartedAgain(t)
+	wantTakenUpCause(t, s.f, s.obj, "resolved")
 	if b := blockerOn(t, s.f.state(t, s.obj.ID), s.kind, s.subject); b.Attempts != 0 || len(b.Tried) != 0 {
 		t.Fatalf("blocker = %+v, want it listed with no attempts", b)
 	}

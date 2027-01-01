@@ -116,9 +116,11 @@ func (s *Service) lookAt(ctx context.Context, obj objective.Objective) error {
 	stopped := *b
 	sawAll := fp.SHA != "" && len(fp.Blind) == 0
 	handed := false
+	cause := takenUpResolved
 	switch {
 	case b.Kind == reconcile.BlockerUnmergeable && sawAll && !slices.Contains(fp.Unmergeable, b.Subject) &&
 		!slices.Contains(fp.Unchecked, b.Subject):
+		cause = takenUpRefUnlisted
 		st.Blockers = slices.Delete(st.Blockers, i, i+1)
 		// A clear, as a pass reading it would record: it may come back. Not
 		// after main's repair, which is what was expected to clear it.
@@ -142,7 +144,7 @@ func (s *Service) lookAt(ctx context.Context, obj objective.Objective) error {
 	}
 	// The pause is lifted, so what has to follow it outlives a shutdown.
 	ctx = context.WithoutCancel(ctx)
-	s.auditTakenUp(ctx, obj, stopped)
+	s.auditTakenUp(ctx, obj, stopped, cause)
 	if handed {
 		s.wakeHandoverTakers(ctx, obj)
 	}
