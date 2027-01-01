@@ -33,6 +33,11 @@ type Template struct {
 	// pushed_refs_violation) is handed to the backlog (Phase 40 step 14c,
 	// EB-023); empty means DefaultBlockerRecurrenceWindow.
 	BlockerRecurrenceWindow string `json:"blocker_recurrence_window,omitempty"`
+	// WorkEnvironment is the ID of the environment whose has_work says whether
+	// this stream has other work (Phase 40 step 14d). A stream may observe
+	// environments that report other streams' work, so only this one counts.
+	// Empty means the stream cannot tell, and stops on a spent blocker.
+	WorkEnvironment string `json:"work_environment,omitempty"`
 }
 
 // The defaults of a template that declares no blocker limits (Phase 40 step

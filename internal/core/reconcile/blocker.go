@@ -31,9 +31,14 @@ type Blocker struct {
 	// that clears leaves the list, so its next occurrence starts at zero.
 	Attempts int `json:"attempts,omitempty"`
 	// Tried is each failed attempt, oldest first (Phase 40 step 14c).
-	Tried     []Attempt `json:"tried,omitempty"`
-	FirstSeen time.Time `json:"first_seen"`
-	LastSeen  time.Time `json:"last_seen"`
+	Tried []Attempt `json:"tried,omitempty"`
+	// SetAsideAt is when the blocker's subject was set aside: its attempts were
+	// spent and handed over, and the stream went on with other work (Phase 40
+	// step 14d). Nil when it is not set aside. The mark goes with the blocker
+	// when it clears, and when a person resumes the stream.
+	SetAsideAt *time.Time `json:"set_aside_at,omitempty"`
+	FirstSeen  time.Time  `json:"first_seen"`
+	LastSeen   time.Time  `json:"last_seen"`
 }
 
 // Attempt is one diagnose-and-fix pass on a blocker that read its signal
