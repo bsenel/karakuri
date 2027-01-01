@@ -5,8 +5,9 @@ import (
 	"testing"
 )
 
-// The replies below are written from the Anthropic API's documented usage
-// fields. None of them was captured from a real CLI.
+// The replies below are written by hand from the Anthropic API's documented
+// usage fields, except the one in TestModelCallUsage_CLIReadsACapturedReply,
+// which is real.
 func completeWithStubReply(t *testing.T, reply string) CompletionResponse {
 	t.Helper()
 	bin, _ := writeStubBinary(t, "claude", "printf '%s\\n' '"+reply+"'")
@@ -49,6 +50,15 @@ func TestModelCallUsage_CLIReadsTheCacheFields(t *testing.T) {
 	if resp.InputTokens != 12 || resp.OutputTokens != 7 || resp.TokensUsed != 19 {
 		t.Errorf("input/output/used = %d/%d/%d, want 12/7/19", resp.InputTokens, resp.OutputTokens, resp.TokensUsed)
 	}
+}
+
+// Captured on 2027-01-01 from Claude Code 2.1.358 with
+// `claude --print --output-format json --model haiku "Reply with ok"`. Fields
+// outside `usage` that the parser does not read were removed from it.
+func TestModelCallUsage_CLIReadsACapturedReply(t *testing.T) {
+	resp := completeWithStubReply(t, `{"type": "result", "subtype": "success", "is_error": false, "num_turns": 1, "result": "ok", "stop_reason": "end_turn", "usage": {"input_tokens": 2, "cache_creation_input_tokens": 13165, "cache_read_input_tokens": 9502, "output_tokens": 4, "output_tokens_details": {"thinking_tokens": 0}, "server_tool_use": {"web_search_requests": 0, "web_fetch_requests": 0}, "service_tier": "standard", "cache_creation": {"ephemeral_1h_input_tokens": 13165, "ephemeral_5m_input_tokens": 0}, "inference_geo": "global", "iterations": [{"input_tokens": 2, "output_tokens": 4, "cache_read_input_tokens": 9502, "cache_creation_input_tokens": 13165, "cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 13165}, "type": "message"}], "speed": "standard", "fallback_credit": null}}`)
+	n := func(v int) *int { return &v }
+	wantUsage(t, resp.Usage, n(2), n(9502), n(13165), n(4))
 }
 
 func TestModelCallUsage_CLIKeepsAReportedZeroAndLeavesTheRestUnknown(t *testing.T) {
