@@ -532,7 +532,7 @@ func resolveContainer(kind, name, parentID string) (string, error) {
 		return "", err
 	}
 	if status >= http.StatusBadRequest {
-		return "", fmt.Errorf("look up %s %q: %s\nCheck the server's log, then run 'krk %s list' to see the names that exist", kind, name, refusal(data, status), kind)
+		return "", fmt.Errorf("look up %s %q: %s\nCheck the server's log, then run 'krk %s list' to see the names that exist", containerNoun(kind), name, refusal(data, status), kind)
 	}
 	var found []struct {
 		ID       string `json:"id"`
@@ -543,7 +543,7 @@ func resolveContainer(kind, name, parentID string) (string, error) {
 	}
 	switch len(found) {
 	case 0:
-		return "", fmt.Errorf("no %s called %q\nRun 'krk %s list' to see the names that exist", kind, name, kind)
+		return "", fmt.Errorf("no %s called %q\nRun 'krk %s list' to see the names that exist", containerNoun(kind), name, kind)
 	case 1:
 		return found[0].ID, nil
 	default:
@@ -551,7 +551,7 @@ func resolveContainer(kind, name, parentID string) (string, error) {
 		if kind == "team" {
 			hint = " — name the organisation with --org"
 		}
-		return "", fmt.Errorf("%d %ss are called %q%s\nRun 'krk %s list' to see them", len(found), kind, name, hint, kind)
+		return "", fmt.Errorf("%d %ss are called %q%s\nRun 'krk %s list' to see them", len(found), containerNoun(kind), name, hint, kind)
 	}
 }
 

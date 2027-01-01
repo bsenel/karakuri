@@ -188,7 +188,7 @@ func TestContainerScope(t *testing.T) {
 			name: "a project qualified by an org", project: "delta", org: "acme",
 			wantErrContains: "spans organisations",
 		},
-		{name: "an unknown org", org: "widgets", wantErrContains: `no org called "widgets"`},
+		{name: "an unknown org", org: "widgets", wantErrContains: `no organisation called "widgets"`},
 	}
 
 	for _, tc := range cases {
