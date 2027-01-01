@@ -101,7 +101,7 @@ func containerCreateCmd(kind, short string, needsOrg bool) *cobra.Command {
 			body := map[string]any{"kind": kind, "name": name}
 			if needsOrg {
 				if org == "" {
-					return fmt.Errorf("--org is required: two organisations may each have a %s of the same name; name the organisation, e.g. `krk %s create --name %s --org acme`\nRun 'krk org list' to see the organisations that exist", kind, kind, cmp.Or(name, "eng"))
+					return fmt.Errorf("--org is required: two organisations may each have a %s of the same name; name the organisation, e.g. `krk %s create --name %s --org acme`\nRun 'krk org list' to see the organisations that exist", kind, kind, shellWord(cmp.Or(name, "eng")))
 				}
 				parent, err := resolveContainer("org", org, "")
 				if err != nil {
@@ -262,7 +262,7 @@ func containerDeleteCmd(kind, short string) *cobra.Command {
 func deleteNextStep(kind, name string, status int) string {
 	switch {
 	case status == http.StatusConflict && kind == "org":
-		return fmt.Sprintf("Delete or move what it holds first: `krk team list --org %s` shows its teams, and `krk org list` shows subsidiaries by their parent_id", name)
+		return fmt.Sprintf("Delete or move what it holds first: `krk team list --org %s` shows its teams, and `krk org list` shows subsidiaries by their parent_id", shellWord(name))
 	case status == http.StatusConflict && kind == "team":
 		return "Delete or move the teams inside it first; `krk team list` shows them by their parent_id"
 	}
@@ -348,7 +348,7 @@ func teamMoveCmd() *cobra.Command {
 				return err
 			}
 			if status >= http.StatusBadRequest {
-				return fmt.Errorf("move team %s to organisation %s: %s\nRun 'krk team list --org %s' to see the teams already there", args[0], toOrg, refusal(data, status), toOrg)
+				return fmt.Errorf("move team %s to organisation %s: %s\nRun 'krk team list --org %s' to see the teams already there", args[0], toOrg, refusal(data, status), shellWord(toOrg))
 			}
 			client.PrintOutput(data, output)
 			saySucceeded(c, status, "team %s is now in organisation %s", args[0], toOrg)
@@ -576,9 +576,9 @@ func containerScope(org, team, project string) (string, error) {
 	case org == "" && team == "" && project == "":
 		return "", nil
 	case project != "" && (org != "" || team != ""):
-		return "", fmt.Errorf("a project spans organisations, so it cannot be qualified by --org or --team; drop them and name the project alone, e.g. --project %s", project)
+		return "", fmt.Errorf("a project spans organisations, so it cannot be qualified by --org or --team; drop them and name the project alone, e.g. --project %s", shellWord(project))
 	case team != "" && org == "":
-		return "", fmt.Errorf("--team needs --org: two organisations may each have a team called %q; name the organisation, e.g. --team %s --org acme\nRun 'krk org list' to see the organisations that exist", team, team)
+		return "", fmt.Errorf("--team needs --org: two organisations may each have a team called %q; name the organisation, e.g. --team %s --org acme\nRun 'krk org list' to see the organisations that exist", team, shellWord(team))
 	}
 
 	if project != "" {
