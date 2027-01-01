@@ -497,6 +497,8 @@ func (s *Service) reconcileNow(
 			outcome.Error = ""
 		}
 		if b.Attempts >= limit {
+			// The ref's own failure spent them: its clear is evidence again.
+			attempted.FailedOnMain = false
 			handed = handOverSpent(st, b, outcome.EndedAt) || handed
 			s.setAsideOrStop(ctx, st, obj, tmpl, answered, attempted)
 		}
