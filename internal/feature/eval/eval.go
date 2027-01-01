@@ -233,6 +233,7 @@ func (s *Service) judgePlan(ctx context.Context, twinID string, obj objective.Ob
 		WorldState: nil,
 		Memory:     nil,
 		Task:       renderPlanTask(obj, actions),
+		Call:       coreagent.Call{Kind: coreagent.CallEval, ObjectiveID: string(obj.ID)},
 	})
 	if err != nil {
 		// A judge that could not answer did not approve, same as in the loop.

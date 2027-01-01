@@ -26,9 +26,12 @@ Nothing is priced by default: without a rate table the units are still counted
 and the money reads zero, which is the honest answer rather than an invented
 one.`,
 		Example: `  # What the last day cost, by provider
-  krk cost report --since 24h --group-by provider`,
+  krk cost report --since 24h --group-by provider
+
+  # What the last day's model calls were for
+  krk cost calls --since 24h`,
 	}
-	cmd.AddCommand(costReportCmd())
+	cmd.AddCommand(costReportCmd(), costCallsCmd())
 	return cmd
 }
 

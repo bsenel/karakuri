@@ -18,6 +18,7 @@ Implement `core/agent.Agent` and `AgentFactory` using `llm.ProviderAdapter`, `ev
 2. **Session context** — Use `NewWithSession` when orchestrator needs session-scoped events; set `sessionSHA` on the agent struct.
 3. **Observability** — Record token usage and latency via `otel`; publish notable steps to `events` when the orchestrator expects UI updates.
 4. **Errors** — Return errors to feature layer; do not log-and-nil unless existing code already does for a specific recoverable case.
+5. **One record per model call** — `Run` records every provider call. A caller says what the call is for in `Input.Call` (a `coreagent.Call*` kind); it never reaches the prompt, and a call with no kind is recorded as `unknown`.
 
 ## Do not
 

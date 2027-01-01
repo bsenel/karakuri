@@ -290,6 +290,7 @@ func Routes() []Route {
 		{http.MethodGet, "/quota/requests", ActionQuotaRead, false},
 		{http.MethodPost, "/quota/requests/{id}/decide", ActionQuotaApprove, false},
 		{http.MethodGet, "/cost", ActionCostRead, false},
+		{http.MethodGet, "/cost/calls", ActionCostRead, false},
 
 		// Judge calibration (Phase 30). Admin only: it spends model calls and
 		// reads resolved checkpoints across twins.

@@ -26,6 +26,7 @@ func RunMigrations(db *gorm.DB, _ string) error {
 		&schema.ReconcileStateModel{},
 		&schema.ReconcileOutcomeModel{},
 		&schema.ReportScheduleModel{},
+		&schema.ModelCallModel{},
 	); err != nil {
 		return err
 	}
