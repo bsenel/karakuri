@@ -499,14 +499,14 @@ func (s *Service) reconcileNow(
 		}
 		if b.Attempts >= limit {
 			handed = handOverSpent(st, b, outcome.EndedAt) || handed
-			s.setAsideOrStop(ctx, st, obj, tmpl, fp, attempted)
+			s.setAsideOrStop(ctx, st, obj, tmpl, answered, attempted)
 		}
 	}
 	if !escalated && outcome.Deferred == "" {
-		handed = s.handOverFailsOnMain(ctx, st, obj, tmpl, fp, answered.Unmergeable, outcome.EndedAt) || handed
+		handed = s.handOverFailsOnMain(ctx, st, obj, tmpl, answered, outcome.EndedAt) || handed
 	}
 	if !escalated && outcome.Deferred == "" && !st.Paused {
-		s.stopOnSetAside(ctx, st, obj, tmpl, fp, outcome.EndedAt)
+		s.stopOnSetAside(ctx, st, obj, tmpl, answered, outcome.EndedAt)
 	}
 	s.keepConfirmedRemedy(ctx, st, def.ID, brief, final.Remedy)
 	err = s.finish(ctx, st, obj, cadence, outcome, &fp)

@@ -16,7 +16,8 @@ import (
 // Phase 40 step 14d rule 4: a failed check whose newest run at main's head
 // failed too is a defect of main, not of the pull request's branch. A pull
 // request whose every failing check is one is marked "main_defect" on its
-// unmergeable_prs entry and is not repaired on its branch; it is handed over.
+// unmergeable_prs entry and is not repaired on its branch; the delivery stream
+// hands it over and every other stream reports it to the owner.
 //
 // Only main's head is read. The forge adapter asks GitHub for a commit's check
 // runs without filter=all, so earlier runs of a check at one commit are not
@@ -151,6 +152,13 @@ func assertAsToday(t *testing.T, state map[string]any, number int, branch, names
 
 func assertHandedOver(t *testing.T, state map[string]any, number int, branch string, checks ...string) {
 	t.Helper()
+	assertMainDefect(t, state, number, branch, "handed over", checks...)
+}
+
+// assertMainDefect holds pull request number to main's defect, with a line that
+// says then of it.
+func assertMainDefect(t *testing.T, state map[string]any, number int, branch, then string, checks ...string) {
+	t.Helper()
 	e := entryFor(t, state, number)
 	if e["main_defect"] != true {
 		t.Errorf("entry of pull request %d does not say main_defect: %v", number, e)
@@ -165,7 +173,7 @@ func assertHandedOver(t *testing.T, state map[string]any, number int, branch str
 			t.Errorf("line %q does not name the failed check %q", line, name)
 		}
 	}
-	for _, want := range []string{"do not repair it on that branch", "main's defect", "handed over"} {
+	for _, want := range []string{"do not repair it on that branch", "main's defect", then} {
 		if !strings.Contains(line, want) {
 			t.Errorf("line does not say %q: %q", want, line)
 		}
@@ -181,13 +189,17 @@ func TestMainDefectWhenEveryFailingCheckFailsOnMainToo(t *testing.T) {
 	const uxDefect = "karakuri/ux-2027-01-01"
 	forge := newMainForge(mainRun(1, mainCheck, mainSHA, "failure"), mainRun(2, ownCheck, mainSHA, "timed_out"))
 	forge.addPR(501, defectBranch, map[string]string{mainCheck: "failure", ownCheck: "failure", "lint": "success"})
-	// A stream that only reports failed checks is told the same.
+	// A stream that only reports failed checks is marked the same, and has
+	// no handover to be promised.
 	forge.addPR(502, uxDefect, map[string]string{mainCheck: "failure"})
 
 	state := observeMain(forge)
 
 	assertHandedOver(t, state, 501, defectBranch, mainCheck, ownCheck)
-	assertHandedOver(t, state, 502, uxDefect, mainCheck)
+	assertMainDefect(t, state, 502, uxDefect, "report it to the owner as a blocker", mainCheck)
+	if line := lineFor(t, state, uxDefect); strings.Contains(line, "handed over") {
+		t.Errorf("line promises a handover nothing makes: %q", line)
+	}
 }
 
 // The newest run at main's head speaks for the check, as at a pull request's.

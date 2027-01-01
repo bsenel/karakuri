@@ -91,7 +91,7 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 					entry["main_defect"], entry["failed_checks"] = true, failed
 					// Worded to agree with mainDefectRule.
 					instruction = "main's defect, as it fails at main's head too: do not repair it on that branch and do not merge in main for it; " +
-						"it is handed over to the backlog with the job's name, " + strings.Join(failed, ", ")
+						mainDefectAction(stream) + ", " + strings.Join(failed, ", ")
 				case len(theirs) > 0:
 					instruction += "; of these, main's defect, failing at main's head too and not repaired on this branch: " + strings.Join(theirs, ", ")
 				}
@@ -166,10 +166,23 @@ const failedCheckRepair = "one software.act.write_code action with params.branch
 	"A cause that is not on the stream's own branches, or a fix that needs more than the stream's limits allow, " +
 	"is not repaired: report it to the owner as a blocker, with the failing job's name and the first error line of its log"
 
-// mainDefectRule is what the constraint and the remedy say of a failed check
-// that the planner line gives as main's.
-const mainDefectRule = "A failed check that the line calls main's defect is main's own: it is not repaired on the branch, " +
-	"main is not merged in for it, and it is handed over to the backlog with the job's name. "
+// mainDefectAction is what becomes of a failed check of main's own on a pull
+// request of stream. Only the delivery stream's refs are handed over to the
+// backlog (ComputeDeliveryWork); any other stream has to tell the owner. The
+// planner line, the constraint and the remedy all take it from here.
+func mainDefectAction(stream string) string {
+	if stream == roadmapDeliveryTemplateID {
+		return "it is handed over to the backlog with the job's name"
+	}
+	return "report it to the owner as a blocker with the job's name"
+}
+
+// mainDefectRule is what the constraint and the remedy of stream say of a
+// failed check that the planner line gives as main's.
+func mainDefectRule(stream string) string {
+	return "A failed check that the line calls main's defect is main's own: it is not repaired on the branch, " +
+		"main is not merged in for it, and " + mainDefectAction(stream) + ". "
+}
 
 // reasonInstruction is what the planner line says to do for reason on a pull
 // request of stream. It agrees with the stream's unmergeable-prs constraint and
@@ -193,18 +206,19 @@ func reasonInstruction(stream, reason string) string {
 // is a coding action on the stream's own branch, which branchConstraint already
 // holds to that branch with no merge tool and no unrestricted shell, so it never
 // asks for a force push, a rebase or main.
-var unmergeablePRsConstraint = unmergeablePRsRule(
+// It is shared by the streams other than delivery, which "" stands for.
+var unmergeablePRsConstraint = unmergeablePRsRule("",
 	"A conflict that cannot keep both sides, a failed check, or checks still missing after a clean merge is reported as a blocker, not a guess. ")
 
 // repairingUnmergeablePRsConstraint is the same rule for a stream that
 // repairsFailedChecks.
-var repairingUnmergeablePRsConstraint = unmergeablePRsRule(
-	"For a pull request with a failed check: " + failedCheckRepair + ". " +
+var repairingUnmergeablePRsConstraint = unmergeablePRsRule(roadmapDeliveryTemplateID,
+	"For a pull request with a failed check: "+failedCheckRepair+". "+
 		"A conflict that cannot keep both sides, or checks still missing after a clean merge, is reported as a blocker, not a guess. ")
 
-// unmergeablePRsRule is the unmergeable-prs constraint; rest says what happens
-// to a pull request that merging main does not repair.
-func unmergeablePRsRule(rest string) objective.Constraint {
+// unmergeablePRsRule is the unmergeable-prs constraint of stream; rest says
+// what happens to a pull request that merging main does not repair.
+func unmergeablePRsRule(stream, rest string) objective.Constraint {
 	return objective.Constraint{
 		ID: "unmergeable-prs",
 		Description: "The git observation's unmergeable_prs lists open pull requests that cannot be merged as they stand, each with its branch, its stream and the reason. " +
@@ -213,7 +227,7 @@ func unmergeablePRsRule(rest string) objective.Constraint {
 			"Otherwise, " +
 			"for a pull request that conflicts with main, one software.act.write_code action with params.branch set to the listed branch whose task is to merge main into the branch keeping both sides, " +
 			"never rebase and never force-push, rerun the tests of what the merge touched, and push the merge commit to that branch; the pull request itself is left for a human to merge. " +
-			mainDefectRule + rest +
+			mainDefectRule(stream) + rest +
 			"When unmergeable_prs_error is set instead, the pass reports that it could not see the pull requests and does not treat the list as empty.",
 		Hard: true,
 	}

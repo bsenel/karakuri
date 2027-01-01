@@ -424,10 +424,11 @@ func handOverSpent(st *reconcile.State, b reconcile.Blocker, at time.Time) bool 
 // handOverFailsOnMain hands over, with no attempt, each unmergeable_pr blocker
 // on a ref of refs whose failing checks all fail on main too (Phase 40 step
 // 14d), then sets it aside or stops the stream as for a spent one. A blocker set
-// aside because its attempts were spent is left as it is. It says whether a
-// check of main not handed over before was added.
-func (s *Service) handOverFailsOnMain(ctx context.Context, st *reconcile.State, obj objective.Objective, tmpl objective.Template, fp reconcile.Fingerprint, refs []string, at time.Time) (added bool) {
-	for _, ref := range refs {
+// aside because its attempts were spent has its checks handed over and is
+// otherwise left as it is. fp lists only the refs the objective answers for. It
+// says whether a check of main not handed over before was added.
+func (s *Service) handOverFailsOnMain(ctx context.Context, st *reconcile.State, obj objective.Objective, tmpl objective.Template, fp reconcile.Fingerprint, at time.Time) (added bool) {
+	for _, ref := range fp.Unmergeable {
 		checks := fp.ReportOnly[ref]
 		// Found afresh for each ref: setting one aside shifts st.Blockers.
 		i := slices.IndexFunc(st.Blockers, func(b reconcile.Blocker) bool {
@@ -437,11 +438,13 @@ func (s *Service) handOverFailsOnMain(ctx context.Context, st *reconcile.State, 
 			continue
 		}
 		b := &st.Blockers[i]
-		if b.SetAsideAt != nil && len(b.FailsOnMain) == 0 {
-			continue
+		// Spent, not failing on main: setAside reads FailsOnMain as the mark of
+		// a set-aside that cost no attempt.
+		spent := b.SetAsideAt != nil && len(b.FailsOnMain) == 0
+		if !spent {
+			b.FailsOnMain = slices.Clone(checks)
 		}
-		b.FailsOnMain = slices.Clone(checks)
-		added = handOverMainChecks(st, *b, at) || added
+		added = handOverMainChecks(st, *b, checks, at) || added
 		if b.SetAsideAt == nil {
 			s.setAsideOrStop(ctx, st, obj, tmpl, fp, b)
 		}
@@ -449,15 +452,15 @@ func (s *Service) handOverFailsOnMain(ctx context.Context, st *reconcile.State, 
 	return added
 }
 
-// handOverMainChecks adds the blocker's failing checks of main to its kind's
-// handover. Each check is handed over once: one already listed, from this ref or
+// handOverMainChecks adds checks, the failing checks of main on the blocker's
+// ref, to its kind's handover. Each check is handed over once: one already listed, from this ref or
 // another, changes nothing, the handover's time included. A spent handover stays
 // about the subject whose attempts were spent, as in noteRecurrence. It says
 // whether a check was added.
-func handOverMainChecks(st *reconcile.State, b reconcile.Blocker, at time.Time) bool {
+func handOverMainChecks(st *reconcile.State, b reconcile.Blocker, checks []string, at time.Time) bool {
 	h := handoverOf(st, b.Kind)
 	var fresh []string
-	for _, c := range b.FailsOnMain {
+	for _, c := range checks {
 		if h == nil || !slices.Contains(h.Checks, c) {
 			fresh = append(fresh, c)
 		}
@@ -673,14 +676,31 @@ func namesOneItem(kind reconcile.BlockerKind) bool {
 	return kind == reconcile.BlockerUnmergeable || kind == reconcile.BlockerPushedRefsViolation
 }
 
+// hasRepairableRef says whether a ref of fp other than b's can still be
+// repaired: one that does not fail only with main and whose blocker is not set
+// aside. Such a ref is something to go on with, though unmergeable refs do not
+// count as the work environment's work. It stops counting once its own attempts
+// are spent, so a stream does not run on it for good.
+func hasRepairableRef(st *reconcile.State, fp reconcile.Fingerprint, b reconcile.Blocker) bool {
+	return slices.ContainsFunc(fp.Unmergeable, func(ref string) bool {
+		if ref == b.Subject || len(fp.ReportOnly[ref]) > 0 {
+			return false
+		}
+		return !slices.ContainsFunc(st.Blockers, func(o reconcile.Blocker) bool {
+			return o.Kind == reconcile.BlockerUnmergeable && o.Subject == ref && o.SetAsideAt != nil
+		})
+	})
+}
+
 // setAsideOrStop goes on without a handed-over blocker, or takes the stream out
 // of rotation when there is nothing to go on with. A stream already paused is
-// left as it is. b points into st.Blockers.
+// left as it is. b points into st.Blockers, and fp lists only the refs the
+// objective answers for.
 func (s *Service) setAsideOrStop(ctx context.Context, st *reconcile.State, obj objective.Objective, tmpl objective.Template, fp reconcile.Fingerprint, b *reconcile.Blocker) {
 	if st.Paused {
 		return
 	}
-	if namesOneItem(b.Kind) && mayHaveOtherWork(tmpl, fp) {
+	if namesOneItem(b.Kind) && (mayHaveOtherWork(tmpl, fp) || hasRepairableRef(st, fp, *b)) {
 		s.setAside(ctx, st, obj, b)
 		return
 	}
@@ -715,8 +735,8 @@ func (s *Service) setAside(ctx context.Context, st *reconcile.State, obj objecti
 
 // stopOnSetAside stops a stream on a blocker it had set aside, once a pass
 // raises it again (its LastSeen is at, the time noteBlockers stamped) and the
-// work environment says there is nothing else to do (Phase 40 step 14d). A
-// blocker only still listed says nothing about this pass. The mark is dropped
+// work environment says there is nothing else to do, nor another ref to repair
+// (Phase 40 step 14d). A blocker only still listed says nothing about this pass. The mark is dropped
 // from the blocker the stream stops on, which is no longer one the stream goes
 // on without.
 func (s *Service) stopOnSetAside(ctx context.Context, st *reconcile.State, obj objective.Objective, tmpl objective.Template, fp reconcile.Fingerprint, at time.Time) {
@@ -724,7 +744,7 @@ func (s *Service) stopOnSetAside(ctx context.Context, st *reconcile.State, obj o
 		return
 	}
 	for i := range st.Blockers {
-		if b := &st.Blockers[i]; b.SetAsideAt != nil && b.LastSeen.Equal(at) {
+		if b := &st.Blockers[i]; b.SetAsideAt != nil && b.LastSeen.Equal(at) && !hasRepairableRef(st, fp, *b) {
 			b.SetAsideAt = nil
 			s.stopOnBlocker(ctx, st, obj, *b)
 			return
