@@ -121,9 +121,13 @@ func (l *Linear) do(ctx context.Context, query string, vars map[string]any, out 
 	}
 	defer resp.Body.Close()
 
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, readErr := io.ReadAll(resp.Body)
 	if resp.StatusCode >= 400 {
 		return fmt.Errorf("linear: HTTP %d: %s", resp.StatusCode, string(respBody))
+	}
+	if readErr != nil {
+		// %w: a deadline that cut a sent mutation's reply must reach the caller.
+		return fmt.Errorf("linear: read reply: %w", readErr)
 	}
 	return json.Unmarshal(respBody, out)
 }

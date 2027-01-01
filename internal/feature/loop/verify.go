@@ -455,6 +455,10 @@ func renderOutcomes(outcomes []actionOutcome) string {
 		if r.Success {
 			status = "succeeded"
 		}
+		// Neither of the two: the write may have happened (Phase 55).
+		if r.OutcomeUnknown {
+			status = "UNKNOWN"
+		}
 		fmt.Fprintf(&sb, "%d. %s: %s", i+1, o.CapabilityID, status)
 		if r.Error != "" {
 			fmt.Fprintf(&sb, " — error: %s", r.Error)

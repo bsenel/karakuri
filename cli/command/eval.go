@@ -3,12 +3,16 @@ package command
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/bsenel/karakuri/cli/client"
@@ -105,6 +109,9 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 			); err != nil {
 				return err
 			}
+			if err := checkExportPath(export); err != nil {
+				return err
+			}
 			now := time.Now().UTC()
 			body := map[string]any{}
 			if twin != "" {
@@ -134,8 +141,10 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 				return fmt.Errorf("decode calibration report: the server's answer was not a calibration report: %w\n%s", err, checkAPIURL)
 			}
 
+			var exported int
 			if export != "" {
 				entries := exportGolden(rep, deploymentName(api.BaseURL), now)
+				exported = len(entries)
 				raw, err := json.MarshalIndent(entries, "", "  ")
 				if err != nil {
 					return err
@@ -154,9 +163,16 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 			case output == "quiet":
 			default:
 				writeCalibrationSummary(w, rep)
+				if rep.N == 0 {
+					saySucceeded(c, status, "%s", nothingJudged(since, twin))
+				}
 			}
 			if export != "" && output != "quiet" {
-				fmt.Fprintf(c.ErrOrStderr(), "wrote %s\n", export)
+				noun := "entries"
+				if exported == 1 {
+					noun = "entry"
+				}
+				fmt.Fprintf(c.ErrOrStderr(), "wrote %d %s to %s\n", exported, noun, export)
 			}
 			return nil
 		},
@@ -168,6 +184,46 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 	cmd.Flags().StringVar(&export, "export", "", "write the judged items to FILE as golden entries")
 	cmd.Flags().BoolVar(&markdown, "markdown", false, "print the report as markdown")
 	return cmd
+}
+
+// checkExportPath refuses an --export that cannot be written before the server
+// spends a model call per checkpoint on a report that would be lost. It only
+// looks: a file already there stays as it is until the report has arrived.
+func checkExportPath(path string) error {
+	if path == "" {
+		return nil
+	}
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		return fmt.Errorf("--export %s is a directory\nGive a file name in it, e.g. --export %s", path, filepath.Join(path, "golden.json"))
+	}
+	dir := filepath.Dir(path)
+	info, err := os.Stat(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("--export %s: the directory %s does not exist\nCreate it first, or give a path in a directory that exists", path, dir)
+	case err != nil:
+		return fmt.Errorf("--export %s: %w\nGive a path in a directory you can reach", path, err)
+	case !info.IsDir():
+		return fmt.Errorf("--export %s: %s is not a directory\nGive a path in a directory that exists", path, dir)
+	}
+	return nil
+}
+
+// nothingJudged says why a summary is all dashes and which of the flags given
+// can be widened.
+func nothingJudged(since time.Duration, twin string) string {
+	var try []string
+	if since > 0 {
+		try = append(try, "a longer --since, --since 0 for all history")
+	}
+	if twin != "" {
+		try = append(try, "no --twin")
+	}
+	msg := "No resolved checkpoint was judged in this window."
+	if len(try) == 0 {
+		return msg + " All history of every twin was asked for; `krk checkpoint list` shows what still waits for a decision."
+	}
+	return msg + " Try " + strings.Join(try, ", or ") + "."
 }
 
 // The human decisions a report breaks agreement down by, in the order and with

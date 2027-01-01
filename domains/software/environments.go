@@ -105,15 +105,15 @@ func softwareEnvironmentFactories(toolsFor func(environment.BuildContext) tenant
 			// fingerprints. It reads main's roadmap from the forge; a read
 			// that fails leaves it blind (an empty SHA) rather than
 			// reporting no work.
-			EnvID:       "software.env.delivery_work",
+			EnvID:       deliveryWorkEnvID,
 			Domain:      "software",
 			Description: "Whether delivery has work: Planned items on main, branches and review comments",
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
 				vc, err := vcFor(ctx)
 				if err != nil {
-					return &blindTenantEnv{id: "software.env.delivery_work", err: err}, nil
+					return &blindTenantEnv{id: deliveryWorkEnvID, err: err}, nil
 				}
-				return NewDeliveryWorkEnvironment("software.env.delivery_work", vc, readMainRoadmap(vc), ownAuthors, nil), nil
+				return NewDeliveryWorkEnvironment(deliveryWorkEnvID, vc, readMainRoadmap(vc), ownAuthors, nil), nil
 			},
 		},
 		{
@@ -614,7 +614,7 @@ func (e *gitEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 			// list: "no commits this week" and "no repository" are different
 			// facts, and noopAct would report the first.
 			return environment.ActionResult{Success: false,
-				Error: fmt.Sprintf("%s: no version control instance is bound", a.CapabilityID)}, nil
+				Error: fmt.Sprintf("%s: %s", a.CapabilityID, noForgeReason(adapter))}, nil
 		}
 		return noopAct(a), nil
 	}
@@ -650,9 +650,13 @@ func (e *gitEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 		if pr.BaseBranch == "" {
 			pr.BaseBranch = "main"
 		}
-		url, err := adapter.CreatePR(ctx, pr)
+		var url string
+		unknown, err := sendWrite(ctx, func() (err error) {
+			url, err = adapter.CreatePR(ctx, pr)
+			return err
+		})
 		if err != nil {
-			return environment.ActionResult{Success: false, Error: err.Error(),
+			return environment.ActionResult{Success: false, Error: err.Error(), OutcomeUnknown: unknown,
 				StateDelta: map[string]any{"adapter": adapter.Name()}}, nil
 		}
 		return environment.ActionResult{Success: true,
@@ -726,9 +730,13 @@ func (e *ticketEnv) act(ctx context.Context, a environment.Action) (environment.
 			Title: asString(a.Params, "title"),
 			Body:  asString(a.Params, "body"),
 		}
-		id, err := adapter.CreateTicket(ctx, ticket)
+		var id string
+		unknown, err := sendWrite(ctx, func() (err error) {
+			id, err = adapter.CreateTicket(ctx, ticket)
+			return err
+		})
 		if err != nil {
-			return environment.ActionResult{Success: false, Trust: environment.TrustThirdParty, Error: err.Error(),
+			return environment.ActionResult{Success: false, Trust: environment.TrustThirdParty, Error: err.Error(), OutcomeUnknown: unknown,
 				StateDelta: map[string]any{"adapter": adapter.Name()}}, nil
 		}
 		return environment.ActionResult{Success: true,
@@ -807,8 +815,9 @@ func (e *commsEnv) act(ctx context.Context, a environment.Action) (environment.A
 		if text == "" {
 			text = asString(a.Params, "message")
 		}
-		if err := adapter.PostMessage(ctx, channel, text); err != nil {
-			return environment.ActionResult{Success: false, Trust: environment.TrustThirdParty, Error: err.Error(),
+		unknown, err := sendWrite(ctx, func() error { return adapter.PostMessage(ctx, channel, text) })
+		if err != nil {
+			return environment.ActionResult{Success: false, Trust: environment.TrustThirdParty, Error: err.Error(), OutcomeUnknown: unknown,
 				StateDelta: map[string]any{"adapter": adapter.Name()}}, nil
 		}
 		return environment.ActionResult{Success: true,
@@ -1137,7 +1146,11 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (result environm
 		in.Env = env
 	}
 	recorder := startCommentRecorder(ctx, e.vc, e.ownAuthors, asString(a.Params, "repo"), asString(a.Params, "branch"))
-	out, err := e.cli.Delegate(ctx, in)
+	var out cliagent.DelegateOutput
+	unknown, err := sendWrite(ctx, func() (err error) {
+		out, err = e.cli.Delegate(ctx, in)
+		return err
+	})
 	// The agent was started, so every result from here on carries the run.
 	run := codingAgentRun(e.cli.Name(), in, out, err)
 	defer func() { result.AgentRuns = []environment.CodingAgentRun{run} }()
@@ -1224,7 +1237,7 @@ func (e *cliEnv) Act(ctx context.Context, a environment.Action) (result environm
 		if refsViolated {
 			delta["declared_refs"] = declaredBranches(declared, worktree)
 		}
-		failed := environment.ActionResult{Success: false, Trust: trust, Error: scrub(msg), StateDelta: delta, BoundsViolation: pushed}
+		failed := environment.ActionResult{Success: false, Trust: trust, Error: scrub(msg), StateDelta: delta, BoundsViolation: pushed, OutcomeUnknown: unknown}
 		// A quota refusal is not a failure of the work, and the loop's act
 		// step can only tell it apart by errors.Is, so it is returned as well
 		// as reported (Phase 40 step 8). The chain is kept; only the text is
@@ -1431,6 +1444,8 @@ func (e *verifyEnv) Act(ctx context.Context, a environment.Action) (environment.
 		CapabilityID: "software.act.shell_exec",
 		Params:       params,
 	})
+	// A verifier measures and changes nothing, however its command was cut.
+	res.OutcomeUnknown = false
 	if res.StateDelta == nil {
 		res.StateDelta = map[string]any{}
 	}

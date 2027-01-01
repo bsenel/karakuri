@@ -138,7 +138,7 @@ func TestOneInstructionPerUnmergeableReason(t *testing.T) {
 				}
 			}
 
-			remedy := streamTemplate(t, roadmapDeliveryTemplateID).BlockerRemedies["unmergeable_pr"]
+			remedy := streamTemplate(t, uxImprovementTemplateID).BlockerRemedies["unmergeable_pr"]
 			part := remedyCase(remedy, tc.marker)
 			// The conflict is the remedy's original case, so a text that names no
 			// reason at all still reads as its instruction.
@@ -151,6 +151,65 @@ func TestOneInstructionPerUnmergeableReason(t *testing.T) {
 			requirePhrases(t, "the remedy's case", part, tc.remedy...)
 			// These hold for every case, wherever in the text they stand.
 			requirePhrases(t, "the remedy", remedy, "never rebase", "force-push")
+		})
+	}
+}
+
+// The owner's decision of 2027-01-01: the delivery stream repairs a failed
+// check on its own pull requests; every other stream still only reports it.
+// As above, the constraint, the line and the remedy must say the same.
+func TestOnlyDeliveryIsToldToRepairAFailedCheck(t *testing.T) {
+	const sha = "sha461"
+	streams := []struct {
+		template, branch string
+		repairs          bool
+	}{
+		{roadmapDeliveryTemplateID, "karakuri/phase-54-model-call-records", true},
+		{roadmapDeliveryTemplateID, "karakuri/eb-020-handover-audit-evidence", true},
+		{uxImprovementTemplateID, "karakuri/ux-2026-12-27", false},
+		{engineeringBacklogTemplateID, "karakuri/tech-backlog-2026-12-27", false},
+		{marketDiscoveryTemplateID, "karakuri/discovery-2026-12-27", false},
+	}
+	for _, s := range streams {
+		t.Run(s.branch, func(t *testing.T) {
+			forge := &unmergeableForge{
+				branchForge: branchForge{vcStub: vcStub{prs: []versioncontrol.PRSummary{openPR(461, s.branch, sha, time.Hour)}}},
+				mergeStates: map[string]string{"461": "clean"},
+				checks: map[string][]versioncontrol.CheckRun{sha: {
+					{ID: 1, Name: "lint", HeadSHA: sha, Status: "completed", Conclusion: "failure"},
+				}},
+			}
+			line, ok := lineNaming(unmergeableLines(t, observeUnmergeable(forge)), s.branch, "check failed")
+			if !ok {
+				t.Fatalf("no planner line names %s and its failed check", s.branch)
+			}
+			tpl := streamTemplate(t, s.template)
+			var rule string
+			for _, c := range tpl.Constraints {
+				if c.ID == unmergeablePRsConstraint.ID {
+					rule += c.Description
+				}
+			}
+			remedy := remedyCase(tpl.BlockerRemedies["unmergeable_pr"], "check failed")
+			texts := map[string]string{"the constraint": rule, "the observation line": line, "the remedy's case": remedy}
+
+			const repair = "fix the cause on that branch"
+			for where, text := range texts {
+				if got := strings.Contains(strings.ToLower(text), repair); got != s.repairs {
+					t.Errorf("%s says %q: %v, want %v: %q", where, repair, got, s.repairs, text)
+				}
+			}
+			if !s.repairs {
+				return
+			}
+			for _, where := range []string{"the constraint", "the remedy's case"} {
+				requirePhrases(t, where, texts[where],
+					"log",
+					"never skip, delete or weaken a test or a check",
+					"inherited from an earlier group's branch",
+					"a cause that is not on the stream's own branches",
+					"report")
+			}
 		})
 	}
 }

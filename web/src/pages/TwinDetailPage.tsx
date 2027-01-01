@@ -46,7 +46,10 @@ function TwinDetail({ id }: { id: string }) {
 
   useEffect(() => { void load().then(setErr); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [id]);
 
-  const slots = Array.from(new Set(adapters.map((a) => a.slot))).sort();
+  // A bound slot with no adapter is listed too: saving still sends its binding.
+  const bindings = [...Object.entries(twin?.adapter_bindings ?? {}), ...Object.entries(draftBindings)]
+    .filter(([, instance]) => instance);
+  const slots = Array.from(new Set([...adapters.map((a) => a.slot), ...bindings.map(([slot]) => slot)])).sort();
 
   const saveBindings = async () => {
     setSavingBindings(true);
@@ -117,6 +120,11 @@ function TwinDetail({ id }: { id: string }) {
           <tbody>
             {slots.map((slot) => {
               const slotAdapters = adapters.filter((a) => a.slot === slot);
+              // Bound instances the server lacks, saved or chosen. Without an
+              // option the select cannot show them.
+              const unknown = Array.from(
+                new Set(bindings.filter(([s]) => s === slot).map(([, instance]) => instance)),
+              ).filter((instance) => !slotAdapters.some((a) => a.instance === instance));
               return (
                 <tr key={slot}>
                   <td className="mono small">{slot}</td>
@@ -133,6 +141,9 @@ function TwinDetail({ id }: { id: string }) {
                       <option value="">(default)</option>
                       {slotAdapters.map((a) => (
                         <option key={a.instance} value={a.instance}>{a.instance} ({a.type})</option>
+                      ))}
+                      {unknown.map((instance) => (
+                        <option key={instance} value={instance}>{instance} (not configured on this server)</option>
                       ))}
                     </select>
                   </td>

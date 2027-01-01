@@ -7,11 +7,44 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 )
+
+// auditKinds are the event kinds the server records, for the help, the --kind
+// text and the check that refuses a typo.
+var auditKinds = []string{
+	"execute", "escalation", "approval", "modification", "rejection",
+	"authz_denied", "promotion", "demotion", "clean_run_withheld", "stop",
+	"baseline", "target", "measurement", "run_end", "plan", "refusal",
+	"supersession", "quota_deferral", "already_delivered",
+	"delegation_credential_issued",
+	"set_aside",
+}
+
+// wrapList joins words with commas, breaking a line before it passes width.
+func wrapList(words []string, width int) string {
+	var b strings.Builder
+	line := 0
+	for i, w := range words {
+		switch {
+		case i == 0:
+		case line+len(w)+2 > width:
+			b.WriteString(",\n")
+			line = 0
+		default:
+			b.WriteString(", ")
+			line += 2
+		}
+		b.WriteString(w)
+		line += len(w)
+	}
+	return b.String()
+}
 
 func auditCmd() *cobra.Command {
 	var (
@@ -34,12 +67,12 @@ bounds-violation status, or by what produced the decision: the provider
 and model that drafted the plan, and the template the objective was
 created from. Each row lists its provider, model, answered_model,
 template_id and autonomy_rung where one was recorded. model is the id
-that was requested and answered_model the id the response named.
+that was requested and answered_model the id the response named. A row
+with outcome_unknown is a call that was cut: its write may or may not
+have happened.
 Default is the 50 most recent entries across all kinds.
 
-Kinds: execute, escalation, approval, modification, rejection,
-authz_denied, promotion, demotion, stop, baseline, target, measurement,
-run_end, plan, refusal, supersession, quota_deferral.`,
+Kinds: ` + wrapList(auditKinds, 70) + `.`,
 		Example: `  krk audit
   krk audit --violations-only --limit 20
   krk audit --kind escalation --since 2026-10-01T00:00:00Z
@@ -51,6 +84,10 @@ run_end, plan, refusal, supersession, quota_deferral.`,
 				if _, err := time.Parse(time.RFC3339, since); err != nil {
 					return fmt.Errorf("--since %q is not an RFC3339 timestamp; give a date, a time and a zone, e.g. `krk audit --since 2026-10-01T00:00:00Z`", since)
 				}
+			}
+			// An unknown kind matches nothing, which reads as an empty log.
+			if kind != "" && !slices.Contains(auditKinds, kind) {
+				return fmt.Errorf("--kind %q is not an event kind; give one of %s", kind, strings.Join(auditKinds, ", "))
 			}
 			if err := refuseNegative("--limit", limit, "give 0 for the server's default of 100, or a count above it, e.g. --limit 20"); err != nil {
 				return err
@@ -110,7 +147,7 @@ run_end, plan, refusal, supersession, quota_deferral.`,
 	}
 	cmd.Flags().StringVar(&objectiveID, "objective", "", "Show only this objective's entries, by objective ID from 'krk objective list'")
 	cmd.Flags().StringVar(&agentID, "agent", "", "Show only entries recorded by this agent, by the agent_id field of 'krk audit --output json'")
-	cmd.Flags().StringVar(&kind, "kind", "", "Filter by one event kind: execute|escalation|approval|modification|rejection|authz_denied|promotion|demotion|stop|baseline|target|measurement|run_end|plan|refusal|supersession|quota_deferral")
+	cmd.Flags().StringVar(&kind, "kind", "", "Filter by one event kind: "+strings.Join(auditKinds, "|"))
 	cmd.Flags().StringVar(&provider, "provider", "", "Filter by the provider that drafted the plan")
 	cmd.Flags().StringVar(&model, "model", "", "Filter by the model that drafted the plan")
 	cmd.Flags().StringVar(&template, "template", "", "Filter by the template the objective was created from")
@@ -158,6 +195,19 @@ window can be compared. The global --output format does not apply.`,
 		Example: `  krk audit export --from 2026-09-01T00:00:00Z --to 2026-10-01T00:00:00Z
   krk audit export --from 2026-09-01T00:00:00Z --to 2026-10-01T00:00:00Z --out audit-2026-09.json`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := checkWindow(from, to); err != nil {
+				return err
+			}
+			// Look for the directory now, so a long export is not produced
+			// and then lost. Nothing is created or truncated here.
+			if out != "" {
+				dir := filepath.Dir(out)
+				if info, err := os.Stat(dir); err != nil {
+					return fmt.Errorf("audit export: --out %s: %w\nCheck that the directory of --out exists, or give another path", out, err)
+				} else if !info.IsDir() {
+					return fmt.Errorf("audit export: --out %s: %s is not a directory\nGive a path inside a directory", out, dir)
+				}
+			}
 			q := url.Values{}
 			q.Set("from", from)
 			q.Set("to", to)
@@ -192,6 +242,23 @@ window can be compared. The global --output format does not apply.`,
 	_ = cmd.MarkFlagRequired("from")
 	_ = cmd.MarkFlagRequired("to")
 	return cmd
+}
+
+// checkWindow refuses an export window the server could only refuse, naming
+// the flag that is wrong.
+func checkWindow(from, to string) error {
+	var bounds [2]time.Time
+	for i, f := range []struct{ flag, value string }{{"--from", from}, {"--to", to}} {
+		t, err := time.Parse(time.RFC3339, f.value)
+		if err != nil {
+			return fmt.Errorf("%s %q is not an RFC3339 timestamp; give a date, a time and a zone, e.g. %s 2026-09-01T00:00:00Z", f.flag, f.value, f.flag)
+		}
+		bounds[i] = t
+	}
+	if !bounds[1].After(bounds[0]) {
+		return fmt.Errorf("--to %s is not after --from %s; give a --to later than --from", to, from)
+	}
+	return nil
 }
 
 func itoa(n int) string {

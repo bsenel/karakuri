@@ -57,7 +57,11 @@ func (s *Slack) PostMessage(ctx context.Context, channel, text string) error {
 		OK    bool   `json:"ok"`
 		Error string `json:"error"`
 	}
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		// %w: a deadline that cut a sent message's reply must reach the caller.
+		return fmt.Errorf("slack: read reply: %w", err)
+	}
 	if err := json.Unmarshal(respBody, &sr); err != nil {
 		return fmt.Errorf("slack: malformed response: %s", string(respBody))
 	}

@@ -149,17 +149,29 @@ func explainArgs(cmd *cobra.Command) {
 		}
 		return
 	}
+	// A leaf command with no Args of its own takes none. Cobra accepts and
+	// ignores extra ones, so `krk objective list active` listed every
+	// objective as if the filter had applied.
+	if validate == nil {
+		validate = noArguments
+	}
 	cmd.Args = func(c *cobra.Command, args []string) error {
-		if validate != nil {
-			if err := validate(c, args); err != nil {
-				return fmt.Errorf("%w\nUsage: %s\nRun '%s --help' for details", err, c.UseLine(), c.CommandPath())
-			}
+		if err := validate(c, args); err != nil {
+			return fmt.Errorf("%w\nUsage: %s\nRun '%s --help' for details", err, c.UseLine(), c.CommandPath())
 		}
 		if err := c.ValidateRequiredFlags(); err != nil {
 			return fmt.Errorf("%w\nUsage: %s\nRun '%s --help' for the flags and examples", err, c.UseLine(), c.CommandPath())
 		}
 		return nil
 	}
+}
+
+// noArguments names the first argument a command has no use for.
+func noArguments(c *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return nil
+	}
+	return fmt.Errorf("unexpected argument %q: %s takes no arguments", args[0], c.CommandPath())
 }
 
 // unknownSubcommand runs a command group: with no argument it shows the help,

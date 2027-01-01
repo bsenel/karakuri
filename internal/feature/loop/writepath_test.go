@@ -17,7 +17,6 @@ import (
 	"github.com/bsenel/karakuri/internal/core/event"
 	"github.com/bsenel/karakuri/internal/core/objective"
 	"github.com/bsenel/karakuri/internal/feature/gateway"
-	platformdb "github.com/bsenel/karakuri/internal/platform/db"
 	"github.com/bsenel/karakuri/internal/platform/storage"
 	"github.com/bsenel/karakuri/internal/platform/tools"
 	"github.com/bsenel/karakuri/internal/platform/tools/cliagent"
@@ -406,13 +405,7 @@ func writePathContext(t *testing.T, repo string, cli cliagent.CLIAgentAdapter, v
 func packContext(t *testing.T, repo string, cli cliagent.CLIAgentAdapter, vc versioncontrol.VersionControlAdapter, install func(*tools.Registry), bindings map[string]string) *stepContext {
 	t.Helper()
 
-	db, err := platformdb.Open("sqlite", filepath.Join(t.TempDir(), "writepath.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	if err := platformdb.RunMigrations(db, ""); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	db := openTestDB(t, "writepath.db")
 	store := storage.NewGORMStorage(db)
 
 	reg := &tools.Registry{}

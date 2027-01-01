@@ -20,6 +20,7 @@ import (
 	"github.com/bsenel/karakuri/internal/platform/storage"
 	karakuriquota "github.com/bsenel/karakuri/internal/quota"
 	"github.com/bsenel/karakuri/quota/cost"
+	"gorm.io/gorm"
 )
 
 // ── fakes ─────────────────────────────────────────────────────────────────
@@ -181,15 +182,45 @@ type fixture struct {
 	clock time.Time
 }
 
-func newFixture(t *testing.T, cfg Config) *fixture {
+// openTestDB opens a migrated SQLite database in the test's temporary directory.
+// synchronous is OFF because a test database is thrown away, so waiting for the
+// disk buys nothing.
+func openTestDB(t *testing.T, name string) *gorm.DB {
 	t.Helper()
-	db, err := platformdb.Open("sqlite", filepath.Join(t.TempDir(), "reconcile.db"))
+	db, err := platformdb.Open("sqlite", filepath.Join(t.TempDir(), name)+"?_pragma=synchronous(OFF)")
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	if err := platformdb.RunMigrations(db, ""); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
+	return db
+}
+
+func TestTestDBSkipsDiskSync(t *testing.T) {
+	db := openTestDB(t, "pragmas.db")
+
+	var synchronous int
+	if err := db.Raw("PRAGMA synchronous").Scan(&synchronous).Error; err != nil {
+		t.Fatalf("read synchronous: %v", err)
+	}
+	if synchronous != 0 {
+		t.Errorf("synchronous = %d, want 0 (OFF)", synchronous)
+	}
+
+	// The fixture's own query must add to the production settings, not replace them.
+	var journal string
+	if err := db.Raw("PRAGMA journal_mode").Scan(&journal).Error; err != nil {
+		t.Fatalf("read journal_mode: %v", err)
+	}
+	if journal != "wal" {
+		t.Errorf("journal_mode = %q, want wal", journal)
+	}
+}
+
+func newFixture(t *testing.T, cfg Config) *fixture {
+	t.Helper()
+	db := openTestDB(t, "reconcile.db")
 	store := storage.NewGORMStorage(db)
 	hub := event.NewHub()
 	loops := &fakeLoop{store: store, status: objective.StatusCompleted}

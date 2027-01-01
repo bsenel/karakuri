@@ -118,7 +118,7 @@ func (p *Pack) EnvironmentFactories() []environment.Factory {
 			}
 			continue
 		}
-		if f.EnvID == "software.env.delivery_work" && p.store != nil {
+		if f.EnvID == deliveryWorkEnvID && p.store != nil {
 			build := f.Build
 			factories[i].Build = func(ctx environment.BuildContext) (environment.Environment, error) {
 				env, err := build(ctx)

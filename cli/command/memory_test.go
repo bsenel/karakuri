@@ -22,12 +22,12 @@ func TestMemoryRecallListsTheTiersOnAnUnknownTier(t *testing.T) {
 	}
 }
 
-// A recall that matches nothing says so, in the words the web UI's memory
-// page uses, and points at what to change. Stdout is the server's bytes in
+// A recall that matches nothing says so, and points at a flag that changes the
+// answer, which --query does not. Stdout is the server's bytes in
 // every format, and --output json says nothing on stderr.
 func TestMemoryRecallSaysWhenNothingMatched(t *testing.T) {
 	args := []string{"memory", "recall", "--agent", "agent_42", "--query", "deploy"}
-	want := "No memories matched. Try a broader --query or another --tier.\n"
+	want := "No memories matched. Try another --tier, or leave out --agent to read every agent's entries.\n"
 	for _, body := range []string{"null", "[]\n"} {
 		apiURL := startListServer(t, body)
 		_, stderr, err := runKrkSplit(append([]string{"--api-url", apiURL}, args...)...)

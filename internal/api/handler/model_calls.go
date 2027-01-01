@@ -47,8 +47,9 @@ func (h *ModelCallHandler) Sums(w http.ResponseWriter, r *http.Request) {
 }
 
 // visibleObjectives is the objectives of the twins the principal may read,
-// which is the scoping of GET /cost. Nil means the read is not narrowed to some
-// twins; an empty set means no calls may be seen.
+// explicit denies left out. GET /cost differs: it ignores denies and filters on
+// spend labels and subjects, not on objectives. Nil means the read is not
+// narrowed to some twins; an empty set means no calls may be seen.
 func (h *ModelCallHandler) visibleObjectives(ctx context.Context, principalID string) ([]string, error) {
 	visible, hidden, err := karakuriauth.ListFor(ctx, h.Scopes, principalID, karakuriauth.ActionTwinRead, "twin")
 	if err != nil {

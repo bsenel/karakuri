@@ -12,14 +12,18 @@ import (
 func memoryCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "memory",
-		Short: "Search agent memory",
-		Long: `Search agent memory.
+		Short: "Read agent memory",
+		Long: `Read agent memory.
 
 Memory is what an agent stored from its loop runs to use in later runs. Each
 entry belongs to one agent and sits in one tier: working, episodic, semantic
-or procedural. The CLI can only read it: recall searches one agent's entries
-in one tier (episodic unless --tier says otherwise) for text matching a query.`,
-		Example: `  krk memory recall --agent agent_42 --query "login test flakiness"`,
+or procedural. The CLI can only read it: recall returns one agent's entries
+in one tier (episodic unless --tier says otherwise). The server does not yet
+filter them by the --query text.
+
+The procedural tier is looked up by capability, which recall does not send, so
+it normally returns nothing.`,
+		Example: `  krk memory recall --agent agent_42`,
 	}
 	cmd.AddCommand(memoryRecallCmd())
 	return cmd
@@ -30,9 +34,9 @@ func memoryRecallCmd() *cobra.Command {
 	var topK int
 	cmd := &cobra.Command{
 		Use:   "recall",
-		Short: "Search an agent's memory for entries matching a query",
-		Example: `  krk memory recall --agent agent_42 --query "login test flakiness"
-  krk memory recall --agent agent_42 --query "deploy steps" --tier procedural --top-k 10`,
+		Short: "List an agent's memory entries, newest first",
+		Example: `  krk memory recall --agent agent_42
+  krk memory recall --agent agent_42 --tier semantic --top-k 10`,
 		RunE: func(c *cobra.Command, _ []string) error {
 			tiers := []string{"episodic"}
 			if tier != "" {
@@ -65,14 +69,18 @@ func memoryRecallCmd() *cobra.Command {
 			// command, so it says what to change instead, as the web UI does.
 			if output == "pretty" {
 				if body := string(bytes.TrimSpace(data)); body == "null" || body == "[]" {
-					fmt.Fprintln(c.ErrOrStderr(), "No memories matched. Try a broader --query or another --tier.")
+					next := "Try another --tier."
+					if agentID != "" {
+						next = "Try another --tier, or leave out --agent to read every agent's entries."
+					}
+					fmt.Fprintln(c.ErrOrStderr(), "No memories matched. "+next)
 				}
 			}
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&agentID, "agent", "", "agent_id of the agent whose memory is searched, as shown by 'krk audit --output json' or 'krk artifact list --output json'")
-	cmd.Flags().StringVar(&query, "query", "", "Text to search memory for")
+	cmd.Flags().StringVar(&agentID, "agent", "", "agent_id of the agent whose memory is searched, as shown by 'krk audit --output json' or 'krk artifact list --output json'; leave it out to read every agent's entries")
+	cmd.Flags().StringVar(&query, "query", "", "Text sent with the request; the server does not filter by it yet, so leaving it out returns the same entries")
 	cmd.Flags().StringVar(&tier, "tier", "", "Memory tier: working|episodic|semantic|procedural (default \"episodic\")")
 	cmd.Flags().IntVar(&topK, "top-k", 5, "Maximum number of memory entries returned")
 	return cmd

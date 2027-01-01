@@ -94,6 +94,16 @@ describe('MemoryPage', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Recalling…'));
   });
 
+  it('keeps the cell role around the status lines', async () => {
+    post.mockReturnValue(new Promise(() => {}));
+
+    render(<MemoryPage />);
+    expect(screen.getByRole('status').closest('td')).not.toHaveAttribute('role');
+    recall();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Recalling…'));
+    expect(screen.getByRole('status').closest('td')).not.toHaveAttribute('role');
+  });
+
   it('drops the previous rows and count while a new recall runs', async () => {
     post.mockResolvedValueOnce([
       { id: 'm-1', tier: 'episodic', agent_id: 'a_1', content: 'first memory', created_at: '2026-10-01T10:00:00Z' },

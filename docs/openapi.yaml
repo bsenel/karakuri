@@ -1627,7 +1627,7 @@ paths:
               properties:
                 decision:
                   type: string
-                  description: approve, reject or modify
+                  description: approve, reject or modify; also already_delivered where the checkpoint's options list it
                 choice:
                   type: string
                   description: Alias of decision.
@@ -2836,7 +2836,7 @@ paths:
               properties:
                 decision:
                   type: string
-                  description: approve, reject or modify
+                  description: approve, reject or modify; also already_delivered where the checkpoint's options list it
                 note:
                   type: string
                 approver:
@@ -5710,6 +5710,8 @@ components:
           type: string
         objective_id:
           type: string
+        outcome_unknown:
+          type: boolean
         payload_json:
           type: string
         provider:
@@ -5775,6 +5777,8 @@ components:
               modifications: {}
               objective_id:
                 type: string
+              outcome_unknown:
+                type: boolean
               payload: {}
               provider:
                 type: string
@@ -5856,6 +5860,8 @@ components:
                   modifications: {}
                   objective_id:
                     type: string
+                  outcome_unknown:
+                    type: boolean
                   payload: {}
                   provider:
                     type: string
@@ -5935,6 +5941,8 @@ components:
                   modifications: {}
                   objective_id:
                     type: string
+                  outcome_unknown:
+                    type: boolean
                   payload: {}
                   provider:
                     type: string
@@ -6007,6 +6015,8 @@ components:
                   modifications: {}
                   objective_id:
                     type: string
+                  outcome_unknown:
+                    type: boolean
                   payload: {}
                   provider:
                     type: string
@@ -6270,6 +6280,8 @@ components:
     Capability:
       additionalProperties: false
       properties:
+        changes_outside:
+          type: boolean
         delegates:
           type: boolean
         description:
@@ -7466,10 +7478,10 @@ components:
           nullable: true
           type: array
         blocker_attempts:
-          description: How many failed diagnose-and-fix passes on the same blocker before the stream stops and hands it to the backlog (Phase 40 step 14c). Absent means 3.
+          description: How many failed diagnose-and-fix passes on the same blocker before the stream hands it to the backlog (Phase 40 step 14c) and then stops, or sets it aside where work_environment says there may be other work (step 14d). Absent means 3.
           type: integer
         blocker_recurrence_window:
-          description: The Go duration inside which a blocker kind cleared for the second time is handed to the backlog (Phase 40 step 14c). Absent means 168h.
+          description: The Go duration inside which a blocker cleared for the second time on the same subject (any subject for pushed_refs_violation) is handed to the backlog (Phase 40 step 14c). Absent means 168h.
           type: string
         blocker_remedies:
           additionalProperties:
@@ -7576,7 +7588,13 @@ components:
             type: object
           nullable: true
           type: array
+        takes_handovers:
+          description: Streams built from this template file what other streams hand over (Phase 40 step 14d).
+          type: boolean
         title:
+          type: string
+        work_environment:
+          description: The ID of the environment whose has_work says whether this stream has other work (Phase 40 step 14d). Absent means the stream stops on a spent blocker.
           type: string
       type: object
     PausedObjective:
@@ -7866,6 +7884,9 @@ components:
           type: array
         criteria_met:
           type: number
+        decision:
+          description: The choice made on an escalated pass's checkpoint, set when its loop's end is read; converged and criteria_met then say how the loop ended.
+          type: string
         deferred:
           description: Why a pass that was due did not spend, empty when it did. One of budget_exhausted, waiting_for_quota, provider_rate_limited, stopped, quota_reserved (a stream below reconcile.quota_reserve_priority held because a quota window is projected to run out) or quota_window_full (a quota window of at most 24h is above reconcile.quota_short_window_max_share).
           type: string
@@ -7899,6 +7920,11 @@ components:
           type: string
         escalated:
           type: boolean
+        escalated_at:
+          description: When an escalated pass stopped to ask, set when its loop's end is read and ended_at moves to that time. Absent until then, and on a pass that never escalated.
+          format: date-time
+          nullable: true
+          type: string
         id:
           type: string
         inconclusive:
@@ -7927,7 +7953,7 @@ components:
         autonomy:
           type: string
         blockers:
-          description: What the stream is stuck on, counted per kind and subject across passes (Phase 40 step 14a). Detection only; nothing reads it to decide whether a pass runs. Absent when none.
+          description: What the stream is stuck on, counted per kind and subject across passes (Phase 40 step 14a). One whose attempts are spent pauses the stream (step 14c), except that an unmergeable_pr or pushed_refs_violation one may be set aside instead (step 14d). Absent when none.
           items:
             additionalProperties: false
             properties:
@@ -7944,6 +7970,11 @@ components:
                 type: string
               last_seen:
                 format: date-time
+                type: string
+              set_aside_at:
+                description: When the blocker was set aside, its attempts spent and handed over, and the stream went on with other work (Phase 40 step 14d). Absent when it is not set aside.
+                format: date-time
+                nullable: true
                 type: string
               subject:
                 description: The pull request, branch or item the blocker is about.
@@ -8004,7 +8035,7 @@ components:
                 nullable: true
                 type: array
               cleared:
-                description: When each occurrence of a recurring kind was cleared.
+                description: When each occurrence counted as evidence was cleared.
                 items:
                   format: date-time
                   type: string
@@ -8015,7 +8046,7 @@ components:
               kind:
                 type: string
               reason:
-                description: attempts_spent (the stream stopped trying) or recurring (the kind came back inside the window; the stream keeps running).
+                description: attempts_spent (the stream stopped trying) or recurring (the same subject, or for pushed_refs_violation the kind, came back inside the window; the stream keeps running).
                 type: string
               subject:
                 type: string
