@@ -497,9 +497,18 @@ func (s *Service) reconcileNow(
 		if b.Attempts >= limit {
 			handOverSpent(st, b, outcome.EndedAt)
 			if !st.Paused {
-				s.stopOnBlocker(ctx, st, obj, b)
+				// The objective itself as subject is no one item the stream
+				// could go on without.
+				if b.Subject != string(obj.ID) && mayHaveOtherWork(tmpl, fp) {
+					s.setAside(ctx, st, obj, attempted)
+				} else {
+					s.stopOnBlocker(ctx, st, obj, b)
+				}
 			}
 		}
+	}
+	if !escalated && outcome.Deferred == "" && !st.Paused {
+		s.stopOnSetAside(ctx, st, obj, tmpl, fp)
 	}
 	s.keepConfirmedRemedy(ctx, st, def.ID, brief, final.Remedy)
 	return s.finish(ctx, st, obj, cadence, outcome, &fp)

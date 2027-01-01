@@ -3,6 +3,7 @@ package reconcile
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	coreagent "github.com/bsenel/karakuri/internal/core/agent"
@@ -17,13 +18,14 @@ import (
 // unblockBrief is the blocker the stream's next pass is asked to diagnose and
 // fix (Phase 40 step 14b): the one with the highest count, then the oldest
 // first seen, then kind, then subject, so every pass chooses alike. Quota is
-// waiting, not something a pass can fix, and is never chosen. The remedy is
-// the objective's template's text for that kind.
+// waiting, not something a pass can fix, and is never chosen; nor is a blocker
+// set aside (Phase 40 step 14d), whose attempts are spent. The remedy is the
+// objective's template's text for that kind.
 func unblockBrief(blockers []reconcile.Blocker, tmpl objective.Template) *coreloop.Unblock {
 	var best *reconcile.Blocker
 	for i := range blockers {
 		b := &blockers[i]
-		if b.Kind == reconcile.BlockerDeferredQuota {
+		if b.Kind == reconcile.BlockerDeferredQuota || b.SetAsideAt != nil {
 			continue
 		}
 		if best == nil || blockerBefore(*b, *best) {
@@ -174,13 +176,13 @@ func clearMetCriteria(st *reconcile.State, criteria []objective.Criterion, conve
 	return cleared
 }
 
-// refreshSpentBlockers gives a blocker whose attempts are spent its attempts
-// again. Its handover already holds what was tried, so keeping it here would
-// hand it over a second time.
+// refreshSpentBlockers gives a blocker whose attempts are spent, or that is set
+// aside, its attempts again. Its handover already holds what was tried, so
+// keeping it here would hand it over a second time.
 func refreshSpentBlockers(st *reconcile.State, limit int) {
 	for i := range st.Blockers {
-		if b := &st.Blockers[i]; b.Attempts >= limit {
-			b.Attempts, b.Tried = 0, nil
+		if b := &st.Blockers[i]; b.Attempts >= limit || b.SetAsideAt != nil {
+			b.Attempts, b.Tried, b.SetAsideAt = 0, nil, nil
 		}
 	}
 }
@@ -455,6 +457,51 @@ func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.
 			}
 		}
 		st.Clears = rest
+	}
+}
+
+// mayHaveOtherWork says whether a stream with a spent blocker may go on (Phase
+// 40 step 14d): the environment its template declares says it has work, or
+// cannot see, which is not the same as none. No other environment answers: a
+// stream may observe ones that report other streams' work.
+func mayHaveOtherWork(tmpl objective.Template, fp reconcile.Fingerprint) bool {
+	return tmpl.WorkEnvironment != "" &&
+		(slices.Contains(fp.Working, tmpl.WorkEnvironment) || slices.Contains(fp.Blind, tmpl.WorkEnvironment))
+}
+
+// setAside marks a spent, handed-over blocker as one the stream goes on without
+// (Phase 40 step 14d), and writes the audit row the owner reads it in. The
+// passes that left the ref's tip unmoved until now were spent on that blocker,
+// so no_progress is counted afresh for the work the stream goes on with; left
+// standing, it would take the next briefs and stop the stream on itself. b
+// points into st.Blockers and must not be read after the drop.
+func (s *Service) setAside(ctx context.Context, st *reconcile.State, obj objective.Objective, b *reconcile.Blocker) {
+	at := s.now()
+	b.SetAsideAt = &at
+	s.saveAudit(ctx, obj, storage.ToolEventSetAside, "blocker_set_aside", map[string]any{
+		"kind":      string(b.Kind),
+		"subject":   b.Subject,
+		"attempts":  b.Attempts,
+		"diagnosis": reconcile.LastDiagnosis(b.Tried),
+	})
+	st.StalledPasses = 0
+	dropBlocker(st, reconcile.BlockerNoProgress, string(obj.ID))
+}
+
+// stopOnSetAside stops a stream on a blocker it had set aside and still raises
+// once its work environment says there is nothing else to do (Phase 40 step
+// 14d). The mark is dropped from the blocker the stream stops on, which is no
+// longer one the stream goes on without.
+func (s *Service) stopOnSetAside(ctx context.Context, st *reconcile.State, obj objective.Objective, tmpl objective.Template, fp reconcile.Fingerprint) {
+	if !slices.Contains(fp.Idle, tmpl.WorkEnvironment) {
+		return
+	}
+	for i := range st.Blockers {
+		if b := &st.Blockers[i]; b.SetAsideAt != nil {
+			b.SetAsideAt = nil
+			s.stopOnBlocker(ctx, st, obj, *b)
+			return
+		}
 	}
 }
 

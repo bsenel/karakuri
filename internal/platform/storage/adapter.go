@@ -183,6 +183,10 @@ const (
 	// spare a provider quota window. The payload names the reason, the window,
 	// what of it is used or projected, and when it resets.
 	ToolEventQuotaDeferral = "quota_deferral"
+	// ToolEventSetAside (Phase 40 step 14d) records a blocker whose attempts are
+	// spent being set aside so that its stream goes on with other work. The
+	// payload names the kind, subject, attempts and diagnosis.
+	ToolEventSetAside = "set_aside"
 	// ToolEventBaseline (Phase 41 step 7) records an at_start baseline being
 	// measured once and frozen, or that measurement being inconclusive. One row
 	// per criterion for the life of the objective, because a baseline that

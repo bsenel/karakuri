@@ -254,6 +254,8 @@ func (s *Service) refusalsAndBlocks(ctx context.Context, obj objective.Objective
 // it is shown as waiting for quota. Each shows how many diagnose-and-fix
 // passes failed on it, and one whose attempts are spent and handed to the
 // backlog reads "blocked on <diagnosis>, tried <what>" (Phase 40 step 14c).
+// One the stream set aside reads "set aside: ..." instead, as the stream is not
+// stopped on it (step 14d).
 func withBlockers(blocks []digest.Block, blockers []reconcile.Blocker, handovers []reconcile.Handover, until time.Time) []digest.Block {
 	for _, b := range blockers {
 		if b.FirstSeen.After(until) {
@@ -267,7 +269,11 @@ func withBlockers(blocks []digest.Block, blockers []reconcile.Blocker, handovers
 			}
 		}
 		block := digest.Block{Kind: kind, Subject: b.Subject, Count: b.Count, Attempts: b.Attempts, At: b.LastSeen}
-		if h, ok := spentHandover(handovers, b); ok {
+		if b.SetAsideAt != nil {
+			// Read from the blocker's own attempts: its kind's handover may
+			// since name another subject.
+			block.Reason = reconcile.SetAsideOn(reconcile.LastDiagnosis(b.Tried), b.Tried)
+		} else if h, ok := spentHandover(handovers, b); ok {
 			diagnosis := h.Diagnosis
 			if diagnosis == "" {
 				diagnosis = reconcile.LastDiagnosis(b.Tried)

@@ -25,8 +25,9 @@ type Template struct {
 	// 40 step 14b). A kind with no entry has no declared remedy.
 	BlockerRemedies map[string]string `json:"blocker_remedies,omitempty"`
 	// BlockerAttempts is how many failed diagnose-and-fix passes on the same
-	// blocker the stream makes before it stops and hands the blocker to the
-	// backlog (Phase 40 step 14c); 0 means DefaultBlockerAttempts.
+	// blocker the stream makes before it hands the blocker to the backlog (Phase
+	// 40 step 14c) and then stops, or sets it aside where WorkEnvironment says
+	// there may be other work (step 14d); 0 means DefaultBlockerAttempts.
 	BlockerAttempts int `json:"blocker_attempts,omitempty"`
 	// BlockerRecurrenceWindow is the Go duration inside which a blocker cleared
 	// for the second time on the same subject (any subject for

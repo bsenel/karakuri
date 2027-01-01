@@ -88,3 +88,45 @@ func TestTheViewShowsASpentBlockerAsBlockedOnItsDiagnosisWithWhatWasTried(t *tes
 		t.Errorf("attempts = %d on the blocker being tried, want 1", trying.Attempts)
 	}
 }
+
+// Phase 40 step 14d: a blocker the stream set aside is not what it is stopped
+// on, so the view says set aside, even while its handover stands.
+func TestTheViewShowsASetAsideBlockerAsSetAsideAndNotAsBlockedOn(t *testing.T) {
+	svc, store, clock := newService(t)
+	ctx := context.Background()
+	seedTwin(t, store, "twin-1", "CTO twin")
+	a := seedStanding(t, store, "twin-1", "obj-a", "stream a")
+
+	until := *clock
+	since := until.Add(-24 * time.Hour)
+	seen := since.Add(2 * time.Hour)
+	aside := seen.Add(time.Hour)
+	tried := []reconcile.Attempt{{LoopID: "loop-1", At: aside, Diagnosis: handedDiagnosis, Remedy: "pin the clock in the fixture"}}
+	err := store.SaveReconcileState(ctx, reconcile.State{
+		ObjectiveID: a.ID, TwinID: "twin-1", Phase: reconcile.PhaseIdle,
+		Blockers: []reconcile.Blocker{{
+			Kind: reconcile.BlockerVerifyFailed, Subject: "tests-pass", Count: 4, Attempts: 1, Tried: tried,
+			SetAsideAt: &aside, FirstSeen: seen, LastSeen: aside,
+		}},
+		Handovers: []reconcile.Handover{{
+			Kind: reconcile.BlockerVerifyFailed, Subject: "tests-pass", Reason: reconcile.HandoverAttemptsSpent,
+			Diagnosis: handedDiagnosis, Attempts: tried, At: aside,
+		}},
+	})
+	if err != nil {
+		t.Fatalf("seed state: %v", err)
+	}
+
+	d, err := svc.Assemble(ctx, "twin-1", since, until)
+	if err != nil {
+		t.Fatalf("assemble: %v", err)
+	}
+	block, ok := blockOn(summaryOf(t, d, "obj-a").Blocks, reconcile.BlockerVerifyFailed, "tests-pass")
+	if !ok {
+		t.Fatal("the set-aside blocker is not listed")
+	}
+	want := "set aside: " + handedDiagnosis + ", tried pin the clock in the fixture"
+	if block.Reason != want {
+		t.Errorf("reason = %q, want %q", block.Reason, want)
+	}
+}

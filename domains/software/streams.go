@@ -38,6 +38,9 @@ const (
 	engineeringBacklogTemplateID = "software.objective.engineering_backlog"
 	uxImprovementTemplateID      = "software.objective.ux_improvement"
 	roadmapDeliveryTemplateID    = "software.objective.roadmap_delivery"
+
+	// deliveryWorkEnvID is the environment whose has_work is delivery's work.
+	deliveryWorkEnvID = "software.env.delivery_work"
 )
 
 // The order the streams share the quota in, highest first (Phase 40 step 9):
@@ -152,6 +155,7 @@ func streamTemplateList() []objective.Template {
 		{
 			ID:              roadmapDeliveryTemplateID,
 			Priority:        deliveryPriority,
+			WorkEnvironment: deliveryWorkEnvID,
 			Title:           "Deliver what the roadmap approves",
 			Domain:          "software",
 			Risk:            objective.RiskConsequential,
