@@ -71,8 +71,10 @@ func (e *parEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 	e.spans[cap] = parSpan{start: time.Now()}
 	first := e.nStarted == 0
 	e.nStarted++
-	e.mu.Unlock()
+	// Sent under the lock that chose first, so started has the order of the
+	// start; it is buffered beyond what any test here starts, so never blocks.
 	e.started <- cap
+	e.mu.Unlock()
 
 	if e.block {
 		<-ctx.Done()
