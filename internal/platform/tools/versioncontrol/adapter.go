@@ -84,6 +84,28 @@ type CheckRun struct {
 	Conclusion string
 }
 
+// LatestRuns keeps the latest run of each check by name. The forge lists every
+// run on a commit, so a run that a newer one superseded, often cancelled when a
+// pull request is edited, would otherwise speak for the check.
+func LatestRuns(checks []CheckRun) []CheckRun {
+	latest := make(map[string]int, len(checks))
+	var order []string
+	for i, c := range checks {
+		j, seen := latest[c.Name]
+		if !seen {
+			order = append(order, c.Name)
+		}
+		if !seen || c.ID > checks[j].ID {
+			latest[c.Name] = i
+		}
+	}
+	out := make([]CheckRun, 0, len(order))
+	for _, name := range order {
+		out = append(out, checks[latest[name]])
+	}
+	return out
+}
+
 type Commit struct {
 	SHA     string
 	Message string

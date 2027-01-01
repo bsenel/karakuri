@@ -145,6 +145,7 @@ func (g *GitHub) checkState(ctx context.Context, repo, sha string) (string, []st
 	}
 	var raw struct {
 		CheckRuns []struct {
+			ID         int64  `json:"id"`
 			Name       string `json:"name"`
 			Status     string `json:"status"`
 			Conclusion string `json:"conclusion"`
@@ -157,9 +158,14 @@ func (g *GitHub) checkState(ctx context.Context, repo, sha string) (string, []st
 		return "", nil
 	}
 
+	runs := make([]CheckRun, 0, len(raw.CheckRuns))
+	for _, c := range raw.CheckRuns {
+		runs = append(runs, CheckRun{ID: c.ID, Name: c.Name, Status: c.Status, Conclusion: c.Conclusion})
+	}
+
 	var failing []string
 	pending := false
-	for _, c := range raw.CheckRuns {
+	for _, c := range LatestRuns(runs) {
 		if c.Status != "completed" {
 			pending = true
 			continue

@@ -72,6 +72,16 @@ func forgeFailure(verifier, what string, err error) environment.ActionResult {
 	return inconclusive(verifier, objective.ReasonVerifierError, fmt.Sprintf("could not %s: %v", what, err))
 }
 
+// noForgeReason says why vc cannot be asked. Nothing bound and an instance
+// without a token are fixed by different things, so they read differently
+// (EB-011).
+func noForgeReason(vc versioncontrol.VersionControlAdapter) string {
+	if vc == nil || vc.Name() == versioncontrol.NewNoOp().Name() {
+		return "no version control instance is bound"
+	}
+	return fmt.Sprintf("the %s version control instance is configured but has no token", vc.Name())
+}
+
 // streamVerify dispatches the three verifiers. The second result is false when
 // the capability is not one of them.
 func (e *gitEnv) streamVerify(ctx context.Context, a environment.Action) (environment.ActionResult, bool) {
@@ -81,7 +91,7 @@ func (e *gitEnv) streamVerify(ctx context.Context, a environment.Action) (enviro
 	case CapPRsReviewed:
 		// Reads every stream pull request, so it has no branch to ask for.
 		if e.vc == nil || !e.vc.Active() {
-			return inconclusive(verifier, objective.ReasonVerifierError, "no version control instance is bound"), true
+			return inconclusive(verifier, objective.ReasonVerifierError, noForgeReason(e.vc)), true
 		}
 		return e.verifyPRsReviewed(ctx, asString(a.Params, "repo")), true
 	default:
@@ -89,7 +99,7 @@ func (e *gitEnv) streamVerify(ctx context.Context, a environment.Action) (enviro
 	}
 	// No forge to ask is an error, never an empty success (rule 10).
 	if e.vc == nil || !e.vc.Active() {
-		return inconclusive(verifier, objective.ReasonVerifierError, "no version control instance is bound"), true
+		return inconclusive(verifier, objective.ReasonVerifierError, noForgeReason(e.vc)), true
 	}
 	branch := asString(a.Params, "branch")
 	if branch == "" {
@@ -248,7 +258,7 @@ func (e *gitEnv) verifyCIGreen(ctx context.Context, repo, branch string, params 
 // check, or no green one, is inconclusive. mark_ready tries it on this forge's
 // own pull requests when a pull request changes this file (Phase 44 step 5).
 func ciGreenState(checks []versioncontrol.CheckRun) objective.CriterionState {
-	failing, pending, notRun, _, green := sortChecks(latestRuns(checks))
+	failing, pending, notRun, _, green := sortChecks(versioncontrol.LatestRuns(checks))
 	switch {
 	case len(failing) > 0:
 		return objective.CriterionNotMet
@@ -278,30 +288,8 @@ func (e *gitEnv) headChecks(ctx context.Context, repo, headSHA string) (failing,
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
-	failing, pending, notRun, nonBlocking, green = sortChecks(latestRuns(atHead(checks, headSHA)))
+	failing, pending, notRun, nonBlocking, green = sortChecks(versioncontrol.LatestRuns(atHead(checks, headSHA)))
 	return failing, pending, notRun, nonBlocking, green, nil
-}
-
-// latestRuns keeps the latest run of each check by name. The forge lists every
-// run on a commit, so a run that a newer one superseded, often cancelled when a
-// pull request is edited, would otherwise speak for the check.
-func latestRuns(checks []versioncontrol.CheckRun) []versioncontrol.CheckRun {
-	latest := make(map[string]int, len(checks))
-	var order []string
-	for i, c := range checks {
-		j, seen := latest[c.Name]
-		if !seen {
-			order = append(order, c.Name)
-		}
-		if !seen || c.ID > checks[j].ID {
-			latest[c.Name] = i
-		}
-	}
-	out := make([]versioncontrol.CheckRun, 0, len(order))
-	for _, name := range order {
-		out = append(out, checks[latest[name]])
-	}
-	return out
 }
 
 // sortChecks splits checks by what they say: failed, still running, completed
