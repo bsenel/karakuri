@@ -171,6 +171,28 @@ describe('ObjectivesPage', () => {
     expect(screen.getByText('blocked')).toHaveClass('pill', 'amber');
   });
 
+  it('names a known twin with a link, and shows the ID of an unknown one', async () => {
+    const stamp = { created_at: '2026-11-21T00:00:00Z', updated_at: '2026-11-21T00:00:00Z' };
+    const row = { ...stamp, domain: 'software', status: 'active' };
+    get.mockImplementation((path: string) => {
+      if (path === '/objectives') {
+        return Promise.resolve([
+          { ...row, id: 'o_1', title: 'First', twin_id: 'tw_1' },
+          { ...row, id: 'o_2', title: 'Second', twin_id: 'tw_9' },
+        ]);
+      }
+      return Promise.resolve(
+        path === '/twins' ? [{ ...stamp, id: 'tw_1', name: 'Ann', kind: 'person', domain: 'software' }] : [],
+      );
+    });
+
+    render(<MemoryRouter><ObjectivesPage /></MemoryRouter>);
+
+    expect(await screen.findByRole('link', { name: 'Ann' })).toHaveAttribute('href', '/twins/tw_1');
+    expect(await screen.findByText('tw_9')).toBeInTheDocument();
+    expect(screen.queryByText('tw_1')).not.toBeInTheDocument();
+  });
+
   it('names the objectives table for a screen reader', async () => {
     get.mockResolvedValue([]);
 

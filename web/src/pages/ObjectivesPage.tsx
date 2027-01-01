@@ -20,6 +20,14 @@ async function readChoice<T>(
   }
 }
 
+// The twin by name where it is known; otherwise the ID, which is still
+// something to search for.
+function TwinCell({ id, twins }: { id?: string; twins: Twin[] }) {
+  const twin = twins.find((t) => t.id === id);
+  if (twin) return <Link to={`/twins/${twin.id}`}>{twin.name}</Link>;
+  return <span className="mono small">{id ?? '—'}</span>;
+}
+
 export function ObjectivesPage() {
   const [items, setItems] = useState<Objective[]>([]);
   const [templates, setTemplates] = useState<ObjectiveTemplate[]>([]);
@@ -200,7 +208,7 @@ export function ObjectivesPage() {
               <td><Link to={`/objectives/${o.id}`}>{o.title}</Link></td>
               <td>{o.domain}</td>
               <td><StatusPill status={o.status} /></td>
-              <td className="mono small">{o.twin_id ?? '—'}</td>
+              <td><TwinCell id={o.twin_id} twins={twins} /></td>
               <td className="muted small">{new Date(o.created_at).toLocaleString()}</td>
             </tr>
           ))}
