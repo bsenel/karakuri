@@ -8052,9 +8052,9 @@ of steps 2 to 4 is inferred; the numbers from 1a and 1b may change it.
   a blocker hand-over is not read, as none is stored against a pass.
   *Not verified:* no share was read on the running deployment (the usage field
   names were compared with one JSON reply and one stream-json final event of
-  Claude Code 2.1.358 on 2027-01-01); the PostgreSQL query was not run. A
-  pruned audit log makes a window older than its retention overstate the
-  share.
+  Claude Code 2.1.358 on 2027-01-01); the PostgreSQL query has run only in CI,
+  against a throwaway server, and not on a deployment. A pruned audit log makes
+  a window older than its retention overstate the share.
 - **2. No loop on a scheduled pass with nothing to decide.** Start none when
   **all** of these hold: the stream's template opts in to the gate; the trigger
   is the schedule; nothing drifted; no environment is blind; at least one

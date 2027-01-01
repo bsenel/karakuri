@@ -265,6 +265,11 @@ jobs:
         with:
           go-version: "1.26.x"
           cache: true
+      # The filter keeps the untagged integration tests out of this job. A test
+      # in postgres_test.go it does not match would never run, so fail on one.
+      - name: Every PostgreSQL test is matched by the filter
+        run: |
+          ! grep -E '^func Test' test/integration/postgres_test.go | grep -vE 'Postgres|PgVector'
       - run: go test -tags=postgres -count=1 -timeout 5m -v -run 'Postgres|PgVector' ./test/integration/
 
   # A real identity provider, because the in-process one in the integration
