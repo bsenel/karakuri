@@ -48,7 +48,11 @@ type Blocker struct {
 	LastSeen    time.Time `json:"last_seen"`
 	// StoppedAt is when the stream was paused on this blocker (Phase 40 step
 	// 14d). Nil when the stream was not stopped on it, so the cause of a pause
-	// is read from this field and never from PausedReason.
+	// is read from this field and never from PausedReason. A stream stopped
+	// this way starts again by itself once an unmergeable_pr blocker's ref is
+	// no longer listed, or what was filed for its kind is resolved. The
+	// violation stop, the breaker, a person's pause and a person's resume drop
+	// the field.
 	StoppedAt *time.Time `json:"stopped_at,omitempty"`
 }
 

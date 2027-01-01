@@ -85,7 +85,7 @@ func (s *Service) pauseForStop(ctx context.Context, id objective.ObjectiveID, pr
 	if err != nil {
 		return false, err
 	}
-	if st.Paused {
+	if st.Paused && !stoppedOnBlocker(st) {
 		return false, nil
 	}
 	if err := s.Pause(ctx, id, principal, reason); err != nil {

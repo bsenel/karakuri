@@ -624,6 +624,7 @@ func (s *Service) finishStopped(
 	outcome.EndedAt = s.now()
 	st.Paused = true
 	st.PausedReason = reason
+	dropStoppedMarks(st)
 	// The pause stored these before it cancelled the pass; this copy of the
 	// state predates them.
 	pausedAt := s.now()
@@ -1131,6 +1132,7 @@ func (s *Service) trip(ctx context.Context, st *reconcile.State, obj objective.O
 	pausedAt := s.now()
 	st.Paused = true
 	st.PausedReason = summary
+	dropStoppedMarks(st)
 	st.PausedBy, st.PausedAt = "", &pausedAt
 	st.Phase = reconcile.PhasePaused
 	st.NextDueAt = nil
@@ -1159,6 +1161,7 @@ func (s *Service) block(ctx context.Context, st *reconcile.State, obj objective.
 	if st.PausedReason == "" {
 		st.PausedReason = "an action went outside its declared bounds"
 	}
+	dropStoppedMarks(st)
 	st.PausedBy, st.PausedAt = "", &pausedAt
 	st.Phase = reconcile.PhasePaused
 	st.NextDueAt = nil

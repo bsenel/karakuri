@@ -514,33 +514,46 @@ func releaseFromMain(st *reconcile.State, fp reconcile.Fingerprint) {
 func (s *Service) takeUpResolved(ctx context.Context, st *reconcile.State, obj objective.Objective, fp reconcile.Fingerprint) {
 	for i := range st.Blockers {
 		b := &st.Blockers[i]
-		through, ok := fp.Resolved[string(b.Kind)]
-		if !ok || b.SetAsideAt == nil {
+		if b.SetAsideAt == nil || !refreshResolved(st, b, fp) {
 			continue
 		}
-		h := handoverOf(st, b.Kind)
-		var evidence time.Time
-		switch {
-		case len(b.Tried) > 0:
-			evidence = b.Tried[len(b.Tried)-1].At
-		case len(b.FailsOnMain) > 0 && h != nil:
-			evidence = h.At
-		default:
-			continue
-		}
-		// A filing's evidence time is to the second.
-		if through.Before(evidence.Truncate(time.Second)) {
-			continue
-		}
-		if h != nil {
-			h.Checks = slices.DeleteFunc(h.Checks, func(c string) bool { return slices.Contains(b.FailsOnMain, c) })
-		}
-		refreshBlocker(b)
-		s.saveAudit(ctx, obj, storage.ToolEventTakenUp, "blocker_taken_up", map[string]any{
-			"kind":    string(b.Kind),
-			"subject": b.Subject,
-		})
+		s.auditTakenUp(ctx, obj, *b)
 	}
+}
+
+// refreshResolved refreshes b when fp says its kind is resolved at or after
+// b's own evidence, and says whether it did. b points into st.Blockers.
+func refreshResolved(st *reconcile.State, b *reconcile.Blocker, fp reconcile.Fingerprint) bool {
+	through, ok := fp.Resolved[string(b.Kind)]
+	if !ok {
+		return false
+	}
+	h := handoverOf(st, b.Kind)
+	var evidence time.Time
+	switch {
+	case len(b.Tried) > 0:
+		evidence = b.Tried[len(b.Tried)-1].At
+	case len(b.FailsOnMain) > 0 && h != nil:
+		evidence = h.At
+	default:
+		return false
+	}
+	// A filing's evidence time is to the second.
+	if through.Before(evidence.Truncate(time.Second)) {
+		return false
+	}
+	if h != nil {
+		h.Checks = slices.DeleteFunc(h.Checks, func(c string) bool { return slices.Contains(b.FailsOnMain, c) })
+	}
+	refreshBlocker(b)
+	return true
+}
+
+func (s *Service) auditTakenUp(ctx context.Context, obj objective.Objective, b reconcile.Blocker) {
+	s.saveAudit(ctx, obj, storage.ToolEventTakenUp, "blocker_taken_up", map[string]any{
+		"kind":    string(b.Kind),
+		"subject": b.Subject,
+	})
 }
 
 // countTogether says whether clears of kind on subjects a and b are one
@@ -700,8 +713,9 @@ func (s *Service) stopOnSetAside(ctx context.Context, st *reconcile.State, obj o
 // stopOnBlocker takes a stream that spent its attempts on a blocker, or has one
 // only a repair of main clears, out of rotation (Phase 40 steps 14c and 14d): the objective is blocked and the state paused
 // with "blocked on <diagnosis>, tried <what>", so no further pass is spent on
-// it until the owner resumes it. The breaker is not involved: the stream ends
-// with a diagnosis, not a breaker checkpoint that has none.
+// it until the owner resumes it or the blocker it is marked as stopped on
+// clears (lookAtStopped). The breaker is not involved: the stream ends with a
+// diagnosis, not a breaker checkpoint that has none.
 func (s *Service) stopOnBlocker(ctx context.Context, st *reconcile.State, obj objective.Objective, b reconcile.Blocker) {
 	pausedAt := s.now()
 	st.Paused = true
@@ -713,6 +727,11 @@ func (s *Service) stopOnBlocker(ctx context.Context, st *reconcile.State, obj ob
 	st.PausedBy, st.PausedAt = "", &pausedAt
 	st.Phase = reconcile.PhasePaused
 	st.NextDueAt = nil
+	for i := range st.Blockers {
+		if o := &st.Blockers[i]; o.Kind == b.Kind && o.Subject == b.Subject {
+			o.StoppedAt = &pausedAt
+		}
+	}
 	_ = s.store.UpdateObjectiveStatus(ctx, obj.ID, objective.StatusBlocked)
 	s.publish(ctx, event.TypeObjectiveSuspended, obj, map[string]any{
 		"reason":   reason,

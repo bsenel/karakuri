@@ -145,6 +145,33 @@ func (s *GORMStorage) PostponeReconcileState(ctx context.Context, objectiveID ob
 	return res.RowsAffected == 1, nil
 }
 
+// UpdateStoppedReconcileState is a conditional UPDATE. The blockers are
+// compared as stored: every pause drops the stopped mark from them, one that
+// names nobody included.
+func (s *GORMStorage) UpdateStoppedReconcileState(ctx context.Context, read []reconcile.Blocker, next reconcile.State, holder string, now time.Time) (bool, error) {
+	res := s.db.WithContext(ctx).
+		Model(&schema.ReconcileStateModel{}).
+		Where("objective_id = ? AND paused = ? AND paused_by = ?", string(next.ObjectiveID), true, "").
+		Where("blockers_json = ?", jsonArray(read)).
+		Where("lease_until IS NULL OR lease_until <= ? OR holder = ?", now.UTC(), holder).
+		Updates(map[string]any{
+			"paused":            next.Paused,
+			"paused_reason":     next.PausedReason,
+			"paused_at":         next.PausedAt,
+			"phase":             string(next.Phase),
+			"next_due_at":       next.NextDueAt,
+			"next_reconcile_at": next.NextReconcileAt,
+			"blockers_json":     jsonArray(next.Blockers),
+			"handovers_json":    jsonArray(next.Handovers),
+			"last_run_at":       next.LastRunAt,
+			"updated_at":        now.UTC(),
+		})
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
+}
+
 // ClaimReconcileState is the whole of Karakuri's distributed coordination.
 //
 // One conditional UPDATE, one RowsAffected check. The database already

@@ -400,6 +400,14 @@ type StorageAdapter interface {
 	// reports whether a row was written.
 	PostponeReconcileState(ctx context.Context, objectiveID objective.ObjectiveID, holder string, now, until time.Time, reconcileAt *time.Time) (bool, error)
 
+	// UpdateStoppedReconcileState writes what a look at a stream paused on a
+	// blocker changes: the pause, the phase, the due times, the blockers, the
+	// handovers and the last run. It writes only while the row is still paused
+	// by no person with the blockers as read, and no other holder has its
+	// lease, so a pause that landed meanwhile is kept. It reports whether a
+	// row was written.
+	UpdateStoppedReconcileState(ctx context.Context, read []reconcile.Blocker, next reconcile.State, holder string, now time.Time) (bool, error)
+
 	// ClaimReconcileState takes the lease on one objective, returning false
 	// when somebody else holds a live one.
 	//

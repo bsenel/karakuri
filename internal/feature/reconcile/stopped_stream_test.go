@@ -450,6 +450,20 @@ func TestAPersonsPauseOnAStoppedStreamWins(t *testing.T) {
 	}
 }
 
+// A stop of everything holds a stream that would have started again by itself.
+func TestStopAllKeepsAStoppedStreamPaused(t *testing.T) {
+	s := stoppedOnCriterion(t)
+	res, err := s.f.svc.StopAll(context.Background(), "alice", "stop", func(string, string) bool { return true })
+	if err != nil {
+		t.Fatalf("stop all: %v", err)
+	}
+	if len(res.ObjectivesPaused) != 1 || res.ObjectivesPaused[0].ObjectiveID != s.obj.ID {
+		t.Fatalf("paused = %+v, want the stopped stream", res.ObjectivesPaused)
+	}
+	s.resolve()
+	wantStillStopped(t, s.f, s.obj)
+}
+
 func TestAPauseThatLandsWhileTheStreamIsLookedAtIsKept(t *testing.T) {
 	s := stoppedOnCriterion(t)
 	s.resolve()
