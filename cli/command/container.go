@@ -330,6 +330,10 @@ func teamMoveCmd() *cobra.Command {
 			if err := refuseBlank(c, "org", orgOrLeaveOut); err != nil {
 				return err
 			}
+			// Before the team is looked up, so that no request is sent.
+			if err := refuseBlank(c, "to-org", orgToGive); err != nil {
+				return err
+			}
 			id, err := resolveIn("team", args[0], fromOrg)
 			if err != nil {
 				return err
@@ -486,6 +490,10 @@ func twinContainerIDs(twin string) ([]string, error) {
 // resolveIn resolves a container by name, optionally inside a named
 // organisation.
 func resolveIn(kind, name, org string) (string, error) {
+	// Before the organisation is looked up, so that no request is sent.
+	if err := blankName(kind, name); err != nil {
+		return "", err
+	}
 	parent := ""
 	if org != "" {
 		id, err := resolveContainer("org", org, "")
@@ -504,8 +512,8 @@ func resolveIn(kind, name, org string) (string, error) {
 // one answer once you say which organisation — and picking one silently is how
 // a grant lands in the wrong tenant.
 func resolveContainer(kind, name, parentID string) (string, error) {
-	if name == "" {
-		return "", fmt.Errorf("no %s name given", kind)
+	if err := blankName(kind, name); err != nil {
+		return "", err
 	}
 	q := url.Values{"kind": {kind}, "name": {name}}
 	if parentID != "" {
@@ -537,6 +545,15 @@ func resolveContainer(kind, name, parentID string) (string, error) {
 		}
 		return "", fmt.Errorf("%d %ss are called %q%s\nRun 'krk %s list' to see them", len(found), kind, name, hint, kind)
 	}
+}
+
+// blankName refuses a name that is empty or only spaces, as a script passes
+// when its variable is unset.
+func blankName(kind, name string) error {
+	if strings.TrimSpace(name) == "" {
+		return fmt.Errorf("the %s name is empty; give the name, as shown by 'krk %s list'", containerNoun(kind), kind)
+	}
+	return nil
 }
 
 // containerScope turns the container flags on `krk auth bindings add` into the
