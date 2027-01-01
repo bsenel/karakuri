@@ -209,6 +209,28 @@ func TestCostModelCallsReportsARefusal(t *testing.T) {
 	}
 }
 
+func TestCostModelCallsRefusesANegativeSince(t *testing.T) {
+	apiURL, asked := callsServer(t, http.StatusOK, callsBody)
+	_, _, err := callsOutput(t, "--api-url", apiURL, "cost", "calls", "--since", "-24h")
+	if err == nil || !strings.Contains(err.Error(), "--since takes a positive duration") ||
+		!strings.Contains(err.Error(), "--since 24h") {
+		t.Errorf("--since -24h gave %v, want it to ask for a positive duration with an example", err)
+	}
+	if asked.Path != "" {
+		t.Errorf("--since -24h asked %q, want no request", asked)
+	}
+}
+
+func TestCostModelCallsSinceZeroSumsEveryRecord(t *testing.T) {
+	apiURL, asked := callsServer(t, http.StatusOK, callsBody)
+	if _, _, err := callsOutput(t, "--api-url", apiURL, "cost", "calls", "--since", "0"); err != nil {
+		t.Fatalf("krk cost calls --since 0: %v", err)
+	}
+	if asked.Path != "/api/v1/cost/calls" || asked.Query().Has("since") {
+		t.Errorf("asked %q, want /api/v1/cost/calls with no since", asked)
+	}
+}
+
 func TestCostModelCallsHelp(t *testing.T) {
 	cmd := costCallsCommand(t)
 	requireExample(t, cmd)

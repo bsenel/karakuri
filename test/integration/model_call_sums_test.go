@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bsenel/karakuri/auth"
 	"github.com/bsenel/karakuri/config"
 	karakuriauth "github.com/bsenel/karakuri/internal/auth"
 	coreagent "github.com/bsenel/karakuri/internal/core/agent"
@@ -155,6 +156,63 @@ func TestModelCallSumsRoute(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusForbidden {
 		t.Errorf("a viewer, without cost:read, got %d, want 403", resp.StatusCode)
+	}
+}
+
+// A twin a caller is explicitly denied is left out of the sums, though the
+// rest of their grants reach every twin.
+func TestModelCallSumsLeaveOutADeniedTwin(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "calls.db")
+	baseURL, adminToken, cleanup := startServerWith(t, func(cfg *config.Config) {
+		cfg.Database.DSN = dbPath
+	})
+	defer cleanup()
+
+	kept := createTwin(t, baseURL, adminToken, "kept twin")
+	denied := createTwin(t, baseURL, adminToken, "denied twin")
+	recordModelCalls(t, dbPath,
+		modelCall(coreagent.CallPlan, createObjective(t, baseURL, adminToken, kept, "kept"), callsAt, 1),
+		modelCall(coreagent.CallPlan, createObjective(t, baseURL, adminToken, denied, "denied"), callsAt, 10),
+	)
+	token := createScopedUser(t, baseURL, adminToken, "dana", karakuriauth.RoleOperator, "*")
+	if got := inputByKind(modelCalls(t, baseURL, token, nil)); !reflect.DeepEqual(got, map[string]int64{"plan": 11}) {
+		t.Fatalf("before the deny = %v, want both twins' calls", got)
+	}
+
+	denyTwin(t, dbPath, "dana", denied)
+	if got := inputByKind(modelCalls(t, baseURL, token, nil)); !reflect.DeepEqual(got, map[string]int64{"plan": 1}) {
+		t.Errorf("after the deny = %v, want only the kept twin's calls", got)
+	}
+}
+
+// denyTwin takes twin:read on one twin back from a principal. No route writes a
+// role, so it goes into the auth store.
+func denyTwin(t *testing.T, dbPath, principal, twinID string) {
+	t.Helper()
+	db, err := platformdb.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("db handle: %v", err)
+	}
+	defer sqlDB.Close()
+	store, err := karakuriauth.NewStore(db)
+	if err != nil {
+		t.Fatalf("auth store: %v", err)
+	}
+	ctx := context.Background()
+	role := auth.Role{Name: "deny-twin", Policies: []auth.Policy{
+		auth.Deny("deny-twin-read", karakuriauth.ActionTwinRead, "*"),
+	}}
+	if err := store.PutRole(ctx, role); err != nil {
+		t.Fatalf("put role: %v", err)
+	}
+	if err := store.PutBinding(ctx, auth.RoleBinding{
+		ID: "deny-" + principal, PrincipalID: principal, Role: role.Name, Scope: "twin:" + twinID,
+	}); err != nil {
+		t.Fatalf("put binding: %v", err)
 	}
 }
 

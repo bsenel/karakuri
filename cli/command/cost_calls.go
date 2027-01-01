@@ -87,7 +87,8 @@ sent, and the input, cache read, cache write and output tokens.
 
 A coding agent record is one run of the agent, which may hold several model
 calls. Its user bytes are the prompt it was given; the bytes of the system
-prompt the agent's CLI adds are not known and are not counted.
+prompt the agent's CLI adds are not known and are not counted. A run the gateway
+times out on leaves no record, so the coding agent's share can read too low.
 
 A token type no call reported reads unknown, not 0. When only some calls
 reported it, the sum is followed by how many are unknown.
@@ -107,6 +108,10 @@ Only calls of objectives of twins you may see are counted.`,
   krk cost calls --since 24h
   krk cost calls --objective <objective-id> --until 2026-12-20T00:00:00Z`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			// A negative span would otherwise read as no filter and sum everything.
+			if since < 0 {
+				return fmt.Errorf("--since takes a positive duration, how far back to sum: krk cost calls --since 24h")
+			}
 			q := url.Values{}
 			if since > 0 {
 				q.Set("since", time.Now().UTC().Add(-since).Format(time.RFC3339))

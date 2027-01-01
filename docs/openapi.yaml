@@ -2361,7 +2361,8 @@ paths:
         The kind `coding agent` is one record per run of a coding agent CLI,
         which may hold several model calls. Its user_bytes are the prompt the
         run was given. The bytes of the system prompt the CLI adds are not
-        known, so they are not in system_bytes.
+        known, so they are not in system_bytes. A run the gateway times out on
+        leaves no record, so the coding agent's share can read too low.
 
         idle_share is given per token type. Its numerator is the calls of loops
         whose pass ended with no action and nothing filed: no plan of the loop
