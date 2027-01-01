@@ -108,3 +108,37 @@ func TestOnlyTheTokenlessGitHubInstanceIsWarnedAbout(t *testing.T) {
 		t.Errorf("a token value was logged: %q", all())
 	}
 }
+
+// An instance may take its tokens only from `tenants:`. A tenant's calls reach
+// the forge through it, so the WARN says the instance has no token of its own
+// and does not say the forge cannot be reached (EB-011).
+func TestGitHubInstanceWithOnlyTenantTokensWarnsAboutItsOwn(t *testing.T) {
+	const secret = "ghp_tenant_secret_never_logged"
+	warnings, all := captureWarnings(t)
+	NewRegistryFromConfig(config.ToolsConfig{VersionControl: config.SlotConfig{
+		Default: "acme-forge",
+		Instances: map[string]config.InstanceConfig{
+			"acme-forge": {Type: "github", Options: map[string]any{
+				"repo":    "acme/api",
+				"tenants": map[string]any{"acme": map[string]any{"token": secret}},
+			}},
+		},
+	}})
+
+	got := warnings()
+	if len(got) != 1 {
+		t.Fatalf("logged %d WARN lines, want 1: %q", len(got), got)
+	}
+	if !strings.Contains(got[0], "acme-forge") {
+		t.Errorf("WARN %q does not name the instance", got[0])
+	}
+	if !strings.Contains(got[0], "no token of its own") {
+		t.Errorf("WARN %q does not say the instance has no token of its own", got[0])
+	}
+	if strings.Contains(got[0], "cannot be reached") {
+		t.Errorf("WARN %q says the forge cannot be reached, but a tenant's call can", got[0])
+	}
+	if strings.Contains(all(), secret) {
+		t.Errorf("a token value was logged: %q", all())
+	}
+}
