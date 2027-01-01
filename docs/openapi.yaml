@@ -7356,6 +7356,21 @@ components:
           type: string
         id:
           type: string
+        pass_allowance:
+          additionalProperties: false
+          description: How much one pass of the stream may do toward the criterion its verifier settles (EB-029). Absent means nothing is declared.
+          nullable: true
+          properties:
+            capabilities:
+              items:
+                type: string
+              nullable: true
+              type: array
+            limit:
+              type: integer
+            verifier:
+              type: string
+          type: object
         priority:
           type: integer
         risk:

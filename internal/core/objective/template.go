@@ -1,6 +1,9 @@
 package objective
 
-import "github.com/bsenel/karakuri/internal/core/agent"
+import (
+	"github.com/bsenel/karakuri/internal/core/agent"
+	"github.com/bsenel/karakuri/internal/core/capability"
+)
 
 type Template struct {
 	ID          string    `json:"id"`
@@ -44,6 +47,19 @@ type Template struct {
 	// TakesHandovers says that streams built from this template file what
 	// other streams hand over (Phase 40 step 14d).
 	TakesHandovers bool `json:"takes_handovers,omitempty"`
+	// PassAllowance declares that one pass of the stream may do only so much
+	// (EB-029). Nil declares nothing.
+	PassAllowance *PassAllowance `json:"pass_allowance,omitempty"`
+}
+
+// PassAllowance is how much one pass may do toward a criterion that stays not
+// met while items wait: each successful action of one of Capabilities uses one
+// of Limit, and Verifier is what settles that criterion (EB-029). The
+// supervisor does not read it yet.
+type PassAllowance struct {
+	Verifier     capability.CapabilityID   `json:"verifier"`
+	Capabilities []capability.CapabilityID `json:"capabilities"`
+	Limit        int                       `json:"limit"`
 }
 
 // The defaults of a template that declares no blocker limits (Phase 40 step
