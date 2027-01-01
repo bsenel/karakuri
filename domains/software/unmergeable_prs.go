@@ -83,18 +83,18 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 			if len(failed) > 0 {
 				mains, err := atMain()
 				var theirs []string
-				running := 0
+				unsettled := 0
 				for _, c := range failed {
 					switch {
 					case slices.Contains(mains.failing, c):
 						theirs = append(theirs, c)
-					case slices.Contains(mains.running, c):
-						running++
+					case !mains.settles(c):
+						unsettled++
 					}
 				}
-				// Neither main's nor the branch's own until main is read
-				// through: a handover for main's failure stays as it is.
-				if err != nil || (running > 0 && len(theirs)+running == len(failed)) {
+				// Neither main's nor the branch's own until main has settled
+				// the rest: a handover for main's failure stays as it is.
+				if err != nil || (unsettled > 0 && len(theirs)+unsettled == len(failed)) {
 					unknown = append(unknown, pr.HeadBranch)
 				}
 				switch {
@@ -151,14 +151,32 @@ func checkReason(ctx context.Context, adapter versioncontrol.VersionControlAdapt
 	return "", nil, len(runs) > 0 && len(pending)+len(notRun) == 0, nil
 }
 
-// mainChecks names the checks whose newest run at main's head failed, and
-// those whose newest run there has not finished.
-type mainChecks struct{ failing, running []string }
+// mainChecks is what the newest run of each check at main's head says.
+type mainChecks struct {
+	// failing names the checks that failed there, passed those that passed.
+	failing, passed []string
+	// listed names every check with a run there.
+	listed []string
+	// unfinished says that one of those runs has not finished.
+	unfinished bool
+}
 
-// checksAtMain reads them. A check absent from main's head is in neither. A
-// main that cannot be read is an error, never a main that passes (AGENTS.md
-// rule 10). Only the head is read: the forge leaves out a check's earlier runs
-// at one commit.
+// settles says whether main's head has a result for check: a run of it that
+// passed or failed, or no run of it once the runs listed there, at least one,
+// have all finished, as for a check only branches run. A job is listed only
+// once the jobs it needs have finished, and reads skipped when one failed, so
+// neither absence before then nor a skipped, cancelled or unapproved run shows
+// anything.
+func (m mainChecks) settles(check string) bool {
+	if slices.Contains(m.listed, check) {
+		return slices.Contains(m.failing, check) || slices.Contains(m.passed, check)
+	}
+	return len(m.listed) > 0 && !m.unfinished
+}
+
+// checksAtMain reads them. A main that cannot be read is an error, never a main
+// that passes (AGENTS.md rule 10). Only the head is read: the forge leaves out
+// a check's earlier runs at one commit.
 func checksAtMain(ctx context.Context, adapter versioncontrol.VersionControlAdapter, repo string) (mainChecks, error) {
 	// A prefix, so "main-old" comes too.
 	branches, err := adapter.ListBranches(ctx, repo, "main")
@@ -173,8 +191,17 @@ func checksAtMain(ctx context.Context, adapter versioncontrol.VersionControlAdap
 	if err != nil {
 		return mainChecks{}, err
 	}
-	failing, running, _, _, _ := sortChecks(versioncontrol.LatestRuns(atHead(checks, branches[i].SHA)))
-	return mainChecks{failing, running}, nil
+	runs := versioncontrol.LatestRuns(atHead(checks, branches[i].SHA))
+	failing, pending, _, nonBlocking, green := sortChecks(runs)
+	m := mainChecks{failing: failing, passed: green, unfinished: len(pending) > 0}
+	for _, c := range runs {
+		m.listed = append(m.listed, c.Name)
+		// sortChecks puts neutral, which ran, beside skipped, which did not.
+		if c.Conclusion == "neutral" && slices.Contains(nonBlocking, c.Name) {
+			m.passed = append(m.passed, c.Name)
+		}
+	}
+	return m, nil
 }
 
 // repairsFailedChecks says whether a stream may repair a failed check on its
