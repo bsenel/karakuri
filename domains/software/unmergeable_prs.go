@@ -4,11 +4,16 @@ package software
 // step 6a): it conflicts with main, a check failed at its head, or no check
 // was reported at its head noChecksAfter after its last update. Repairing it
 // comes first in a pass, before the stream's branches without a pull request.
+// A failed check that also fails at main's head is not repaired on the branch
+// (step 14d).
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bsenel/karakuri/internal/core/objective"
@@ -45,6 +50,9 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 
 	listed := []map[string]any{}
 	lines := []string{}
+	// Read at the first failed check and kept for this observation only: main
+	// moves.
+	mainFailing := sync.OnceValues(func() ([]string, error) { return failingAtMain(ctx, adapter, repo) })
 	for _, pr := range prs {
 		stream := branchStream(pr.HeadBranch)
 		if stream == "" {
@@ -53,20 +61,43 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 		name := fmt.Sprintf("Pull request #%s on branch %s of stream %s", pr.ID, pr.HeadBranch, stream)
 		mergeState, mergeErr := adapter.MergeState(ctx, repo, pr.ID)
 		reason := ""
+		var failed []string
 		if mergeErr == nil && mergeState == "conflicting" {
 			reason = reasonConflict
 		} else {
 			var checkErr error
-			reason, checkErr = checkReason(ctx, adapter, repo, pr)
+			reason, failed, checkErr = checkReason(ctx, adapter, repo, pr)
 			if checkErr != nil {
 				lines = append(lines, fmt.Sprintf("%s: its checks could not be read: %v.", name, checkErr))
 			}
 		}
 		if reason != "" {
-			listed = append(listed, map[string]any{
+			entry := map[string]any{
 				"pr": pr.ID, "number": pr.Number, "branch": pr.HeadBranch, "stream": stream, "reason": reason,
-			})
-			lines = append(lines, fmt.Sprintf("%s %s: %s.", name, reason, reasonInstruction(stream, reason)))
+			}
+			instruction := reasonInstruction(stream, reason)
+			if len(failed) > 0 {
+				mains, err := mainFailing()
+				var theirs []string
+				for _, c := range failed {
+					if slices.Contains(mains, c) {
+						theirs = append(theirs, c)
+					}
+				}
+				switch {
+				case err != nil:
+					instruction += fmt.Sprintf("; whether main fails too is not known (%v)", err)
+				case len(theirs) == len(failed):
+					entry["main_defect"], entry["failed_checks"] = true, failed
+					// Worded to agree with mainDefectRule.
+					instruction = "main's defect, as it fails at main's head too: do not repair it on that branch and do not merge in main for it; " +
+						"it is handed over to the backlog with the job's name, " + strings.Join(failed, ", ")
+				case len(theirs) > 0:
+					instruction += "; of these, main's defect, failing at main's head too and not repaired on this branch: " + strings.Join(theirs, ", ")
+				}
+			}
+			listed = append(listed, entry)
+			lines = append(lines, fmt.Sprintf("%s %s: %s.", name, reason, instruction))
 			continue
 		}
 		// Neither listed nor called mergeable: the forge did not say.
@@ -81,21 +112,44 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 }
 
 // checkReason is why the checks at pr's head keep it from being merged: a
-// failed check, by name, or no check at all noChecksAfter after its last
-// update. "" when the checks do not stand in the way.
-func checkReason(ctx context.Context, adapter versioncontrol.VersionControlAdapter, repo string, pr versioncontrol.PRSummary) (string, error) {
+// failed check, by name, which it also returns, or no check at all
+// noChecksAfter after its last update. "" when the checks do not stand in the
+// way.
+func checkReason(ctx context.Context, adapter versioncontrol.VersionControlAdapter, repo string, pr versioncontrol.PRSummary) (string, []string, error) {
 	checks, err := adapter.ListChecks(ctx, repo, pr.HeadSHA)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	runs := latestRuns(atHead(checks, pr.HeadSHA))
 	if failing, _, _, _, _ := sortChecks(runs); len(failing) > 0 {
-		return "check failed: " + strings.Join(failing, ", "), nil
+		return "check failed: " + strings.Join(failing, ", "), failing, nil
 	}
 	if len(runs) == 0 && time.Since(pr.UpdatedAt) > noChecksAfter {
-		return reasonNoCheck, nil
+		return reasonNoCheck, nil, nil
 	}
-	return "", nil
+	return "", nil, nil
+}
+
+// failingAtMain names the checks whose newest run at main's head failed. A
+// check that is running or absent there is not among them. A main that cannot
+// be read is an error, never a main that passes (AGENTS.md rule 10). Only the
+// head is read: the forge leaves out a check's earlier runs at one commit.
+func failingAtMain(ctx context.Context, adapter versioncontrol.VersionControlAdapter, repo string) ([]string, error) {
+	// A prefix, so "main-old" comes too.
+	branches, err := adapter.ListBranches(ctx, repo, "main")
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(branches, func(b versioncontrol.Branch) bool { return b.Name == "main" })
+	if i < 0 {
+		return nil, errors.New("the forge lists no branch main")
+	}
+	checks, err := adapter.ListChecks(ctx, repo, branches[i].SHA)
+	if err != nil {
+		return nil, err
+	}
+	failing, _, _, _, _ := sortChecks(latestRuns(atHead(checks, branches[i].SHA)))
+	return failing, nil
 }
 
 // repairsFailedChecks says whether a stream may repair a failed check on its
@@ -111,6 +165,11 @@ const failedCheckRepair = "one software.act.write_code action with params.branch
 	"A failure inherited from an earlier group's branch is fixed on that earlier branch, which is then merged into each later one. " +
 	"A cause that is not on the stream's own branches, or a fix that needs more than the stream's limits allow, " +
 	"is not repaired: report it to the owner as a blocker, with the failing job's name and the first error line of its log"
+
+// mainDefectRule is what the constraint and the remedy say of a failed check
+// that the planner line gives as main's.
+const mainDefectRule = "A failed check that the line calls main's defect is main's own: it is not repaired on the branch, " +
+	"main is not merged in for it, and it is handed over to the backlog with the job's name. "
 
 // reasonInstruction is what the planner line says to do for reason on a pull
 // request of stream. It agrees with the stream's unmergeable-prs constraint and
@@ -154,7 +213,7 @@ func unmergeablePRsRule(rest string) objective.Constraint {
 			"Otherwise, " +
 			"for a pull request that conflicts with main, one software.act.write_code action with params.branch set to the listed branch whose task is to merge main into the branch keeping both sides, " +
 			"never rebase and never force-push, rerun the tests of what the merge touched, and push the merge commit to that branch; the pull request itself is left for a human to merge. " +
-			rest +
+			mainDefectRule + rest +
 			"When unmergeable_prs_error is set instead, the pass reports that it could not see the pull requests and does not treat the list as empty.",
 		Hard: true,
 	}

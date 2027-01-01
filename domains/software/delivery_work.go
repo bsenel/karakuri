@@ -34,7 +34,12 @@ type DeliveryWork struct {
 	// Unmergeable (Phase 40 step 14b), so a pass sent to repair one knows where
 	// to post its diagnosis.
 	UnmergeablePRs map[string]int
-	Reasons        []string
+	// ReportOnly is those of Unmergeable whose every failing check fails at
+	// main's head too, sorted, and ReportOnlyChecks their names by branch
+	// (Phase 40 step 14d). Like Unmergeable they move nothing else.
+	ReportOnly       []string
+	ReportOnlyChecks map[string][]string
+	Reasons          []string
 }
 
 var (
@@ -126,9 +131,17 @@ func ComputeDeliveryWork(roadmap string, roadmapErr error, prs []versioncontrol.
 				}
 				w.UnmergeablePRs[branch] = n
 			}
+			if u["main_defect"] == true {
+				w.ReportOnly = append(w.ReportOnly, branch)
+				if w.ReportOnlyChecks == nil {
+					w.ReportOnlyChecks = map[string][]string{}
+				}
+				w.ReportOnlyChecks[branch], _ = u["failed_checks"].([]string)
+			}
 		}
 	}
 	sort.Strings(w.Unmergeable)
+	sort.Strings(w.ReportOnly)
 	sort.Strings(w.Reasons)
 	return w, nil
 }
@@ -165,11 +178,13 @@ func (e *deliveryWorkEnv) Observe(ctx context.Context, _ environment.Observation
 	if err != nil {
 		return environment.Observation{}, err
 	}
-	// Only the verdict and its reasons are exposed: no pull request title or
-	// comment body, so the observation carries nothing a third party wrote.
+	// Only the verdict, its reasons and branch and check names are exposed: no
+	// pull request title or comment body, so the observation carries nothing a
+	// third party wrote.
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%v|%s", work.HasWork, strings.Join(work.Reasons, "\n"))))
 	return environment.Observation{
-		EnvID: e.id, State: map[string]any{"has_work": work.HasWork, "reasons": work.Reasons, "unmergeable_prs": work.Unmergeable, "unmergeable_pr_numbers": work.UnmergeablePRs},
+		EnvID: e.id, State: map[string]any{"has_work": work.HasWork, "reasons": work.Reasons, "unmergeable_prs": work.Unmergeable, "unmergeable_pr_numbers": work.UnmergeablePRs,
+			"unmergeable_report_only": work.ReportOnly, "unmergeable_report_only_checks": work.ReportOnlyChecks},
 		Version: hex.EncodeToString(sum[:])[:16], Timestamp: time.Now().UTC(), Trust: environment.TrustOperator,
 	}, nil
 }

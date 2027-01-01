@@ -213,3 +213,24 @@ func TestOnlyDeliveryIsToldToRepairAFailedCheck(t *testing.T) {
 		})
 	}
 }
+
+// Phase 40 step 14d: the line can call a failed check main's own, so every
+// stream's constraint and remedy, in the same prompt, say it is not repaired
+// on the branch.
+func TestTheConstraintAndTheRemedyExceptMainsDefect(t *testing.T) {
+	for _, id := range []string{marketDiscoveryTemplateID, engineeringBacklogTemplateID, uxImprovementTemplateID, roadmapDeliveryTemplateID} {
+		tpl := streamTemplate(t, id)
+		var rule string
+		for _, c := range tpl.Constraints {
+			if c.ID == unmergeablePRsConstraint.ID {
+				rule += c.Description
+			}
+		}
+		for where, text := range map[string]string{
+			id + "'s constraint":    rule,
+			id + "'s remedy's case": remedyCase(tpl.BlockerRemedies["unmergeable_pr"], "check failed"),
+		} {
+			requirePhrases(t, where, text, "the line calls main's defect", "not repaired on the branch", "handed over")
+		}
+	}
+}
