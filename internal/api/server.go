@@ -158,7 +158,7 @@ func NewApp(
 	if otel != nil {
 		tracer = otel
 	}
-	agentFactory := platformagent.NewFactory(providers, hub, otel, tracer)
+	agentFactory := platformagent.NewFactory(providers, hub, otel, tracer).WithModelCallRecorder(store)
 	loopSvc := featureloop.NewService(store, agentFactory, capReg, envReg, memSvc, cpSvc, artSvc, hub, otel, domReg, quotaDeps, gw, tracer, cfg.Reconcile.CheckpointTTLDuration(), cfg.Loop.MaxParallelActions, cfg.Loop.ReasonTimeout())
 	// Closes the cycle: the loop raises checkpoints, and resolving one has to
 	// reach back into the loop that is blocked on it. Constructor injection
@@ -327,6 +327,7 @@ func NewApp(
 		// The same gateway the loop's actions take (Phase 39 step 1).
 		Gateway: gw,
 	}
+	callH := &handler.ModelCallHandler{Store: store, Scopes: authDeps.Authorizer}
 	contH := &handler.ContainerHandler{Containers: containerSvc, Authorizer: authDeps.Authorizer}
 	quotaH := &handler.QuotaHandler{
 		Quota:      quotaDeps,
@@ -565,6 +566,7 @@ func NewApp(
 			// bindings the twin listing reads — a report must not be a way
 			// around the tenancy those enforce.
 			r.With(require(karakuriauth.ActionCostRead, costRead)).Get("/cost", quotaH.CostReport)
+			r.With(require(karakuriauth.ActionCostRead, costRead)).Get("/cost/calls", callH.Sums)
 			// Judge calibration (Phase 30). Admin only: it spends a model call
 			// per resolved checkpoint and reads them across twins.
 			r.With(require(karakuriauth.ActionEvalRun, nil)).Post("/eval/calibrate", evalH.Calibrate)

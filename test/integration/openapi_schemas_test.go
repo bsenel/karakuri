@@ -18,6 +18,7 @@ import (
 	"github.com/bsenel/karakuri/quota/cost"
 
 	"github.com/bsenel/karakuri/internal/conformance"
+	coreagent "github.com/bsenel/karakuri/internal/core/agent"
 	"github.com/bsenel/karakuri/internal/core/capability"
 	"github.com/bsenel/karakuri/internal/core/checkpoint"
 	"github.com/bsenel/karakuri/internal/core/container"
@@ -71,6 +72,10 @@ var specTypes = map[string]any{
 	"MemoryEntry":             memory.Entry{},
 	"MemoryQuery":             memory.Query{},
 	"MemoryRetentionPolicy":   memory.RetentionPolicy{},
+	"ModelCallReport":         coreagent.ModelCallReport{},
+	"ModelCallSum":            coreagent.ModelCallSum{},
+	"ModelCallTokenSum":       coreagent.ModelCallTokenSum{},
+	"ModelCallTotals":         coreagent.ModelCallTotals{},
 	"NotReachedRun":           featurereconcile.NotReachedRun{},
 	"Objective":               objective.Objective{},
 	"ObjectiveTemplate":       objective.Template{},

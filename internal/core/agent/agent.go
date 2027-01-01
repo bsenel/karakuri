@@ -73,6 +73,7 @@ type Input struct {
 	Memory      []MemoryEntry
 	LoopContext any // loop.LoopContext
 	Task        string
+	Call        Call // what the call is for; recorded, never rendered
 }
 
 type Output struct {
