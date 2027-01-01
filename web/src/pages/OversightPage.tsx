@@ -76,6 +76,7 @@ export function OversightPage() {
         </select>
       </div>
 
+      {twins.loading && <p className="muted" role="status">Loading twins…</p>}
       {!twinId && !twins.loading && !twins.error &&
         (noTwins ? (
           <p className="muted">

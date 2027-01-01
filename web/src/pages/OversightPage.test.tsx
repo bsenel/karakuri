@@ -405,6 +405,15 @@ describe('OversightPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('says the twins are loading until they arrive', () => {
+    get.mockImplementation(() => new Promise(() => {}));
+
+    renderPage();
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading twins…');
+    expect(screen.queryByText(/no twins yet/i)).not.toBeInTheDocument();
+  });
+
   it('says how long the default window is', () => {
     renderPage();
 
