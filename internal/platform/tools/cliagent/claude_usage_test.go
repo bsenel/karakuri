@@ -13,9 +13,12 @@ import (
 // Phase 54 step 1b: the token counts of a Claude Code run are read from the
 // usage of its closing result event.
 //
-// The events below are written from the API's documentation of the usage
-// fields. They were not captured from the CLI, and no real final event has been
-// compared with the parser.
+// usageCapturedEvent is a real final event. The other events in this file are
+// written by hand from the API's documentation of the usage fields.
+
+// Captured from Claude Code 2.1.358 on 2027-01-01 (stream-json). Fields outside
+// `usage` which the parser does not read were removed.
+const usageCapturedEvent = `{"type": "result", "subtype": "success", "is_error": false, "num_turns": 1, "result": "ok", "stop_reason": "end_turn", "usage": {"input_tokens": 2, "cache_creation_input_tokens": 13165, "cache_read_input_tokens": 9502, "output_tokens": 4, "output_tokens_details": {"thinking_tokens": 0}, "server_tool_use": {"web_search_requests": 0, "web_fetch_requests": 0}, "service_tier": "standard", "cache_creation": {"ephemeral_1h_input_tokens": 13165, "ephemeral_5m_input_tokens": 0}, "inference_geo": "global", "iterations": [{"input_tokens": 2, "output_tokens": 4, "cache_read_input_tokens": 9502, "cache_creation_input_tokens": 13165, "cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 13165}, "type": "message"}], "speed": "standard", "fallback_credit": null}}`
 
 const usageSaid = `{"type":"assistant","message":{"content":[{"type":"text","text":"done"}]}}`
 
@@ -68,6 +71,17 @@ func TestClaudeCode_UsageIsReadFromTheResultEvent(t *testing.T) {
 		t.Fatalf("Delegate: %v", err)
 	}
 	wantUsage(t, out.Usage, allFourUsage())
+}
+
+func TestClaudeCode_UsageIsReadFromACapturedFinalEvent(t *testing.T) {
+	out, err := usageRun(t, 0, usageCapturedEvent)
+	if err != nil {
+		t.Fatalf("Delegate: %v", err)
+	}
+	wantUsage(t, out.Usage, environment.TokenUsage{
+		InputTokens: usageCount(2), CacheReadTokens: usageCount(9502),
+		CacheWriteTokens: usageCount(13165), OutputTokens: usageCount(4),
+	})
 }
 
 func TestClaudeCode_UsageLeftOutIsUnknownNotZero(t *testing.T) {
