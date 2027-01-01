@@ -35,7 +35,7 @@ func (e *gitEnv) postReview(ctx context.Context, a environment.Action) environme
 			Error: fmt.Sprintf("%s: %s", CapPostReview, msg)}
 	}
 	if e.vc == nil || !e.vc.Active() {
-		return fail("no version control instance is bound", environment.TrustOperator, nil)
+		return fail(noForgeReason(e.vc), environment.TrustOperator, nil)
 	}
 	branch := asString(a.Params, "branch")
 	if branch == "" {
