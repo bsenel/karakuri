@@ -88,7 +88,7 @@ func checkReason(ctx context.Context, adapter versioncontrol.VersionControlAdapt
 	if err != nil {
 		return "", err
 	}
-	runs := latestRuns(atHead(checks, pr.HeadSHA))
+	runs := versioncontrol.LatestRuns(atHead(checks, pr.HeadSHA))
 	if failing, _, _, _, _ := sortChecks(runs); len(failing) > 0 {
 		return "check failed: " + strings.Join(failing, ", "), nil
 	}

@@ -75,7 +75,7 @@ func recordedForge(files ...string) *fakeForge {
 // skippedIsNotRun is #187's first wrong rule: a skipped check did not run, so
 // a head that skips one is inconclusive.
 func skippedIsNotRun(checks []versioncontrol.CheckRun) objective.CriterionState {
-	for _, c := range latestRuns(checks) {
+	for _, c := range versioncontrol.LatestRuns(checks) {
 		switch c.Conclusion {
 		case "success":
 		case "skipped":
@@ -101,7 +101,7 @@ func everyRunCounts(checks []versioncontrol.CheckRun) objective.CriterionState {
 // latestRunsGreen agrees with the forge: the latest run of each check counts,
 // and a skipped one blocks nothing.
 func latestRunsGreen(checks []versioncontrol.CheckRun) objective.CriterionState {
-	failing, pending, notRun, _, green := sortChecks(latestRuns(checks))
+	failing, pending, notRun, _, green := sortChecks(versioncontrol.LatestRuns(checks))
 	switch {
 	case len(failing) > 0:
 		return objective.CriterionNotMet
