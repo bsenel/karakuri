@@ -306,3 +306,34 @@ func TestTheSetAsideMarkSurvivesASaveAndARead(t *testing.T) {
 		t.Errorf("set_aside_at = %v, want %v", got, at)
 	}
 }
+
+// Every pass is told what is set aside, so its planner can leave it alone.
+func TestEveryPassCarriesWhatIsSetAside(t *testing.T) {
+	f, obj, log := workStream(t, workTemplate())
+	f.hasWork(workEnv, true)
+	spendAttempts(t, f, obj)
+	if got := log.last(t).SetAside; len(got) != 0 {
+		t.Fatalf("a pass before the blocker was set aside carries %+v", got)
+	}
+	marked := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerVerifyFailed, spentSubject).SetAsideAt
+	if marked == nil {
+		t.Fatal("the blocker is not set aside")
+	}
+
+	for range 2 {
+		f.again(t, obj.ID)
+		got := log.last(t).SetAside
+		if len(got) != 1 || got[0].Kind != string(reconcile.BlockerVerifyFailed) ||
+			got[0].Subject != spentSubject || !got[0].At.Equal(*marked) {
+			t.Fatalf("set aside on the request = %+v, want %s on %s at %s",
+				got, reconcile.BlockerVerifyFailed, spentSubject, marked)
+		}
+	}
+
+	f.verifyGreen(spentSubject)
+	f.again(t, obj.ID) // reads it cleared
+	f.again(t, obj.ID)
+	if got := log.last(t).SetAside; len(got) != 0 {
+		t.Errorf("a cleared blocker is still on the request: %+v", got)
+	}
+}

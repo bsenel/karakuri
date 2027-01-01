@@ -718,6 +718,12 @@ func buildUnblockNotice(sc *stepContext) string {
 	return b.String()
 }
 
+// SetAsideNotice tells the planner which blockers are set aside (Phase 40 step
+// 14d). Not written yet.
+func SetAsideNotice(aside []loop.SetAside) string {
+	return ""
+}
+
 // buildReasonCatalog formats the set of registered environments and
 // capabilities the agent may use in its plan. The catalog appears in
 // every reason-step prompt so the agent stops inventing env_ids that
