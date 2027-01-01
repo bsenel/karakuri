@@ -64,6 +64,8 @@ func objectiveCreateCmd() *cobra.Command {
 				return fmt.Errorf(`--title is empty; give the objective a name, e.g. --title "Ship the export endpoint"`)
 			}
 			if err := cmp.Or(
+				refuseBlank(c, "twin", "give a twin ID, as shown by 'krk twin list', or leave --twin out"),
+				refuseBlank(c, "template", "give a template ID, as shown by 'krk objective templates', or leave --template out"),
 				refuseNegative("--priority", priority, "give 0 for low priority, or more for more urgent, e.g. --priority 2"),
 				refuseNegative("--max-iter", maxIter, "give 0 for the loop-start default, or a count above it, e.g. --max-iter 10"),
 			); err != nil {

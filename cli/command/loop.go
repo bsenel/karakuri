@@ -40,6 +40,9 @@ func loopStartCmd() *cobra.Command {
   krk loop start obj_123 --twin t_7f2a --watch`,
 		Args: idArgs(1, "objective ID", "krk objective list"),
 		RunE: func(c *cobra.Command, args []string) error {
+			if err := refuseBlank(c, "twin", "give a twin ID, as shown by 'krk twin list', or leave --twin out"); err != nil {
+				return err
+			}
 			if err := refuseNegative("--max-iter", maxIter, "use 1 or more, or 0 for the objective's own limit (50 when it has none)"); err != nil {
 				return err
 			}
