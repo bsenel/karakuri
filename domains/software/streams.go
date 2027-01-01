@@ -129,6 +129,7 @@ func streamTemplateList() []objective.Template {
 				// Phase 40 step 14c: the blockers the streams handed over.
 				"For each blocker kind the handed-blockers observation lists, file one entry with its evidence, " +
 				"or add the evidence to the entry already filed for that kind, " +
+				"filing a new one instead when that entry is Completed in docs/roadmap.md on main, " +
 				"and put the marker line the observation gives for the kind in the pull request's description.",
 			SuccessCriteria: append(pullRequestCriteria(backlogPaths...),
 				progress("evidence", "Each Engineering Backlog entry this pass added cites the audit log, telemetry or log data that shows the problem", 0.3),

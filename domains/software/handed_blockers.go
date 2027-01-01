@@ -149,9 +149,13 @@ func parseBacklogEntryLine(line string) (kind string, at time.Time, entry string
 	return kind, at.UTC(), entry, true
 }
 
-// resolvedHandovers is, per handed-over kind, the evidence time of the newest
-// filing whose backlog entry is Completed both on main and in the roadmap of
-// the commit the running server was built from. The roadmaps are read only when
+// resolvedHandovers is, per handed-over kind, the evidence time covered by the
+// newest of its backlog entries that are Completed both on main and in the
+// roadmap of the commit the running server was built from. An entry covers only
+// what it was first filed with, the earliest of its marker lines: evidence added
+// to it later, when the blocker came back, is no new fix. So evidence added
+// while the entry was still Planned takes a new filing or a person to resolve.
+// The roadmaps are read only when
 // a handed-over kind has a filing that names an entry. An unknown commit or a
 // roadmap that cannot be read resolves nothing and is an error.
 func (e *handedBlockersEnv) resolvedHandovers(ctx context.Context, handed []HandedBlocker, entries []filedEntry) (map[string]time.Time, error) {
@@ -176,9 +180,17 @@ func (e *handedBlockersEnv) resolvedHandovers(ctx context.Context, handed []Hand
 		return resolved, fmt.Errorf("the roadmap at the running commit %s could not be read: %w", e.builtFrom, err)
 	}
 	done, built := completedEntries(onMain), completedEntries(inBuild)
+	type filing struct{ kind, entry string }
+	first := map[filing]time.Time{}
 	for _, f := range entries {
-		if done[f.entry] && built[f.entry] && f.at.After(resolved[f.kind]) {
-			resolved[f.kind] = f.at
+		key := filing{f.kind, f.entry}
+		if at, ok := first[key]; !ok || f.at.Before(at) {
+			first[key] = f.at
+		}
+	}
+	for key, at := range first {
+		if done[key.entry] && built[key.entry] && at.After(resolved[key.kind]) {
+			resolved[key.kind] = at
 		}
 	}
 	return resolved, nil
@@ -344,10 +356,10 @@ func sortedKeys(set map[string]bool) []string {
 }
 
 // handedBlockerLines are what the planner reads: for each kind, file one
-// Engineering Backlog entry, or add to the one already filed, with all the
-// evidence, propose the change to the brief, the template or the code that
-// would stop the blocker, and put the marker line in the pull request's
-// description. Only a kind with no entry, or with evidence newer than its
+// Engineering Backlog entry, or add to the one already filed while main's
+// roadmap does not read it Completed, with all the evidence, propose the change
+// to the brief, the template or the code that would stop the blocker, and put
+// the marker line in the pull request's description. Only a kind with no entry, or with evidence newer than its
 // entry, has a line: a filed kind is the owner's turn.
 func handedBlockerLines(handed []HandedBlocker) []string {
 	lines := make([]string, 0, len(handed))
@@ -357,7 +369,7 @@ func handedBlockerLines(handed []HandedBlocker) []string {
 		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "Blocker kind %s, handed over by %s, about %s: file one Engineering Backlog entry for it, "+
-			"or add this evidence to the entry already filed for the kind, and propose the change to the stream brief, the template or the code that removes it.",
+			"or add this evidence to the entry already filed for the kind (file a new one when that entry is Completed in docs/roadmap.md on main), and propose the change to the stream brief, the template or the code that removes it.",
 			h.Kind, strings.Join(h.Streams, ", "), strings.Join(h.Subjects, ", "))
 		if h.Diagnosis != "" {
 			fmt.Fprintf(&b, " Diagnosis: %s.", h.Diagnosis)
@@ -373,7 +385,7 @@ func handedBlockerLines(handed []HandedBlocker) []string {
 			b.WriteString(".")
 		}
 		if h.FiledThrough != nil {
-			fmt.Fprintf(&b, " The entry filed for it covers the evidence up to %s: add what came since to that entry.", h.FiledThrough.Format(time.RFC3339))
+			fmt.Fprintf(&b, " The entry filed for it covers the evidence up to %s: add what came since to that entry, or file a new one when it is Completed in docs/roadmap.md on main.", h.FiledThrough.Format(time.RFC3339))
 		}
 		fmt.Fprintf(&b, " Put this line in the pull request's description, with EB-NNN replaced by the ID of the entry you file or add to: %s entry=EB-NNN",
 			backlogEntryLine(h.Kind, h.EvidenceAt))

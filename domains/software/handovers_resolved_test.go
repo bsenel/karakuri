@@ -226,6 +226,76 @@ func TestAPullRequestNotTheBacklogStreamsResolvesNothing(t *testing.T) {
 	}
 }
 
+// One entry resolves only the evidence it was first filed with. Evidence added
+// to it later, as a pass does when the blocker comes back after the fix, is not
+// a new fix; a new entry is (review of #403).
+func TestEvidenceAddedToAnEntryDoesNotResolveAgain(t *testing.T) {
+	done := backlogRoadmap("EB-030", "Completed", "EB-031", "Completed")
+	first := entryMarker("verify_failed", verifyEvidence, "EB-030")
+	again := entryMarker("verify_failed", verifyEvidence.Add(time.Hour), "EB-030")
+	fresh := entryMarker("verify_failed", verifyEvidence.Add(2*time.Hour), "EB-031")
+
+	for _, tc := range []struct {
+		name    string
+		markers []string
+		want    time.Time
+	}{
+		{"the first filing listed first", []string{first, again}, verifyEvidence},
+		{"the first filing listed last", []string{again, first}, verifyEvidence},
+		{"a new entry for the kind", []string{again, fresh, first}, verifyEvidence.Add(2 * time.Hour)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// One pull request per marker, in the order the forge lists them.
+			forge := refForgeWith(done, done)
+			forge.merged = nil
+			for i, marker := range tc.markers {
+				forge.merged = append(forge.merged, backlogPR(7+i, "karakuri/tech-backlog-2026-11-28", true, marker))
+			}
+			obs := observeBuilt(t, handedStates(), forge, builtCommit)
+			wantResolved(t, obs, map[string]time.Time{"verify_failed": tc.want})
+		})
+	}
+}
+
+// The added evidence still counts as filed, so the backlog stream is not given
+// the same work twice.
+func TestEvidenceAddedToAnEntryStillFilesIt(t *testing.T) {
+	done := backlogRoadmap("EB-030", "Completed")
+	forge := refForgeWith(done, done,
+		entryMarker("verify_failed", verifyEvidence.Add(-time.Hour), "EB-030"),
+		entryMarker("verify_failed", verifyEvidence, "EB-030"),
+		backlogEntryLine("unmergeable_pr", unmergeableEvidence))
+	obs := observeBuilt(t, handedStates(), forge, builtCommit)
+	if hasWork(obs) {
+		t.Errorf("lines = %q, want both kinds filed", linesOf(t, obs))
+	}
+}
+
+// A Completed entry resolves nothing more, so the pass is asked for a new one,
+// both for a kind with no entry and for one with newer evidence.
+func TestTheBacklogPassIsAskedForANewEntryWhenTheFiledOneIsCompleted(t *testing.T) {
+	const want = "Completed in docs/roadmap.md on main"
+	forge := refForgeWith("", "", backlogEntryLine("verify_failed", verifyEvidence.Add(-time.Hour)))
+	lines := linesOf(t, observeBuilt(t, handedStates(), forge, builtCommit))
+	if len(lines) != 2 {
+		t.Fatalf("lines = %q, want both kinds", lines)
+	}
+	for _, line := range lines {
+		wanted := 1
+		if strings.Contains(line, "covers the evidence up to") {
+			wanted = 2
+		}
+		if got := strings.Count(line, want); got != wanted {
+			t.Errorf("%d mentions of %q, want %d: %s", got, want, wanted, line)
+		}
+	}
+	for _, tmpl := range streamTemplates() {
+		if tmpl.ID == engineeringBacklogTemplateID && !strings.Contains(tmpl.Description, want) {
+			t.Errorf("the stream's description does not say %q: %s", want, tmpl.Description)
+		}
+	}
+}
+
 // The roadmaps are read only when a handed-over kind has a filing with an entry.
 func TestTheRoadmapsAreReadOnlyForAFiledEntry(t *testing.T) {
 	done := backlogRoadmap("EB-030", "Completed")
