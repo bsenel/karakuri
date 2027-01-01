@@ -194,6 +194,39 @@ func TestAnEscalatedPassDoesNotStopTheStreamOnASetAsideBlocker(t *testing.T) {
 	wantRunning(t, f, obj)
 }
 
+// A criterion's blocker stays listed until it is met, so a pass that did not
+// raise it again says nothing about it and does not stop the stream.
+func TestAPassThatDidNotRaiseTheSetAsideBlockerDoesNotStopTheStream(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		pass func(*fakeLoop)
+	}{
+		{"the pass errored", func(l *fakeLoop) { l.outcome = coreloop.RunErrored }},
+		{"the criterion was inconclusive", func(l *fakeLoop) {
+			l.criteria = []objective.Criterion{{ID: spentSubject, State: objective.CriterionInconclusive}}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, obj, _ := workStream(t, workTemplate())
+			f.hasWork(workEnv, true)
+			spendAttempts(t, f, obj)
+			wantSetAside(t, f, obj, spentSubject)
+
+			f.hasWork(workEnv, false)
+			tc.pass(f.loops)
+			f.again(t, obj.ID)
+
+			wantRunning(t, f, obj)
+			wantSetAside(t, f, obj, spentSubject)
+
+			f.loops.outcome = ""
+			f.fixNeverClears()
+			f.again(t, obj.ID)
+			wantPaused(t, f, obj)
+		})
+	}
+}
+
 func TestASetAsideBlockerThatClearsAndComesBackStartsFresh(t *testing.T) {
 	f, obj, log := workStream(t, workTemplate())
 	f.hasWork(workEnv, true)

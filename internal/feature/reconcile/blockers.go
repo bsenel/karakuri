@@ -635,16 +635,18 @@ func (s *Service) setAside(ctx context.Context, st *reconcile.State, obj objecti
 	dropBlocker(st, reconcile.BlockerNoProgress, string(obj.ID))
 }
 
-// stopOnSetAside stops a stream on a blocker it had set aside and still raises
-// once its work environment says there is nothing else to do (Phase 40 step
-// 14d). The mark is dropped from the blocker the stream stops on, which is no
-// longer one the stream goes on without.
-func (s *Service) stopOnSetAside(ctx context.Context, st *reconcile.State, obj objective.Objective, tmpl objective.Template, fp reconcile.Fingerprint) {
+// stopOnSetAside stops a stream on a blocker it had set aside, once a pass
+// raises it again (its LastSeen is at, the time noteBlockers stamped) and the
+// work environment says there is nothing else to do (Phase 40 step 14d). A
+// blocker only still listed says nothing about this pass. The mark is dropped
+// from the blocker the stream stops on, which is no longer one the stream goes
+// on without.
+func (s *Service) stopOnSetAside(ctx context.Context, st *reconcile.State, obj objective.Objective, tmpl objective.Template, fp reconcile.Fingerprint, at time.Time) {
 	if !slices.Contains(fp.Idle, tmpl.WorkEnvironment) {
 		return
 	}
 	for i := range st.Blockers {
-		if b := &st.Blockers[i]; b.SetAsideAt != nil {
+		if b := &st.Blockers[i]; b.SetAsideAt != nil && b.LastSeen.Equal(at) {
 			b.SetAsideAt = nil
 			s.stopOnBlocker(ctx, st, obj, *b)
 			return

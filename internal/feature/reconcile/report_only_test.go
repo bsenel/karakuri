@@ -10,6 +10,7 @@ package reconcile
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -453,6 +454,47 @@ func TestWithoutTheReportOnlyKeysAnUnmergeableRefIsBriefed(t *testing.T) {
 	b := blockerOn(t, f.state(t, obj.ID), reconcile.BlockerUnmergeable, brokenRef)
 	if b.Attempts != 1 || b.SetAsideAt != nil {
 		t.Errorf("blocker = %+v, want one attempt and no mark", b)
+	}
+}
+
+// A ref set aside for a failure of main stays listed, so a pass that settled
+// nothing did not raise it and does not stop the stream; the next one that
+// raises it does, when there is no other work.
+func TestOnlyAPassThatRaisedTheReportOnlyRefStopsTheStreamOnIt(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		break_, ok func(f *fixture)
+	}{
+		{"the loop did not start",
+			func(f *fixture) { f.loops.err = errors.New("no loop") },
+			func(f *fixture) { f.loops.err = nil }},
+		{"deferred",
+			func(f *fixture) { quotaPass(f, time.Hour) },
+			func(f *fixture) {
+				f.loops.status, f.loops.failure, f.loops.outcome, f.loops.retryAfter = "", "", "", 0
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, obj, _ := reportStream(t)
+			f.sensedWork(true, []string{brokenRef}, onlyMains(brokenRef, mainJob))
+			f.again(t, obj.ID)
+			wantReportedAside(t, f, obj, brokenRef)
+
+			f.sensedWork(false, []string{brokenRef}, onlyMains(brokenRef, mainJob))
+			tc.break_(f)
+			next(t, f, obj)
+
+			wantRunning(t, f, obj)
+			wantReportedAside(t, f, obj, brokenRef)
+
+			tc.ok(f)
+			next(t, f, obj)
+
+			wantPaused(t, f, obj)
+			if got := f.state(t, obj.ID).PausedReason; !strings.Contains(got, mainJob) {
+				t.Errorf("paused reason = %q, want it to name %s", got, mainJob)
+			}
+		})
 	}
 }
 

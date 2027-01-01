@@ -130,3 +130,110 @@ func TestTheViewShowsASetAsideBlockerAsSetAsideAndNotAsBlockedOn(t *testing.T) {
 		t.Errorf("reason = %q, want %q", block.Reason, want)
 	}
 }
+
+// One handover per kind names the newest spent subject only. A stream stopped
+// on an earlier one still reads blocked on that one's own diagnosis.
+func TestTheViewShowsABlockedSubjectItsKindsHandoverNoLongerNames(t *testing.T) {
+	svc, store, clock := newService(t)
+	ctx := context.Background()
+	seedTwin(t, store, "twin-1", "CTO twin")
+	a := seedStanding(t, store, "twin-1", "obj-a", "stream a")
+
+	until := *clock
+	since := until.Add(-24 * time.Hour)
+	seen := since.Add(2 * time.Hour)
+	aside := seen.Add(3 * time.Hour)
+	stopped := []reconcile.Attempt{{LoopID: "loop-1", At: seen.Add(time.Hour), Diagnosis: handedDiagnosis, Remedy: "pin the clock in the fixture"}}
+	other := []reconcile.Attempt{{LoopID: "loop-2", At: seen.Add(2 * time.Hour), Diagnosis: "the linter is not installed", Remedy: "install the linter"}}
+	// Its loop ID is the stopped one's, its time is not: both must match.
+	unspent := []reconcile.Attempt{{LoopID: "loop-1", At: aside, Diagnosis: "the port is taken", Remedy: "pick a free port"}}
+	blocker := func(subject string, tried []reconcile.Attempt, setAside *time.Time) reconcile.Blocker {
+		return reconcile.Blocker{
+			Kind: reconcile.BlockerVerifyFailed, Subject: subject, Count: 2, Attempts: 1, Tried: tried,
+			SetAsideAt: setAside, FirstSeen: seen, LastSeen: aside,
+		}
+	}
+	err := store.SaveReconcileState(ctx, reconcile.State{
+		ObjectiveID: a.ID, TwinID: "twin-1", Phase: reconcile.PhasePaused, Paused: true,
+		Blockers: []reconcile.Blocker{
+			blocker("tests-pass", stopped, nil),
+			blocker("lint", other, &aside),
+			blocker("serve", unspent, nil),
+		},
+		Handovers: []reconcile.Handover{{
+			Kind: reconcile.BlockerVerifyFailed, Subject: "lint", Reason: reconcile.HandoverAttemptsSpent,
+			Diagnosis: other[0].Diagnosis, Attempts: []reconcile.Attempt{stopped[0], other[0]}, At: aside,
+		}},
+	})
+	if err != nil {
+		t.Fatalf("seed state: %v", err)
+	}
+
+	d, err := svc.Assemble(ctx, "twin-1", since, until)
+	if err != nil {
+		t.Fatalf("assemble: %v", err)
+	}
+	blocks := summaryOf(t, d, "obj-a").Blocks
+	for subject, want := range map[string]string{
+		"tests-pass": "blocked on " + handedDiagnosis + ", tried pin the clock in the fixture",
+		"lint":       "set aside: the linter is not installed, tried install the linter",
+		"serve":      "",
+	} {
+		block, ok := blockOn(blocks, reconcile.BlockerVerifyFailed, subject)
+		if !ok {
+			t.Fatalf("blocks = %+v, want one for %s", blocks, subject)
+		}
+		if block.Reason != want {
+			t.Errorf("%s reason = %q, want %q", subject, block.Reason, want)
+		}
+	}
+}
+
+// Two refs of one kind, one spent and one failing on main, share a handover
+// that names both findings; each ref still reads its own.
+func TestTheViewShowsASpentRefAndOneFailingOnMainEachWithItsOwnReason(t *testing.T) {
+	svc, store, clock := newService(t)
+	ctx := context.Background()
+	seedTwin(t, store, "twin-1", "CTO twin")
+	a := seedStanding(t, store, "twin-1", "obj-a", "stream a")
+
+	until := *clock
+	since := until.Add(-24 * time.Hour)
+	seen := since.Add(2 * time.Hour)
+	aside := seen.Add(3 * time.Hour)
+	tried := []reconcile.Attempt{{LoopID: "loop-1", At: seen.Add(time.Hour), Diagnosis: handedDiagnosis, Remedy: "pin the clock in the fixture"}}
+	checks := []string{"race-detector"}
+	onMain := reconcile.FailsOnMainDiagnosis(checks)
+	err := store.SaveReconcileState(ctx, reconcile.State{
+		ObjectiveID: a.ID, TwinID: "twin-1", Phase: reconcile.PhasePaused, Paused: true,
+		Blockers: []reconcile.Blocker{
+			{Kind: reconcile.BlockerUnmergeable, Subject: "spent-ref", Count: 2, Attempts: 1, Tried: tried, FirstSeen: seen, LastSeen: aside},
+			{Kind: reconcile.BlockerUnmergeable, Subject: "main-ref", Count: 1, FailsOnMain: checks, SetAsideAt: &aside, FirstSeen: seen, LastSeen: aside},
+		},
+		Handovers: []reconcile.Handover{{
+			Kind: reconcile.BlockerUnmergeable, Subject: "spent-ref", Reason: reconcile.HandoverAttemptsSpent,
+			Diagnosis: handedDiagnosis + "; " + onMain, Attempts: tried, Checks: checks, At: aside,
+		}},
+	})
+	if err != nil {
+		t.Fatalf("seed state: %v", err)
+	}
+
+	d, err := svc.Assemble(ctx, "twin-1", since, until)
+	if err != nil {
+		t.Fatalf("assemble: %v", err)
+	}
+	blocks := summaryOf(t, d, "obj-a").Blocks
+	for subject, want := range map[string]string{
+		"spent-ref": "blocked on " + handedDiagnosis + ", tried pin the clock in the fixture",
+		"main-ref":  reconcile.SetAsideOn(onMain, nil),
+	} {
+		block, ok := blockOn(blocks, reconcile.BlockerUnmergeable, subject)
+		if !ok {
+			t.Fatalf("blocks = %+v, want one for %s", blocks, subject)
+		}
+		if block.Reason != want {
+			t.Errorf("%s reason = %q, want %q", subject, block.Reason, want)
+		}
+	}
+}
