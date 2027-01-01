@@ -14,5 +14,11 @@ func Revision() string {
 }
 
 // revisionOf reads the vcs.revision setting of info.
-// Scaffold: not read yet.
-func revisionOf(*debug.BuildInfo) string { return "" }
+func revisionOf(info *debug.BuildInfo) string {
+	for _, s := range info.Settings {
+		if s.Key == "vcs.revision" {
+			return s.Value
+		}
+	}
+	return ""
+}

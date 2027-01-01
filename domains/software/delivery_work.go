@@ -58,19 +58,36 @@ func plannedItems(roadmap string) []string {
 			items = append(items, "phase "+m[1])
 			continue
 		}
-		if !strings.HasPrefix(line, "|") {
-			continue
-		}
-		cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
-		if len(cells) < 2 {
-			continue
-		}
-		id := strings.TrimSpace(cells[0])
-		if backlogID.MatchString(id) && strings.TrimSpace(cells[len(cells)-1]) == "Planned" {
+		if id, status, ok := backlogRow(line); ok && status == "Planned" {
 			items = append(items, id)
 		}
 	}
 	return items
+}
+
+// backlogRow reads one Engineering Backlog table row's ID and Status; any other
+// line is not one.
+func backlogRow(line string) (id, status string, ok bool) {
+	if !strings.HasPrefix(line, "|") {
+		return "", "", false
+	}
+	cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+	if len(cells) < 2 {
+		return "", "", false
+	}
+	id = strings.TrimSpace(cells[0])
+	return id, strings.TrimSpace(cells[len(cells)-1]), backlogID.MatchString(id)
+}
+
+// completedEntries is the Engineering Backlog entries whose Status is Completed.
+func completedEntries(roadmap string) map[string]bool {
+	done := map[string]bool{}
+	for _, line := range strings.Split(roadmap, "\n") {
+		if id, status, ok := backlogRow(line); ok && status == "Completed" {
+			done[id] = true
+		}
+	}
+	return done
 }
 
 // ComputeDeliveryWork reads main's roadmap text, the open pull requests and the

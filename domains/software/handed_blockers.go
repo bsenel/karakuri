@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -58,7 +59,8 @@ func (h HandedBlocker) filed() bool {
 
 // backlogEntryMarker starts the one line a backlog pull request's description
 // carries per kind it files: "Karakuri-Backlog-Entry: kind=<kind>
-// evidence=<RFC 3339 time>". The observation hands the pass the exact line.
+// evidence=<RFC 3339 time>", and optionally " entry=EB-NNN", the ID of the
+// entry it files. The observation hands the pass the line.
 const backlogEntryMarker = "Karakuri-Backlog-Entry:"
 
 func backlogEntryLine(kind string, evidence time.Time) string {
@@ -73,59 +75,113 @@ func NewHandedBlockersEnvironment(id environment.EnvironmentID, read func(contex
 	return &handedBlockersEnv{id: id, read: read, vc: vc, builtFrom: builtFrom}
 }
 
+// filedEntry is one marker line that names the backlog entry it filed.
+type filedEntry struct {
+	kind, entry string
+	at          time.Time
+}
+
 // backlogFilings reads, from the description of each of the engineering
 // backlog stream's own pull requests, the newest evidence time its marker
-// line covers per kind. A pull request counts when its branch is the stream's
-// and an own author opened it, whether open, merged, or closed unmerged by the
+// line covers per kind, and every line that names an entry. A pull request
+// counts when its branch is the stream's and an own author opened it, whether
+// open, merged, or closed unmerged by the
 // owner (an answer too, until new evidence comes): a stranger's pull request,
 // whatever its branch, never retires a handover. A list the forge cannot read
 // is an error, never "nothing filed".
-func backlogFilings(ctx context.Context, vc versioncontrol.VersionControlAdapter) (map[string]time.Time, error) {
+func backlogFilings(ctx context.Context, vc versioncontrol.VersionControlAdapter) (map[string]time.Time, []filedEntry, error) {
 	if vc == nil || !vc.Active() {
-		return nil, errors.New("no version control adapter is bound to read the backlog pull requests from")
+		return nil, nil, errors.New("no version control adapter is bound to read the backlog pull requests from")
 	}
 	open, err := vc.ListPRs(ctx, "", time.Time{})
 	if err != nil {
-		return nil, fmt.Errorf("open pull requests: %w", err)
+		return nil, nil, fmt.Errorf("open pull requests: %w", err)
 	}
 	merged, err := vc.ListMergedPRs(ctx, "", 0)
 	if err != nil {
-		return nil, fmt.Errorf("merged pull requests: %w", err)
+		return nil, nil, fmt.Errorf("merged pull requests: %w", err)
 	}
 	closed, err := vc.ListClosedPRs(ctx, "", 0)
 	if err != nil {
-		return nil, fmt.Errorf("closed pull requests: %w", err)
+		return nil, nil, fmt.Errorf("closed pull requests: %w", err)
 	}
 	filings := map[string]time.Time{}
+	var entries []filedEntry
 	for _, pr := range append(append(open, merged...), closed...) {
 		if !pr.OwnAuthor || branchStream(pr.HeadBranch) != engineeringBacklogTemplateID {
 			continue
 		}
 		for _, line := range strings.Split(pr.Body, "\n") {
-			kind, at, ok := parseBacklogEntryLine(strings.TrimSpace(line))
-			if ok && at.After(filings[kind]) {
+			kind, at, entry, ok := parseBacklogEntryLine(strings.TrimSpace(line))
+			if !ok {
+				continue
+			}
+			if at.After(filings[kind]) {
 				filings[kind] = at
+			}
+			if entry != "" {
+				entries = append(entries, filedEntry{kind: kind, entry: entry, at: at})
 			}
 		}
 	}
-	return filings, nil
+	return filings, entries, nil
 }
 
-// parseBacklogEntryLine reads one marker line; any other line is not one.
-func parseBacklogEntryLine(line string) (string, time.Time, bool) {
+// parseBacklogEntryLine reads one marker line; any other line is not one. The
+// entry is "" when the line names none, or names no backlog ID.
+func parseBacklogEntryLine(line string) (kind string, at time.Time, entry string, ok bool) {
 	rest, ok := strings.CutPrefix(line, backlogEntryMarker+" kind=")
 	if !ok {
-		return "", time.Time{}, false
+		return "", time.Time{}, "", false
 	}
 	kind, evidence, ok := strings.Cut(rest, " evidence=")
 	if !ok || kind == "" {
-		return "", time.Time{}, false
+		return "", time.Time{}, "", false
 	}
+	evidence, entry, _ = strings.Cut(evidence, " entry=")
 	at, err := time.Parse(time.RFC3339, evidence)
 	if err != nil {
-		return "", time.Time{}, false
+		return "", time.Time{}, "", false
 	}
-	return kind, at.UTC(), true
+	if !backlogID.MatchString(entry) {
+		entry = ""
+	}
+	return kind, at.UTC(), entry, true
+}
+
+// resolvedHandovers is, per handed-over kind, the evidence time of the newest
+// filing whose backlog entry is Completed both on main and in the roadmap of
+// the commit the running server was built from. The roadmaps are read only when
+// a handed-over kind has a filing that names an entry. An unknown commit or a
+// roadmap that cannot be read resolves nothing and is an error.
+func (e *handedBlockersEnv) resolvedHandovers(ctx context.Context, handed []HandedBlocker, entries []filedEntry) (map[string]time.Time, error) {
+	isHanded := map[string]bool{}
+	for _, h := range handed {
+		isHanded[h.Kind] = true
+	}
+	entries = slices.DeleteFunc(entries, func(f filedEntry) bool { return !isHanded[f.kind] })
+	resolved := map[string]time.Time{}
+	if len(entries) == 0 {
+		return resolved, nil
+	}
+	if e.builtFrom == "" {
+		return resolved, errors.New("the commit the running server was built from is unknown")
+	}
+	onMain, err := readMainRoadmap(e.vc)(ctx)
+	if err != nil {
+		return resolved, fmt.Errorf("main's roadmap could not be read: %w", err)
+	}
+	inBuild, err := e.vc.FileAt(ctx, "", e.builtFrom, "docs/roadmap.md")
+	if err != nil {
+		return resolved, fmt.Errorf("the roadmap at the running commit %s could not be read: %w", e.builtFrom, err)
+	}
+	done, built := completedEntries(onMain), completedEntries(inBuild)
+	for _, f := range entries {
+		if done[f.entry] && built[f.entry] && f.at.After(resolved[f.kind]) {
+			resolved[f.kind] = f.at
+		}
+	}
+	return resolved, nil
 }
 
 // readTwinHandovers reads the reconcile states of the twin's standing
@@ -157,7 +213,8 @@ type handedBlockersEnv struct {
 	id   environment.EnvironmentID
 	read func(context.Context) ([]reconcile.State, error)
 	vc   versioncontrol.VersionControlAdapter
-	// builtFrom is not read yet (scaffold, Phase 40 step 14d).
+	// builtFrom is the commit the running server was built from, "" when
+	// unknown.
 	builtFrom string
 }
 
@@ -168,9 +225,15 @@ func (e *handedBlockersEnv) Domain() string                { return "software" }
 // lines that tell the backlog pass what to file, and has_work when there is
 // any: a kind with no entry filed, or with evidence newer than its entry. The
 // forge is read only when something is handed over. States or pull requests
-// that cannot be read are an error, never "nothing to file". The diagnoses are
-// the deployment's own agents' reasoning, and of the pull requests only a
-// handed kind and a time are kept, so the observation is the operator's.
+// that cannot be read are an error, never "nothing to file".
+//
+// handovers_resolved says which kinds' entries are Completed on main and in the
+// running build (Phase 40 step 14d); when that cannot be told,
+// handovers_resolved_error says why. Neither moves the version.
+//
+// The diagnoses are the deployment's own agents' reasoning, and of the pull
+// requests only a handed kind, a time and an entry ID are kept, so the
+// observation is the operator's.
 func (e *handedBlockersEnv) Observe(ctx context.Context, _ environment.ObservationQuery) (environment.Observation, error) {
 	if e.read == nil {
 		return environment.Observation{}, errors.New("no source for the reconcile states is bound")
@@ -180,8 +243,10 @@ func (e *handedBlockersEnv) Observe(ctx context.Context, _ environment.Observati
 		return environment.Observation{}, fmt.Errorf("the handed-over blockers could not be read: %w", err)
 	}
 	handed := handedBlockers(states)
+	var entries []filedEntry
 	if len(handed) > 0 {
-		filings, err := backlogFilings(ctx, e.vc)
+		var filings map[string]time.Time
+		filings, entries, err = backlogFilings(ctx, e.vc)
 		if err != nil {
 			return environment.Observation{}, fmt.Errorf("the backlog entries filed for the handed-over blockers could not be read: %w", err)
 		}
@@ -197,13 +262,19 @@ func (e *handedBlockersEnv) Observe(ctx context.Context, _ environment.Observati
 		return environment.Observation{}, fmt.Errorf("the handed-over blockers could not be hashed: %w", err)
 	}
 	sum := sha256.Sum256(raw)
+	state := map[string]any{
+		"handed_blockers":       handed,
+		"handed_blockers_lines": lines,
+		"has_work":              len(lines) > 0,
+	}
+	resolved, err := e.resolvedHandovers(ctx, handed, entries)
+	if err != nil {
+		state["handovers_resolved_error"] = err.Error()
+	}
+	state["handovers_resolved"] = resolved
 	return environment.Observation{
-		EnvID: e.id,
-		State: map[string]any{
-			"handed_blockers":       handed,
-			"handed_blockers_lines": lines,
-			"has_work":              len(lines) > 0,
-		},
+		EnvID:     e.id,
+		State:     state,
 		Version:   hex.EncodeToString(sum[:])[:16],
 		Timestamp: time.Now().UTC(),
 	}, nil
@@ -304,7 +375,8 @@ func handedBlockerLines(handed []HandedBlocker) []string {
 		if h.FiledThrough != nil {
 			fmt.Fprintf(&b, " The entry filed for it covers the evidence up to %s: add what came since to that entry.", h.FiledThrough.Format(time.RFC3339))
 		}
-		fmt.Fprintf(&b, " Put this exact line in the pull request's description: %s", backlogEntryLine(h.Kind, h.EvidenceAt))
+		fmt.Fprintf(&b, " Put this line in the pull request's description, with EB-NNN replaced by the ID of the entry you file or add to: %s entry=EB-NNN",
+			backlogEntryLine(h.Kind, h.EvidenceAt))
 		lines = append(lines, b.String())
 	}
 	return lines
