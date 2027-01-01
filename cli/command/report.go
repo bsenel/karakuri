@@ -1,6 +1,7 @@
 package command
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,6 +17,9 @@ import (
 // windowFormat is how a --window value is written. The server parses a Go
 // duration, which has no day unit.
 const windowFormat = "in hours, minutes or seconds, e.g. 24h; there is no day unit, a week is 168h"
+
+// blankTwin says what to give for a blank --twin.
+const blankTwin = "give a twin ID, as shown by 'krk twin list'"
 
 // checkDigestWindow refuses a --window the server could only turn down, before the
 // request is sent.
@@ -87,6 +91,12 @@ func reportCreateCmd() *cobra.Command {
   krk report create --twin twin_1 --cron "0 17 * * 5" \
       --channel email --target lead@example.com --window 168h`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := cmp.Or(
+				refuseBlank(c, "twin", blankTwin),
+				refuseBlank(c, "target", "give a channel or an address, e.g. --target '#eng-standup'"),
+			); err != nil {
+				return err
+			}
 			// An empty window means since the last digest was sent.
 			if window != "" {
 				if err := checkDigestWindow(window); err != nil {
@@ -190,7 +200,10 @@ tomorrow's would have looked like.`,
 
   # The same over the last week.
   krk report preview --twin twin_1 --window 168h`,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(c *cobra.Command, _ []string) error {
+			if err := refuseBlank(c, "twin", blankTwin); err != nil {
+				return err
+			}
 			if err := checkDigestWindow(window); err != nil {
 				return err
 			}
@@ -238,7 +251,7 @@ passes, senses, convergences, escalations and failures in the window. Under it:
   # The same over the last week.
   krk report oversight --twin twin_1 --window 168h`,
 		RunE: func(c *cobra.Command, _ []string) error {
-			if err := checkDigestWindow(window); err != nil {
+			if err := cmp.Or(refuseBlank(c, "twin", blankTwin), checkDigestWindow(window)); err != nil {
 				return err
 			}
 			data, status, err := api.Get("/reports/preview?twin_id=" + url.QueryEscape(twinID) +
