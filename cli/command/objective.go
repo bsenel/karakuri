@@ -172,6 +172,12 @@ func objectiveListCmd() *cobra.Command {
 		Example: `  krk objective list
   krk objective list --twin t_7f2a --status active`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := cmp.Or(
+				refuseBlank(c, "twin", "give a twin ID, as shown by 'krk twin list', or leave --twin out to list every objective"),
+				refuseBlank(c, "status", "give pending, active, blocked, converged, completed, failed or stopped, or leave --status out to list every objective"),
+			); err != nil {
+				return err
+			}
 			switch status {
 			case "", "pending", "active", "blocked", "converged", "completed", "failed", "stopped":
 			default:

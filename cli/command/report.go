@@ -132,6 +132,9 @@ func reportListCmd() *cobra.Command {
   # Only the schedules of one twin.
   krk report list --twin twin_1`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := refuseBlank(c, "twin", "give a twin ID, as shown by 'krk twin list', or leave --twin out to list every digest schedule"); err != nil {
+				return err
+			}
 			path := "/reports"
 			if twinID != "" {
 				path += "?twin_id=" + url.QueryEscape(twinID)

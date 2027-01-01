@@ -1,6 +1,7 @@
 package command
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -35,6 +36,12 @@ func artifactListCmd() *cobra.Command {
 		Example: `  krk artifact list
   krk artifact list --objective <objective-id>`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := cmp.Or(
+				refuseBlank(c, "objective", "give an objective ID, as shown by 'krk objective list', or leave --objective out to list every artifact"),
+				refuseBlank(c, "agent", "give an agent_id, as shown by 'krk artifact list --output json', or leave --agent out to list every artifact"),
+			); err != nil {
+				return err
+			}
 			path := "/artifacts"
 			sep := "?"
 			if objectiveID != "" {

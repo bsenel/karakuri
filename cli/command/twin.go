@@ -159,6 +159,9 @@ func twinListCmd() *cobra.Command {
   krk twin list --kind person
   krk twin list --domain software`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := refuseBlank(c, "domain", "give a domain ID, as shown by 'krk domain list', or leave --domain out to list every twin"); err != nil {
+				return err
+			}
 			switch kind {
 			case "", "person", "team", "organization":
 			default:
