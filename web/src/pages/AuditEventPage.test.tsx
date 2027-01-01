@@ -167,6 +167,21 @@ describe('AuditEventPage', () => {
     expect(screen.queryByText('Objective')).not.toBeInTheDocument();
   });
 
+  it('has a heading while it loads', () => {
+    get.mockReturnValue(new Promise(() => {}));
+
+    renderPage();
+    expect(screen.getByRole('heading', { level: 1, name: 'Audit event' })).toBeInTheDocument();
+  });
+
+  it.each([404, 500])('keeps a heading when the request fails with %i', async (status) => {
+    get.mockRejectedValue(new APIError(status, '{"message":"no"}'));
+
+    renderPage();
+    await screen.findByRole('alert');
+    expect(screen.getByRole('heading', { level: 1, name: 'Audit event' })).toBeInTheDocument();
+  });
+
   it('names the region that holds the event details',async () => {
     get.mockResolvedValue(auditEvent);
 

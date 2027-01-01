@@ -41,7 +41,15 @@ function AuditEvent() {
   const { id = '' } = useParams();
   const event = useFetch<AuditEvent>(`/audit/${encodeURIComponent(id)}`, [id]);
 
-  if (event.loading) return <p className="muted" role="status">Loading…</p>;
+  // Loading and failure keep a heading, so the page is never without one.
+  if (event.loading) {
+    return (
+      <>
+        <h1>Audit event</h1>
+        <p className="muted" role="status">Loading…</p>
+      </>
+    );
+  }
   if (event.error) {
     const actions = (
       <div className="row" style={{ marginTop: 12 }}>
@@ -52,22 +60,28 @@ function AuditEvent() {
     // 403 reads as 404 does, so the page does not reveal which IDs exist.
     if (event.errorStatus === 404 || event.errorStatus === 403) {
       return (
-        <div className="card" role="alert">
-          <h2>Not found</h2>
-          <p className="muted">
-            No audit event with this ID, or none you may read. The two answer alike on
-            purpose — an audit log that distinguished them would tell a prober which IDs
-            exist.
-          </p>
-          {actions}
-        </div>
+        <>
+          <h1>Audit event</h1>
+          <div className="card" role="alert">
+            <h2>Not found</h2>
+            <p className="muted">
+              No audit event with this ID, or none you may read. The two answer alike on
+              purpose — an audit log that distinguished them would tell a prober which IDs
+              exist.
+            </p>
+            {actions}
+          </div>
+        </>
       );
     }
     return (
-      <div className="card" role="alert">
-        <p>Could not load this audit event: {event.error}</p>
-        {actions}
-      </div>
+      <>
+        <h1>Audit event</h1>
+        <div className="card" role="alert">
+          <p>Could not load this audit event: {event.error}</p>
+          {actions}
+        </div>
+      </>
     );
   }
   const e = event.data;
