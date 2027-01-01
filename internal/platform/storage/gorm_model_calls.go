@@ -135,6 +135,11 @@ func (s *GORMStorage) SumIdleModelCalls(ctx context.Context, f coreagent.ModelCa
 	if s.db.Name() == "postgres" {
 		actedLoops = actedLoopsPostgres
 	}
+	// The objectives whose plan rows are read. The caller's list is left out:
+	// bound a second time it would halve how long it may be, and reading more
+	// plan rows changes no result.
+	planned := f
+	planned.ObjectiveIDs = nil
 	var row modelCallSumRow
 	err := s.modelCalls(ctx, f).Select(modelCallColumns).
 		// A pass that started no loop has a row with an empty loop id.
@@ -146,7 +151,7 @@ func (s *GORMStorage) SumIdleModelCalls(ctx context.Context, f coreagent.ModelCa
 		// the plan rows of the kept calls' objectives are read. Not bounded by
 		// the window: a plan row may be older or newer than its pass's calls.
 		Where("loop_id NOT IN ("+actedLoops+" AND objective_id IN (?))",
-			ToolEventPlan, s.modelCalls(ctx, f).Select("objective_id")).
+			ToolEventPlan, s.modelCalls(ctx, planned).Select("objective_id")).
 		Scan(&row).Error
 	if err != nil {
 		return coreagent.ModelCallTotals{}, err
