@@ -136,6 +136,8 @@ func streamTemplateList() []objective.Template {
 			Constraints: []objective.Constraint{noMerge,
 				branchConstraint("this stream's karakuri/tech-backlog-<date> branch", "main"), unmergeablePRsConstraint, branchesWithoutPRConstraint, reviewCommentsFirstConstraint, pathsConstraint(backlogPaths)},
 			ActionLimits: backlogLimits(),
+			// A handover makes this stream due at once (Phase 40 step 14d).
+			TakesHandovers: true,
 		},
 		{
 			ID:       uxImprovementTemplateID,

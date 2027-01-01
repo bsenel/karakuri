@@ -242,7 +242,7 @@ func (s *wakeStore) moved(ctx context.Context, id objective.ObjectiveID) error {
 	if id != s.filing {
 		return nil
 	}
-	st, err := s.StorageAdapter.GetReconcileState(ctx, s.handing)
+	st, err := s.GetReconcileState(ctx, s.handing)
 	if err != nil {
 		return err
 	}

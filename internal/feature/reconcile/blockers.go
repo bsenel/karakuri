@@ -12,6 +12,7 @@ import (
 	"github.com/bsenel/karakuri/internal/core/memory"
 	"github.com/bsenel/karakuri/internal/core/objective"
 	"github.com/bsenel/karakuri/internal/core/reconcile"
+	featureloop "github.com/bsenel/karakuri/internal/feature/loop"
 	"github.com/bsenel/karakuri/internal/platform/storage"
 )
 
@@ -390,9 +391,11 @@ func handoverOf(st *reconcile.State, kind reconcile.BlockerKind) *reconcile.Hand
 }
 
 // handOverSpent hands a blocker whose attempts are spent to the backlog, or
-// adds its attempts to the kind's handover already listed.
-func handOverSpent(st *reconcile.State, b reconcile.Blocker, at time.Time) {
+// adds its attempts to the kind's handover already listed. It says whether it
+// added a handover or evidence to one.
+func handOverSpent(st *reconcile.State, b reconcile.Blocker, at time.Time) bool {
 	h := handoverOf(st, b.Kind)
+	added := h == nil || len(b.Tried) > 0
 	if h == nil {
 		st.Handovers = append(st.Handovers, reconcile.Handover{Kind: b.Kind})
 		h = &st.Handovers[len(st.Handovers)-1]
@@ -404,6 +407,7 @@ func handOverSpent(st *reconcile.State, b reconcile.Blocker, at time.Time) {
 	}
 	h.Attempts = append(h.Attempts, b.Tried...)
 	h.At = at
+	return added
 }
 
 // countTogether says whether clears of kind on subjects a and b are one
@@ -421,8 +425,8 @@ func countTogether(kind reconcile.BlockerKind, a, b string) bool {
 // too clears twice inside the window, and a recurring handover then names it.
 // pushed_refs_violation counts per kind (countTogether). The stream keeps
 // running either way. Quota is waiting, not a blocker a fix removes, and is
-// never handed over.
-func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.Duration, at time.Time) {
+// never handed over. It says whether it added a handover or evidence to one.
+func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.Duration, at time.Time) (added bool) {
 	kept := st.Clears[:0]
 	for _, c := range st.Clears {
 		if at.Sub(c.At) <= window {
@@ -438,6 +442,7 @@ func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.
 		h := handoverOf(st, c.Kind)
 		if h != nil && countTogether(c.Kind, h.Subject, c.Subject) {
 			h.Cleared = append(h.Cleared, c.At)
+			added = true
 		} else {
 			st.Clears = append(st.Clears, c)
 			var times []time.Time
@@ -449,6 +454,7 @@ func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.
 			if len(times) < 2 {
 				continue
 			}
+			added = true
 			if h == nil {
 				st.Handovers = append(st.Handovers, reconcile.Handover{
 					Kind: c.Kind, Subject: c.Subject, Reason: reconcile.HandoverRecurring, Cleared: times, At: at,
@@ -469,6 +475,29 @@ func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.
 			}
 		}
 		st.Clears = rest
+	}
+	return added
+}
+
+// wakeHandoverTakers makes due now, for a reconcile and not only a look, every
+// other standing objective of from's twin whose template takes handovers (Phase
+// 40 step 14d). The caller stores from's state first, since that is where they
+// read the handover. The update is conditional, so a pause or another holder's
+// lease is left as it is, and a failure costs from's pass nothing.
+func (s *Service) wakeHandoverTakers(ctx context.Context, from objective.Objective) {
+	objs, err := s.store.ListObjectives(ctx, storage.ObjectiveFilter{TwinID: from.TwinID, Mode: string(objective.ModeStanding)})
+	if err != nil {
+		slog.Warn("could not list the streams that take handovers", "objective", string(from.ID), "error", err)
+		return
+	}
+	now := s.now()
+	for _, o := range objs {
+		if tmpl, _ := featureloop.FindTemplate(s.domReg, o.TemplateID); o.ID == from.ID || !tmpl.TakesHandovers {
+			continue
+		}
+		if _, err := s.store.PostponeReconcileState(ctx, o.ID, s.holder, now, now, &now); err != nil {
+			slog.Warn("could not wake a stream that takes handovers", "objective", string(o.ID), "error", err)
+		}
 	}
 }
 
