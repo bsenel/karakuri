@@ -97,6 +97,11 @@ func reportCreateCmd() *cobra.Command {
 			); err != nil {
 				return err
 			}
+			switch channel {
+			case "messaging", "email", "projectmgmt", "versioncontrol":
+			default:
+				return fmt.Errorf("invalid --channel %q: use messaging, email, projectmgmt or versioncontrol, e.g. --channel email", channel)
+			}
 			// An empty window means since the last digest was sent.
 			if window != "" {
 				if err := checkDigestWindow(window); err != nil {
