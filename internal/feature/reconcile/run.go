@@ -366,6 +366,7 @@ func (s *Service) reconcileNow(
 	}
 
 	releaseFromMain(st, fp)
+	s.takeUpResolved(ctx, st, obj, fp)
 	brief := unblockBrief(st.Blockers, tmpl, fp.ReportOnly)
 	if brief != nil {
 		brief.Recalled = s.recalledRemedies(ctx, def.ID, brief.Kind)

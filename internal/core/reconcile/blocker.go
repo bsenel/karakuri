@@ -35,14 +35,14 @@ type Blocker struct {
 	// SetAsideAt is when the blocker's subject was set aside: its attempts were
 	// spent and handed over, and the stream went on with other work (Phase 40
 	// step 14d). Nil when it is not set aside. The mark goes with the blocker
-	// when it clears, when the stream is later stopped on it, and when a person
-	// resumes the stream.
+	// when it clears, when the stream is later stopped on it, when what was
+	// filed for its kind is resolved, and when a person resumes the stream.
 	SetAsideAt *time.Time `json:"set_aside_at,omitempty"`
 	// FailsOnMain names the failing checks of a ref that fails nothing but
 	// checks main fails too, so the blocker was handed over with no attempt and
 	// set aside, or the stream stopped on it (Phase 40 step 14d). It is dropped
-	// once the ref no longer reads that way, and when a person resumes the
-	// stream.
+	// once the ref no longer reads that way, when what was filed for its kind is
+	// resolved, and when a person resumes the stream.
 	FailsOnMain []string  `json:"fails_on_main,omitempty"`
 	FirstSeen   time.Time `json:"first_seen"`
 	LastSeen    time.Time `json:"last_seen"`

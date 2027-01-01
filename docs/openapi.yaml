@@ -295,7 +295,7 @@ paths:
       - name: kind
         in: query
         required: false
-        description: Filter by event kind. A pass the provider quota held writes one quota_deferral row.
+        description: Filter by event kind. A pass the provider quota held writes one quota_deferral row. A blocker its stream sets aside writes one set_aside row, and one taken up again writes one taken_up row.
         schema:
           type: string
       - name: provider
@@ -7835,7 +7835,7 @@ components:
                 format: date-time
                 type: string
               set_aside_at:
-                description: When the blocker was set aside, its attempts spent and handed over, and the stream went on with other work (Phase 40 step 14d). Absent when it is not set aside.
+                description: When the blocker was set aside, its attempts spent and handed over, and the stream went on with other work (Phase 40 step 14d). Absent when it is not set aside, which includes one taken up again once what was filed for its kind is resolved.
                 format: date-time
                 nullable: true
                 type: string

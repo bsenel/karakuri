@@ -200,9 +200,15 @@ func clearMetCriteria(st *reconcile.State, criteria []objective.Criterion, conve
 func refreshSpentBlockers(st *reconcile.State, limit int) {
 	for i := range st.Blockers {
 		if b := &st.Blockers[i]; b.Attempts >= limit || b.SetAsideAt != nil || len(b.FailsOnMain) > 0 {
-			b.Attempts, b.Tried, b.SetAsideAt, b.FailsOnMain = 0, nil, nil, nil
+			refreshBlocker(b)
 		}
 	}
+}
+
+// refreshBlocker drops a blocker's set-aside mark, attempts, tries and failures
+// of main, so that it is counted afresh.
+func refreshBlocker(b *reconcile.Blocker) {
+	b.Attempts, b.Tried, b.SetAsideAt, b.FailsOnMain = 0, nil, nil, nil
 }
 
 // noProgressPasses is how many passes that had work, with no new commit on the
@@ -495,8 +501,45 @@ func releaseFromMain(st *reconcile.State, fp reconcile.Fingerprint) {
 	for i := range st.Blockers {
 		b := &st.Blockers[i]
 		if len(b.FailsOnMain) > 0 && len(fp.ReportOnly[b.Subject]) == 0 && slices.Contains(fp.Unmergeable, b.Subject) {
-			b.Attempts, b.Tried, b.SetAsideAt, b.FailsOnMain = 0, nil, nil, nil
+			refreshBlocker(b)
 		}
+	}
+}
+
+// takeUpResolved takes up again each set-aside blocker whose kind the sensed
+// fingerprint says is resolved at or after the blocker's own evidence, and
+// writes the audit row the owner reads it in (Phase 40 step 14d). The checks of
+// a failure of main also come off the handover: a check is handed over once, so
+// one still failing would otherwise never be newer evidence than the filing.
+func (s *Service) takeUpResolved(ctx context.Context, st *reconcile.State, obj objective.Objective, fp reconcile.Fingerprint) {
+	for i := range st.Blockers {
+		b := &st.Blockers[i]
+		through, ok := fp.Resolved[string(b.Kind)]
+		if !ok || b.SetAsideAt == nil {
+			continue
+		}
+		h := handoverOf(st, b.Kind)
+		var evidence time.Time
+		switch {
+		case len(b.Tried) > 0:
+			evidence = b.Tried[len(b.Tried)-1].At
+		case len(b.FailsOnMain) > 0 && h != nil:
+			evidence = h.At
+		default:
+			continue
+		}
+		// A filing's evidence time is to the second.
+		if through.Before(evidence.Truncate(time.Second)) {
+			continue
+		}
+		if h != nil {
+			h.Checks = slices.DeleteFunc(h.Checks, func(c string) bool { return slices.Contains(b.FailsOnMain, c) })
+		}
+		refreshBlocker(b)
+		s.saveAudit(ctx, obj, storage.ToolEventTakenUp, "blocker_taken_up", map[string]any{
+			"kind":    string(b.Kind),
+			"subject": b.Subject,
+		})
 	}
 }
 

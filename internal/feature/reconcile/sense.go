@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/bsenel/karakuri/internal/core/environment"
 	"github.com/bsenel/karakuri/internal/core/reconcile"
@@ -69,6 +70,16 @@ func fingerprint(ctx context.Context, envs []environment.Environment) reconcile.
 					fp.ReportOnly = map[string][]string{}
 				}
 				fp.ReportOnly[ref] = checks[ref]
+			}
+		}
+		if resolved, ok := snap.State["handovers_resolved"].(map[string]time.Time); ok {
+			for kind, at := range resolved {
+				if fp.Resolved == nil {
+					fp.Resolved = map[string]time.Time{}
+				}
+				if at.After(fp.Resolved[kind]) {
+					fp.Resolved[kind] = at
+				}
 			}
 		}
 		if work, ok := snap.State["has_work"].(bool); ok {
