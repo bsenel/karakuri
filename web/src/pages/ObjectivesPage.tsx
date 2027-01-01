@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '@/api/client';
 import { describe } from '@/api/useApi';
+import { StatusPill } from '@/components/StatusPill';
 import type { Objective, ObjectiveTemplate, Twin } from '@/api/types';
 
 // Reads one of the create form's choice lists. It fails on its own: a person
@@ -218,12 +219,4 @@ export function ObjectivesPage() {
       </table>
     </>
   );
-}
-
-function StatusPill({ status }: { status: string }) {
-  const color =
-    status === 'completed' ? 'green' :
-    status === 'failed' || status === 'cancelled' ? 'red' :
-    status === 'active' ? 'amber' : '';
-  return <span className={`pill ${color}`}>{status}</span>;
 }

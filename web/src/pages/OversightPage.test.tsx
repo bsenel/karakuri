@@ -159,6 +159,15 @@ describe('OversightPage', () => {
     expect(second).not.toHaveTextContent(/senses\W*12/i);
   });
 
+  it('shows each stream status beside a heading that stays the title', async () => {
+    renderPage();
+    await pickTwin('twin-1');
+
+    const region = await streamRegion('Deliver the roadmap');
+    expect(within(region).getByRole('heading', { name: 'Deliver the roadmap' })).toBeInTheDocument();
+    expect(within(region).getByText('blocked')).toHaveClass('pill');
+  });
+
   it('lists every refusal with its capability and reason, oldest first', async () => {
     renderPage();
     await pickTwin('twin-1');
