@@ -85,8 +85,8 @@ func (s *Service) lookAtStopped(ctx context.Context, now time.Time) {
 
 // lookAt senses a stopped stream's environments under its lease and lifts the
 // pause when the blocker it was stopped on has cleared: an unmergeable_pr ref
-// that a fingerprint with nothing blind no longer lists, or a kind resolved at
-// or after the blocker's evidence. The breaker's counters are left as they are,
+// that a fingerprint with nothing blind neither lists nor calls unchecked, or a
+// kind resolved at or after the blocker's evidence. The breaker's counters are left as they are,
 // and the next pass is still held by the quota, the quiet windows and the
 // budget.
 func (s *Service) lookAt(ctx context.Context, obj objective.Objective) error {
@@ -117,12 +117,16 @@ func (s *Service) lookAt(ctx context.Context, obj objective.Objective) error {
 	sawAll := fp.SHA != "" && len(fp.Blind) == 0
 	handed := false
 	switch {
-	case b.Kind == reconcile.BlockerUnmergeable && sawAll && !slices.Contains(fp.Unmergeable, b.Subject):
+	case b.Kind == reconcile.BlockerUnmergeable && sawAll && !slices.Contains(fp.Unmergeable, b.Subject) &&
+		!slices.Contains(fp.Unchecked, b.Subject):
 		st.Blockers = slices.Delete(st.Blockers, i, i+1)
-		// A clear, as a pass reading it would record: it may come back.
-		tmpl, _ := featureloop.FindTemplate(s.domReg, obj.TemplateID)
-		_, window := blockerLimits(tmpl)
-		handed = noteRecurrence(&st, []reconcile.Clear{{Kind: stopped.Kind, Subject: stopped.Subject, At: now}}, window, now)
+		// A clear, as a pass reading it would record: it may come back. Not
+		// after main's repair, which is what was expected to clear it.
+		if !stopped.FailedOnMain {
+			tmpl, _ := featureloop.FindTemplate(s.domReg, obj.TemplateID)
+			_, window := blockerLimits(tmpl)
+			handed = noteRecurrence(&st, []reconcile.Clear{{Kind: stopped.Kind, Subject: stopped.Subject, At: now}}, window, now)
+		}
 	case refreshResolved(&st, b, fp):
 		b.StoppedAt = nil
 	default:

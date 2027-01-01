@@ -55,7 +55,12 @@ func TestAShutdownAfterTheLiftStillPutsTheStreamBack(t *testing.T) {
 // the same twin that takes handovers.
 func stoppedBesideAFiler(t *testing.T) (stoppedStream, objective.Objective) {
 	t.Helper()
-	s := stoppedOnRef(t)
+	return besideAFiler(t, stoppedOnRef(t))
+}
+
+// besideAFiler declares a daily stream that takes handovers beside s.
+func besideAFiler(t *testing.T, s stoppedStream) (stoppedStream, objective.Objective) {
+	t.Helper()
 	reg := domain.NewRegistry()
 	pack := &limitsPack{templates: []objective.Template{
 		workTemplate(),
@@ -130,6 +135,27 @@ func TestALookAndAPassClearingOneRefHandItOverAsRecurring(t *testing.T) {
 	hs := handoversOf(t, s.f, s.obj)
 	if len(hs) != 1 || len(hs[0].Cleared) != 2 {
 		t.Fatalf("handovers = %+v, want one with both clears", hs)
+	}
+}
+
+// Main going green is what clears a failure of main: no evidence that the
+// blocker came back, and nothing for the filer.
+func TestAClearThatMainsRepairBringsIsNoEvidence(t *testing.T) {
+	s, filer := besideAFiler(t, stoppedOnMain(t))
+	rest(t, s.f, filer)
+	s.refGone()
+
+	s.look(t, context.Background())
+
+	s.wantStartedAgain(t)
+	if st := s.f.state(t, s.obj.ID); len(st.Clears) != 0 {
+		t.Errorf("clears = %+v, want none", st.Clears)
+	}
+	if hs := handoversOf(t, s.f, s.obj); len(hs) != 1 || len(hs[0].Cleared) != 0 {
+		t.Errorf("handovers = %+v, want the one with no clear", hs)
+	}
+	if woken(t, s.f, filer) {
+		t.Error("the stream that takes handovers was woken")
 	}
 }
 

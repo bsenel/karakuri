@@ -50,8 +50,9 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 
 	listed := []map[string]any{}
 	lines := []string{}
-	// The branches for which it is not known whether main fails too.
-	var unknown []string
+	// The branches for which it is not known whether main fails too, and those
+	// off the list that the forge did not call mergeable and green either.
+	var unknown, unchecked []string
 	// Read at the first failed check and kept for this observation only: main
 	// moves.
 	atMain := sync.OnceValues(func() (mainChecks, error) { return checksAtMain(ctx, adapter, repo) })
@@ -64,11 +65,12 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 		mergeState, mergeErr := adapter.MergeState(ctx, repo, pr.ID)
 		reason := ""
 		var failed []string
+		green := false
 		if mergeErr == nil && mergeState == "conflicting" {
 			reason = reasonConflict
 		} else {
 			var checkErr error
-			reason, failed, checkErr = checkReason(ctx, adapter, repo, pr)
+			reason, failed, green, checkErr = checkReason(ctx, adapter, repo, pr)
 			if checkErr != nil {
 				lines = append(lines, fmt.Sprintf("%s: its checks could not be read: %v.", name, checkErr))
 			}
@@ -111,6 +113,10 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 			lines = append(lines, fmt.Sprintf("%s %s: %s.", name, reason, instruction))
 			continue
 		}
+		// Off the list is repaired only if the forge said so (AGENTS.md rule 10).
+		if mergeErr != nil || mergeState != "clean" || !green {
+			unchecked = append(unchecked, pr.HeadBranch)
+		}
 		// Neither listed nor called mergeable: the forge did not say.
 		if mergeErr != nil {
 			lines = append(lines, fmt.Sprintf("%s: whether it can be merged is not known (%v).", name, mergeErr))
@@ -121,25 +127,28 @@ func observeUnmergeablePRs(ctx context.Context, adapter versioncontrol.VersionCo
 	state["unmergeable_prs"] = listed
 	state["unmergeable_prs_lines"] = lines
 	state["unmergeable_prs_main_unknown"] = unknown
+	state["unmergeable_prs_unchecked"] = unchecked
 }
 
 // checkReason is why the checks at pr's head keep it from being merged: a
 // failed check, by name, which it also returns, or no check at all
 // noChecksAfter after its last update. "" when the checks do not stand in the
-// way.
-func checkReason(ctx context.Context, adapter versioncontrol.VersionControlAdapter, repo string, pr versioncontrol.PRSummary) (string, []string, error) {
+// way. green says that there are checks and that each one finished and none
+// failed or was stopped.
+func checkReason(ctx context.Context, adapter versioncontrol.VersionControlAdapter, repo string, pr versioncontrol.PRSummary) (reason string, failed []string, green bool, err error) {
 	checks, err := adapter.ListChecks(ctx, repo, pr.HeadSHA)
 	if err != nil {
-		return "", nil, err
+		return "", nil, false, err
 	}
 	runs := versioncontrol.LatestRuns(atHead(checks, pr.HeadSHA))
-	if failing, _, _, _, _ := sortChecks(runs); len(failing) > 0 {
-		return "check failed: " + strings.Join(failing, ", "), failing, nil
+	failing, pending, notRun, _, _ := sortChecks(runs)
+	if len(failing) > 0 {
+		return "check failed: " + strings.Join(failing, ", "), failing, false, nil
 	}
 	if len(runs) == 0 && time.Since(pr.UpdatedAt) > noChecksAfter {
-		return reasonNoCheck, nil, nil
+		return reasonNoCheck, nil, false, nil
 	}
-	return "", nil, nil
+	return "", nil, len(runs) > 0 && len(pending)+len(notRun) == 0, nil
 }
 
 // mainChecks names the checks whose newest run at main's head failed, and

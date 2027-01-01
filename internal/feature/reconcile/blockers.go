@@ -551,8 +551,9 @@ func refreshResolved(st *reconcile.State, b *reconcile.Blocker, fp reconcile.Fin
 	if through.Before(evidence.Truncate(time.Second)) {
 		return false
 	}
-	if h != nil {
+	if h != nil && len(b.FailsOnMain) > 0 {
 		h.Checks = slices.DeleteFunc(h.Checks, func(c string) bool { return slices.Contains(b.FailsOnMain, c) })
+		h.Diagnosis = withMainChecks(reconcile.LastDiagnosis(h.Attempts), h.Checks)
 	}
 	refreshBlocker(b)
 	return true

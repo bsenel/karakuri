@@ -43,7 +43,10 @@ type DeliveryWork struct {
 	// ReportOnlyUnknown is those of Unmergeable for which it is not known
 	// whether main fails too, sorted: unknown is not passing.
 	ReportOnlyUnknown []string
-	Reasons           []string
+	// Unchecked is the delivery stream's open pull requests off Unmergeable
+	// that the forge did not call mergeable and green, by branch, sorted.
+	Unchecked []string
+	Reasons   []string
 }
 
 var (
@@ -165,6 +168,13 @@ func ComputeDeliveryWork(roadmap string, roadmapErr error, prs []versioncontrol.
 			}
 		}
 	}
+	unchecked, _ := state["unmergeable_prs_unchecked"].([]string)
+	for _, branch := range unchecked {
+		if branchStream(branch) == roadmapDeliveryTemplateID {
+			w.Unchecked = append(w.Unchecked, branch)
+		}
+	}
+	sort.Strings(w.Unchecked)
 	sort.Strings(w.Unmergeable)
 	sort.Strings(w.ReportOnly)
 	sort.Strings(w.ReportOnlyUnknown)
@@ -211,7 +221,7 @@ func (e *deliveryWorkEnv) Observe(ctx context.Context, _ environment.Observation
 	return environment.Observation{
 		EnvID: e.id, State: map[string]any{"has_work": work.HasWork, "reasons": work.Reasons, "unmergeable_prs": work.Unmergeable, "unmergeable_pr_numbers": work.UnmergeablePRs,
 			"unmergeable_report_only": work.ReportOnly, "unmergeable_report_only_checks": work.ReportOnlyChecks,
-			"unmergeable_report_only_unknown": work.ReportOnlyUnknown},
+			"unmergeable_report_only_unknown": work.ReportOnlyUnknown, "unmergeable_unchecked": work.Unchecked},
 		Version: hex.EncodeToString(sum[:])[:16], Timestamp: time.Now().UTC(), Trust: environment.TrustOperator,
 	}, nil
 }

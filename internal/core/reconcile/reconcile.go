@@ -108,6 +108,11 @@ type Fingerprint struct {
 	// known whether main fails too, as the snapshot state
 	// "unmergeable_report_only_unknown" names them. It is not stored either.
 	ReportOnlyUnknown []string `json:"-"`
+	// Unchecked lists the refs off Unmergeable whose proposal the forge did
+	// not say is mergeable and green, as the snapshot state
+	// "unmergeable_unchecked" names them. Unknown is not repaired. It is not
+	// stored either.
+	Unchecked []string `json:"-"`
 	// TakenAt is when the snapshots were read.
 	TakenAt time.Time `json:"taken_at"`
 }
