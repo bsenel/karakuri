@@ -61,6 +61,8 @@ type stepContext struct {
 	// held is what the request said the provider's quota held back (Phase 53
 	// step 6). Nil for a pass that follows no held one.
 	held *loop.Held
+	// setAside is what the request said the stream set aside (step 14d).
+	setAside []loop.SetAside
 
 	// threshold is the confidence bar stepDecide last applied, which an
 	// operator's modify may have lowered below the one the agent declares.
@@ -169,6 +171,7 @@ func (s *serviceImpl) runLoop(ctx context.Context, loopID string, req loop.Reque
 		resume:   req.Resume,
 		unblock:  req.Unblock,
 		held:     req.Held,
+		setAside: req.SetAside,
 		sleep:    s.sleep,
 	}
 

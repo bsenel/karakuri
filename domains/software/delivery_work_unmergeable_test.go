@@ -115,6 +115,24 @@ func TestDeliveryWorkSnapshotListsTheDeliveryStreamsUnmergeableBranches(t *testi
 	}
 }
 
+// A set-aside item has an open pull request that cannot be merged (Phase 40
+// step 14d). It is covered and shown, not work, so a stream with nothing else
+// waiting reads idle.
+func TestDeliveryWorkAnUnmergeablePullRequestOfTheOnlyPlannedItemIsNotWork(t *testing.T) {
+	const roadmap = "## Phase 90 — Example (Planned)\n"
+	prs := []versioncontrol.PRSummary{{Number: 7, Title: "feat(reconcile): example (phase 90)"}}
+	state := map[string]any{"unmergeable_prs": []map[string]any{
+		unmergeableEntry(deliveryBranch1, roadmapDeliveryTemplateID),
+	}}
+	got, err := ComputeDeliveryWork(roadmap, nil, prs, state)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got.HasWork || len(got.Unmergeable) != 1 {
+		t.Errorf("work = %+v, want has_work false and the branch listed as unmergeable", got)
+	}
+}
+
 // Phase 40 step 14b: the snapshot also names each listed branch's pull request
 // number, in the shape reconcile's sense reads, so a pass sent to repair the
 // branch posts its diagnosis there.

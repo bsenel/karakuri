@@ -23,6 +23,7 @@ var auditKinds = []string{
 	"baseline", "target", "measurement", "run_end", "plan", "refusal",
 	"supersession", "quota_deferral", "already_delivered",
 	"delegation_credential_issued",
+	"set_aside",
 }
 
 // wrapList joins words with commas, breaking a line before it passes width.

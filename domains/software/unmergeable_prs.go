@@ -150,6 +150,8 @@ func unmergeablePRsRule(rest string) objective.Constraint {
 		ID: "unmergeable-prs",
 		Description: "The git observation's unmergeable_prs lists open pull requests that cannot be merged as they stand, each with its branch, its stream and the reason. " +
 			"The plan repairs each one of this stream first, before any other work, including the branches in branches_without_pr: " +
+			"the exception is that a pull request the pass is told is set aside is not repaired until it is taken up again. " +
+			"Otherwise, " +
 			"for a pull request that conflicts with main, one software.act.write_code action with params.branch set to the listed branch whose task is to merge main into the branch keeping both sides, " +
 			"never rebase and never force-push, rerun the tests of what the merge touched, and push the merge commit to that branch; the pull request itself is left for a human to merge. " +
 			rest +

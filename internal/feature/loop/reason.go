@@ -1,11 +1,13 @@
 package loop
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -160,6 +162,7 @@ func stepReason(ctx context.Context, sc *stepContext, ws loop.WorldState) plan {
 			buildResumeNotice(sc) +
 			buildHeldNotice(sc) +
 			buildUnblockNotice(sc) +
+			SetAsideNotice(sc.setAside) +
 			buildObservationLines(ws) +
 			catalog,
 	}
@@ -715,6 +718,36 @@ func buildUnblockNotice(sc *stepContext) string {
 		}
 	}
 	b.WriteString("\n")
+	return b.String()
+}
+
+// SetAsideNotice tells the planner which blockers are set aside and not to plan
+// their repair (Phase 40 step 14d), one line per subject in a fixed order. The
+// loop decides nothing from the list. Empty with nothing set aside, so the
+// ordinary prompt is byte-identical.
+func SetAsideNotice(aside []loop.SetAside) string {
+	if len(aside) == 0 {
+		return ""
+	}
+	sorted := slices.Clone(aside)
+	slices.SortFunc(sorted, func(a, b loop.SetAside) int {
+		return cmp.Or(cmp.Compare(a.Subject, b.Subject), cmp.Compare(a.Kind, b.Kind))
+	})
+	var b strings.Builder
+	b.WriteString("Set aside and handed over after the declared attempts:\n")
+	for i := 0; i < len(sorted); {
+		subject, since := sorted[i].Subject, sorted[i].At
+		var kinds []string
+		for ; i < len(sorted) && sorted[i].Subject == subject; i++ {
+			kinds = append(kinds, sorted[i].Kind)
+			if sorted[i].At.Before(since) {
+				since = sorted[i].At
+			}
+		}
+		fmt.Fprintf(&b, "  - %s (%s), since %s\n", subject, strings.Join(kinds, ", "), since.UTC().Format(time.RFC3339))
+	}
+	b.WriteString("Plan no action to repair any of them: for this subject only, that takes the place of any rule " +
+		"that says to repair it first. Go on with the next independent item. No limit, test, check or review is lifted.\n\n")
 	return b.String()
 }
 

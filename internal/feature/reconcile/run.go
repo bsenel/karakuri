@@ -385,6 +385,7 @@ func (s *Service) reconcileNow(
 		AutonomyRung: level,
 		Resume:       s.resumeBrief(ctx, obj),
 		Unblock:      brief,
+		SetAside:     setAsideBrief(st.Blockers),
 		Held:         s.heldBrief(ctx, obj),
 	})
 	if p, stopped := stoppedBy(ctx); stopped {
@@ -482,7 +483,7 @@ func (s *Service) reconcileNow(
 	answered.Unmergeable = s.answeredRefs(ctx, obj, fp.Unmergeable)
 	cleared := s.noteBlockers(st, outcome, final, &answered)
 	limit, window := blockerLimits(tmpl)
-	noteRecurrence(st, cleared, window, outcome.EndedAt)
+	handed := noteRecurrence(st, cleared, window, outcome.EndedAt)
 	if attempted := s.noteAttempt(ctx, st, outcome, final, brief); attempted != nil {
 		b := *attempted
 		// A failed diagnose-and-fix pass counts toward the blocker's attempts
@@ -495,14 +496,25 @@ func (s *Service) reconcileNow(
 			outcome.Error = ""
 		}
 		if b.Attempts >= limit {
-			handOverSpent(st, b, outcome.EndedAt)
+			handed = handOverSpent(st, b, outcome.EndedAt) || handed
 			if !st.Paused {
-				s.stopOnBlocker(ctx, st, obj, b)
+				if namesOneItem(b.Kind) && mayHaveOtherWork(tmpl, fp) {
+					s.setAside(ctx, st, obj, attempted)
+				} else {
+					s.stopOnBlocker(ctx, st, obj, b)
+				}
 			}
 		}
 	}
+	if !escalated && outcome.Deferred == "" && !st.Paused {
+		s.stopOnSetAside(ctx, st, obj, tmpl, fp, outcome.EndedAt)
+	}
 	s.keepConfirmedRemedy(ctx, st, def.ID, brief, final.Remedy)
-	return s.finish(ctx, st, obj, cadence, outcome, &fp)
+	err = s.finish(ctx, st, obj, cadence, outcome, &fp)
+	if err == nil && handed {
+		s.wakeHandoverTakers(ctx, obj)
+	}
+	return err
 }
 
 // resumeBrief is what the pass after a cut-off one is given (Phase 40 step
@@ -848,16 +860,19 @@ func (s *Service) settleActiveLoop(ctx context.Context, st *reconcile.State, obj
 	converged = metRequired(ls)
 	tmpl, _ := featureloop.FindTemplate(s.domReg, obj.TemplateID)
 	_, window := blockerLimits(tmpl)
-	noteRecurrence(st, clearMetCriteria(st, ls.Criteria, converged, now), window, now)
+	handed := noteRecurrence(st, clearMetCriteria(st, ls.Criteria, converged, now), window, now)
 
 	if converged {
 		st.LastConvergedAt = &now
 		st.ScoreStreak = 0
 		s.applyCleanRun(ctx, st, obj, decl, ls.LoopID, ls.ReadThirdParty)
 		_ = s.store.UpdateObjectiveStatus(ctx, obj.ID, objective.StatusConverged)
-		return true, true, false, s.store.SaveReconcileState(ctx, *st)
 	}
-	return true, false, false, s.store.SaveReconcileState(ctx, *st)
+	err = s.store.SaveReconcileState(ctx, *st)
+	if err == nil && handed {
+		s.wakeHandoverTakers(ctx, obj)
+	}
+	return true, converged, false, err
 }
 
 // recordEscalatedEnd writes how a loop ended onto the row of the pass that
