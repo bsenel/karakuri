@@ -392,6 +392,15 @@ func TestHandedEvidenceCountsTheRowsAnAttemptNames(t *testing.T) {
 	}
 }
 
+// A named row that cannot be read is not one that is not there.
+func TestHandedEvidenceThatCannotReadANamedRowIsBlind(t *testing.T) {
+	s, env := evidenceEnv(t, nil, handing("obj-a", "twin-1", reconcile.BlockerVerifyFailed, "te-verify"))
+	s.err = errors.New("database is locked")
+	if _, err := env.Observe(context.Background(), environment.ObservationQuery{}); !errors.Is(err, s.err) {
+		t.Errorf("observe error = %v, want the read's", err)
+	}
+}
+
 // Blind, not quiet (AGENTS.md rule 10).
 func TestHandedEvidenceThatCannotBeReadLeavesTheObservationBlind(t *testing.T) {
 	s, env := evidenceEnv(t, nil, handing("obj-review", "twin-1", reconcile.BlockerPlanRefused))
