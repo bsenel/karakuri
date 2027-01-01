@@ -103,6 +103,50 @@ describe('AuditEventPage', () => {
     expect(screen.queryByText('failed')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['approval', 'Approved by'],
+    ['rejection', 'Rejected by'],
+    ['modification', 'Modified by'],
+    ['stop', 'Decided by'],
+  ])('says what the approver of a %s row did', async (kind, label) => {
+    get.mockResolvedValue({ ...auditEvent, kind, approver: 'alice' });
+
+    renderPage();
+    const details = await screen.findByRole('region', { name: 'Audit event details' });
+    expect(details).toHaveTextContent(`${label}alice`);
+  });
+
+  it('does not say that one modification too many was a rejection by that person', async () => {
+    get.mockResolvedValue({
+      ...auditEvent,
+      kind: 'rejection',
+      escalation_reason: 'modify_loop_exceeded',
+      approver: 'alice',
+    });
+
+    renderPage();
+    const details = await screen.findByRole('region', { name: 'Audit event details' });
+    expect(details).toHaveTextContent('Modified byalice');
+    expect(details).not.toHaveTextContent('Rejected by');
+  });
+
+  it('says that a row escalated when it records an escalation', async () => {
+    get.mockResolvedValue({ ...auditEvent, kind: 'escalation', escalation_reason: 'low_confidence' });
+
+    renderPage();
+    const details = await screen.findByRole('region', { name: 'Audit event details' });
+    expect(details).toHaveTextContent('Escalated becauselow_confidence');
+  });
+
+  it('does not say that any other row with a reason escalated', async () => {
+    get.mockResolvedValue({ ...auditEvent, kind: 'stop', escalation_reason: 'owner asked' });
+
+    renderPage();
+    const details = await screen.findByRole('region', { name: 'Audit event details' });
+    expect(details).toHaveTextContent('Reasonowner asked');
+    expect(details).not.toHaveTextContent('Escalated because');
+  });
+
   it('names the region that holds the event details',async () => {
     get.mockResolvedValue(auditEvent);
 

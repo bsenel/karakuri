@@ -82,6 +82,10 @@ function AuditEvent() {
 
   // The sweep closed a quota question: nothing was escalated or approved.
   const lapsed = e.escalation_reason === 'quota_question_expired';
+  // Refusals, stops, promotions and the rest carry a reason but escalated nothing.
+  const reasonLabel = lapsed
+    ? 'Closed because'
+    : e.kind === 'escalation' ? 'Escalated because' : 'Reason';
 
   return (
     <>
@@ -116,9 +120,9 @@ function AuditEvent() {
             <Field label="Confidence">{e.confidence.toFixed(2)}</Field>
           )}
           {e.escalation_reason && (
-            <Field label={lapsed ? 'Closed because' : 'Escalated because'}>{e.escalation_reason}</Field>
+            <Field label={reasonLabel}>{e.escalation_reason}</Field>
           )}
-          {e.approver && <Field label={lapsed ? 'Closed by' : 'Approved by'}>{e.approver}</Field>}
+          {e.approver && <Field label={lapsed ? 'Closed by' : approverLabel(e)}>{e.approver}</Field>}
         </dl>
       </section>
 
@@ -138,6 +142,20 @@ function AuditEvent() {
       </p>
     </>
   );
+}
+
+// Who the row names, in the words of what they did.
+function approverLabel(e: AuditEvent): string {
+  // The run ends as a rejection when one modification too many arrives; the
+  // person it names asked for a change, and did not reject.
+  if (e.escalation_reason === 'modify_loop_exceeded') return 'Modified by';
+  switch (e.kind) {
+    case 'approval': return 'Approved by';
+    case 'rejection': return 'Rejected by';
+    case 'modification': return 'Modified by';
+    // A stop names who stopped, already_delivered who answered.
+    default: return 'Decided by';
+  }
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
