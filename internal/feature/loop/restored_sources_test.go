@@ -136,7 +136,7 @@ func TestRestoredLoopLaterRowsStateSourcesOnlyWhenTheyAreKnown(t *testing.T) {
 		want                   string // "" when the key is left out
 	}{
 		{"read before the restart", true, false, ""},
-		{"never read", false, false, "null"},
+		{"never read", false, false, "[]"},
 		{"read after the restart", false, true, `["test.env.ok"]`},
 	}
 	for _, row := range rows {

@@ -482,6 +482,10 @@ func TestApprovedRecheckRefusalStatesSourcesOnlyWhenTheyAreKnown(t *testing.T) {
 			if stated != path.stated {
 				t.Errorf("third_party_sources stated = %v (%s), want %v", stated, sources, path.stated)
 			}
+			// These runs read nothing outside: a stated list is empty, not null.
+			if stated && string(sources) != "[]" {
+				t.Errorf("third_party_sources = %s, want []", sources)
+			}
 		})
 	}
 }

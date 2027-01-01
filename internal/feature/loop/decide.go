@@ -110,7 +110,8 @@ func (sc *stepContext) policyInputs(p plan) ([]environment.Action, []string, cor
 // stateSources puts the third-party sources read into an audit row's payload,
 // where this process knows them. A restored loop remembers that it read outside
 // text but not from where, so its row leaves the key out rather than state an
-// empty list, which says nothing outside was read.
+// empty list, which says nothing outside was read. That list is written as [],
+// never null: rows already stored with null do not say which of the two it was.
 func (sc *stepContext) stateSources(payload map[string]any) {
 	sc.state.mu.RLock()
 	readThirdParty := sc.state.readThirdParty
@@ -118,7 +119,7 @@ func (sc *stepContext) stateSources(payload map[string]any) {
 	if readThirdParty && len(sc.evidence.ThirdParty) == 0 {
 		return
 	}
-	payload["third_party_sources"] = sc.evidence.ThirdParty
+	payload["third_party_sources"] = append([]string{}, sc.evidence.ThirdParty...)
 }
 
 // refusePlan records that the bounds refused p, with one audit row, and marks

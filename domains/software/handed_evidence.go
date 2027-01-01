@@ -138,7 +138,8 @@ func auditReason(row storage.ToolEvent) string {
 
 // ownText reports that a row says its text is the deployment's own: its
 // payload lists the third-party sources read, and lists none. A row that does
-// not say is not taken to be.
+// not say is not taken to be, and null does not say: rows were stored with null
+// both by runs that read nothing outside and by restored ones that had.
 func ownText(row storage.ToolEvent) bool {
 	var payload map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(row.PayloadJSON), &payload); err != nil {
@@ -149,7 +150,8 @@ func ownText(row storage.ToolEvent) bool {
 		return false
 	}
 	var sources []string
-	return json.Unmarshal(raw, &sources) == nil && len(sources) == 0
+	// A null leaves the slice nil; [] makes it empty and not nil.
+	return json.Unmarshal(raw, &sources) == nil && sources != nil && len(sources) == 0
 }
 
 // cutReason keeps at most handedEvidenceReasonBytes of a reason, whole runes.
