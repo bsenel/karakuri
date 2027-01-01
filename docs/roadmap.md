@@ -8066,6 +8066,17 @@ of steps 2 to 4 is inferred; the numbers from 1a and 1b may change it.
   unknown.
   *Acceptance:* a test feeds the captured final event to the parser and gets
   one record; an event without usage gives a record marked unknown.
+
+  **Shipped (1b)** (pull request #390). One record per coding agent run that a
+  pack's answer carries back, failed runs included, in the same `model_calls`
+  table with kind `coding agent`: adapter, requested model, prompt bytes and
+  the four token counts. Only the `claude` adapter reads counts; the other
+  adapters' records, and a run cut before its final event, have them unknown.
+  *Not known:* a run the gateway times out on leaves **no record at all**, not
+  even one with unknown counts (recording it needs a change in the gateway), so
+  the coding agent's share is then too low and the decision below has to read it
+  that way. Whether the CLI's usage includes the calls of subagents is not
+  shown. No record was read on a running deployment.
 - **Decision.** Steps 2 and 3 are both held until 1a and 1b have run for at
   least one full week, so that the weekly stream is in the numbers. The **idle
   share** is:
