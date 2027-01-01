@@ -2374,7 +2374,8 @@ paths:
         with a reason: among others, when the window holds coding agent runs
         and none of them reported the type. A pruned audit log
         (audit.retention.days) loses the record of old actions, so a window
-        older than that overstates the share.
+        older than that overstates the share. So does a plan whose audit row
+        failed to be written: its pass looks idle though it acted.
       x-karakuri-permission: cost:read
       parameters:
       - name: since

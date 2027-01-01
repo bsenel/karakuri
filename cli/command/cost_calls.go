@@ -101,7 +101,8 @@ refused, or that failed before acting, counts as idle. A blocker hand-over is
 not read, as none is stored against a pass. A type has no share when the window
 holds coding agent runs and none of them reported it. An audit log that is
 pruned (audit.retention.days, never by default) loses the record of old
-actions, so a window older than that overstates the share.
+actions, so a window older than that overstates the share. So does a plan
+whose audit row failed to be written: its pass looks idle though it acted.
 
 Only calls of objectives of twins you may see are counted.`,
 		Example: `  krk cost calls

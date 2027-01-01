@@ -2,9 +2,11 @@ package storage_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,6 +44,21 @@ func planRow(loop, actions string, at time.Time) storage.ToolEvent {
 }
 
 const oneAction = `[{"capability":"send_message","params":{}}]`
+
+// nulPlanRow is a plan with one action whose reasoning holds a NUL.
+func nulPlanRow(t *testing.T, loop string) storage.ToolEvent {
+	t.Helper()
+	reasoning, err := json.Marshal("before\x00after")
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	row := planRow(loop, oneAction, sumsAt)
+	row.PayloadJSON = strings.Replace(row.PayloadJSON, `"r"`, string(reasoning), 1)
+	if !strings.Contains(row.PayloadJSON, `\u0000`) {
+		t.Fatalf("payload holds no escaped NUL: %s", row.PayloadJSON)
+	}
+	return row
+}
 
 func idleStore(t *testing.T, r idleRecords) *storage.GORMStorage {
 	t.Helper()
@@ -101,6 +118,9 @@ func TestIdleModelCallsAreThoseOfPassesThatDidAndFiledNothing(t *testing.T) {
 			plans: []storage.ToolEvent{planRow("subject", `null`, sumsAt)}, idle: true},
 		{name: "a pass with one action", subject: subject, passes: passed,
 			plans: []storage.ToolEvent{planRow("subject", oneAction, sumsAt)}},
+		// json.Marshal writes a NUL in the reasoning as the escape \u0000.
+		{name: "a plan with a NUL in its reasoning", subject: subject, passes: passed,
+			plans: []storage.ToolEvent{nulPlanRow(t, "subject")}},
 		{name: "an empty plan and then one with an action", subject: subject, passes: passed,
 			plans: []storage.ToolEvent{planRow("subject", `[]`, sumsAt), planRow("subject", oneAction, sumsAt)}},
 		// The window bounds the calls, not the evidence about their pass.

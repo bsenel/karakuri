@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/bsenel/karakuri/auth"
 	karakuriauth "github.com/bsenel/karakuri/internal/auth"
@@ -32,6 +33,11 @@ func (h *ModelCallHandler) Sums(w http.ResponseWriter, r *http.Request) {
 	if filter.Until, err = parseOptionalTime(query.Get("until")); err != nil {
 		authError(w, http.StatusBadRequest, "bad_request", "until: "+err.Error())
 		return
+	}
+	// The two sums are separate reads: one fixed end keeps a call recorded
+	// between them out of both.
+	if filter.Until.IsZero() {
+		filter.Until = time.Now()
 	}
 	principal, _ := auth.PrincipalFromContext(r.Context())
 	if filter.ObjectiveIDs, err = h.visibleObjectives(r.Context(), principal.ID); err != nil {

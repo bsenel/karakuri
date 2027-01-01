@@ -108,12 +108,16 @@ func (s *GORMStorage) SumModelCalls(ctx context.Context, f coreagent.ModelCallFi
 // The loops with a plan that reached its first action. The loop id and the
 // actions are only in the plan row's payload, and SQLite and PostgreSQL read
 // JSON differently. Neither answers NULL, which would empty a NOT IN.
+//
+// PostgreSQL can refuse to read a document that escapes a NUL, which a plan's
+// text may hold, so that escape is replaced first. The replacement is as long,
+// so the document stays valid where the six characters follow a backslash.
 const (
 	actedLoopsSQLite = `SELECT COALESCE(json_extract(payload_json, '$.loop_id'), '') FROM tool_events
 		WHERE kind = ? AND json_array_length(payload_json, '$.actions') > 0`
-	actedLoopsPostgres = `SELECT COALESCE(payload_json::json ->> 'loop_id', '') FROM tool_events
-		WHERE kind = ? AND CASE WHEN json_typeof(payload_json::json -> 'actions') = 'array'
-			THEN json_array_length(payload_json::json -> 'actions') ELSE 0 END > 0`
+	actedLoopsPostgres = `SELECT COALESCE(replace(payload_json, '\u0000', '\ufffd')::json ->> 'loop_id', '') FROM tool_events
+		WHERE kind = ? AND CASE WHEN json_typeof(replace(payload_json, '\u0000', '\ufffd')::json -> 'actions') = 'array'
+			THEN json_array_length(replace(payload_json, '\u0000', '\ufffd')::json -> 'actions') ELSE 0 END > 0`
 )
 
 // SumIdleModelCalls adds up, under the filter of SumModelCalls, the calls of

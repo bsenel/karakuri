@@ -18,11 +18,15 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"strconv"
 	"testing"
 	"time"
 
+	coreagent "github.com/bsenel/karakuri/internal/core/agent"
+	"github.com/bsenel/karakuri/internal/core/objective"
+	"github.com/bsenel/karakuri/internal/core/reconcile"
 	"github.com/bsenel/karakuri/internal/core/twin"
 	"github.com/bsenel/karakuri/internal/feature/migrate"
 	platformdb "github.com/bsenel/karakuri/internal/platform/db"
@@ -96,6 +100,56 @@ func TestPgVectorBackendInit(t *testing.T) {
 	}
 	if _, err := platmem.NewSemanticMemoryPgVector(context.Background(), db, 1536); err != nil {
 		t.Fatalf("pgvector init: %v (pgvector extension may not be installed on the test database)", err)
+	}
+}
+
+// TestPostgresIdleSumReadsAPlanHoldingANUL holds the idle sum to a plan row
+// PostgreSQL's json operators could refuse to read: a NUL in the reasoning,
+// beside a literal backslash followed by u0000 (Phase 54, Decision).
+func TestPostgresIdleSumReadsAPlanHoldingANUL(t *testing.T) {
+	dsn := pgDSN(t)
+	db, err := platformdb.Open("postgres", dsn)
+	if err != nil {
+		t.Fatalf("open postgres: %v", err)
+	}
+	if err := platformdb.RunMigrations(db, dsn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	store := storage.NewGORMStorage(db)
+	ctx := context.Background()
+
+	id := "pg-idle-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	now := time.Now()
+	payload, err := json.Marshal(map[string]any{
+		"loop_id": id, "reasoning": "a NUL \x00 and the text \\u0000",
+		"actions": []map[string]any{{"capability": "send_message"}},
+	})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if err := store.RecordModelCall(ctx, coreagent.ModelCallRecord{
+		Call:     coreagent.Call{Kind: coreagent.CallPlan, ObjectiveID: id, LoopID: id},
+		Provider: "claude", At: now,
+	}); err != nil {
+		t.Fatalf("record call: %v", err)
+	}
+	if err := store.SaveReconcileOutcome(ctx, reconcile.Outcome{
+		ID: id, LoopID: id, ObjectiveID: objective.ObjectiveID(id), Trigger: "schedule", StartedAt: now, EndedAt: now,
+	}); err != nil {
+		t.Fatalf("record pass: %v", err)
+	}
+	if err := store.SaveToolEvent(ctx, storage.ToolEvent{
+		ID: id, ObjectiveID: id, Kind: storage.ToolEventPlan, PayloadJSON: string(payload), CreatedAt: now,
+	}); err != nil {
+		t.Fatalf("record plan: %v", err)
+	}
+
+	got, err := store.SumIdleModelCalls(ctx, coreagent.ModelCallFilter{ObjectiveID: id})
+	if err != nil {
+		t.Fatalf("sum idle: %v", err)
+	}
+	if got.Calls != 0 {
+		t.Errorf("idle calls = %d, want 0: the pass acted", got.Calls)
 	}
 }
 
