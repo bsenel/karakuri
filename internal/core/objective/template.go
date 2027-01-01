@@ -39,6 +39,9 @@ type Template struct {
 	// environments that report other streams' work, so only this one counts.
 	// Empty means the stream cannot tell, and stops on a spent blocker.
 	WorkEnvironment string `json:"work_environment,omitempty"`
+	// TakesHandovers says that streams built from this template file what
+	// other streams hand over (Phase 40 step 14d).
+	TakesHandovers bool `json:"takes_handovers,omitempty"`
 }
 
 // The defaults of a template that declares no blocker limits (Phase 40 step

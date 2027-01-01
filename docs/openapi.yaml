@@ -7445,6 +7445,9 @@ components:
             type: object
           nullable: true
           type: array
+        takes_handovers:
+          description: Streams built from this template file what other streams hand over (Phase 40 step 14d).
+          type: boolean
         title:
           type: string
         work_environment:
