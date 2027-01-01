@@ -79,15 +79,16 @@ func TestDeliveryWorkReportOnlyListsTheBranchesThatFailOnlyWithMain(t *testing.T
 
 // A branch for which it is not known whether main fails too is named apart, so
 // that a mark it already has is kept (AGENTS.md rule 10): main cannot be read,
-// or main's job of a failed check is still running.
+// or main has not settled a failed check.
 func TestDeliveryWorkNamesTheBranchesForWhichMainIsNotKnown(t *testing.T) {
 	unreadable := reportOnlyForge("failure")
 	unreadable.mainChecksErr = versioncontrol.ErrUnsupported
-	// zz-build is running on main; mainCheck fails there.
-	oneRunning := newMainForge(mainRun(1, mainCheck, mainSHA, "failure"), mainRun(2, "zz-build", mainSHA, ""))
+	// zz-build is running on main; mainCheck fails and ownCheck passed there.
+	oneRunning := newMainForge(mainRun(1, mainCheck, mainSHA, "failure"), mainRun(2, "zz-build", mainSHA, ""),
+		mainRun(3, ownCheck, mainSHA, "success"))
 	oneRunning.addPR(1, defectBranch, map[string]string{mainCheck: "failure", "zz-build": "failure"})
 	oneRunning.addPR(2, defectBranch2, map[string]string{mainCheck: "failure"})
-	// A check of the branch's own that main does not run settles it.
+	// A check of the branch's own, as it passed on main, settles it.
 	oneRunning.addPR(3, deliveryBranch1, map[string]string{"zz-build": "failure", ownCheck: "failure"})
 
 	// Every delivery branch with a failed check; the conflicting one is not.
@@ -108,6 +109,68 @@ func TestDeliveryWorkNamesTheBranchesForWhichMainIsNotKnown(t *testing.T) {
 				t.Errorf("state[unmergeable_report_only_unknown] = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// A failed check is known only by a settled result at main's head: a run that
+// passed or failed, or no run once every run there has finished, which leaves
+// the check the branch's own.
+func TestDeliveryWorkMainIsNotKnownUntilTheCheckIsSettledThere(t *testing.T) {
+	other := func(conclusion string) versioncontrol.CheckRun {
+		return mainRun(2, "another", mainSHA, conclusion)
+	}
+	check := func(conclusion string) versioncontrol.CheckRun {
+		return mainRun(1, mainCheck, mainSHA, conclusion)
+	}
+	for name, tc := range map[string]struct {
+		main             []versioncontrol.CheckRun
+		unknown, onMains bool
+	}{
+		"absent, another run unfinished": {main: []versioncontrol.CheckRun{other("")}, unknown: true},
+		"absent, no run listed":          {unknown: true},
+		"cancelled":                      {main: []versioncontrol.CheckRun{check("cancelled")}, unknown: true},
+		"awaiting approval":              {main: []versioncontrol.CheckRun{check("action_required")}, unknown: true},
+		// Skipped is what a job reads when the job it needs failed.
+		"skipped":                    {main: []versioncontrol.CheckRun{check("skipped")}, unknown: true},
+		"still running":              {main: []versioncontrol.CheckRun{check("")}, unknown: true},
+		"absent, every run finished": {main: []versioncontrol.CheckRun{other("failure")}},
+		"passed":                     {main: []versioncontrol.CheckRun{check("success"), other("")}},
+		"neutral":                    {main: []versioncontrol.CheckRun{check("neutral")}},
+		"failed":                     {main: []versioncontrol.CheckRun{check("failure"), other("")}, onMains: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			forge := newMainForge(tc.main...)
+			forge.addPR(1, defectBranch, map[string]string{mainCheck: "failure"})
+
+			_, state := reportOnlySnapshot(t, forge)
+
+			var want, wantOnMains []string
+			if tc.unknown {
+				want = []string{defectBranch}
+			}
+			if tc.onMains {
+				wantOnMains = []string{defectBranch}
+			}
+			if got, _ := state["unmergeable_report_only_unknown"].([]string); !slices.Equal(got, want) {
+				t.Errorf("state[unmergeable_report_only_unknown] = %v, want %v", got, want)
+			}
+			if got, _ := state["unmergeable_report_only"].([]string); !slices.Equal(got, wantOnMains) {
+				t.Errorf("state[unmergeable_report_only] = %v, want %v", got, wantOnMains)
+			}
+		})
+	}
+}
+
+// One failed check settled as the branch's own keeps the pull request the
+// branch's to repair, whatever main has yet to say of the other.
+func TestDeliveryWorkMainIsKnownWithOneCheckOfTheBranchsOwn(t *testing.T) {
+	forge := newMainForge(mainRun(1, ownCheck, mainSHA, "success"), mainRun(2, mainCheck, mainSHA, "cancelled"))
+	forge.addPR(1, defectBranch, map[string]string{mainCheck: "failure", ownCheck: "failure"})
+
+	_, state := reportOnlySnapshot(t, forge)
+
+	if got, _ := state["unmergeable_report_only_unknown"].([]string); len(got) != 0 {
+		t.Errorf("state[unmergeable_report_only_unknown] = %v, want none", got)
 	}
 }
 
