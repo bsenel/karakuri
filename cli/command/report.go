@@ -102,6 +102,15 @@ func reportCreateCmd() *cobra.Command {
 			default:
 				return fmt.Errorf("invalid --channel %q: use messaging, email, projectmgmt or versioncontrol, e.g. --channel email", channel)
 			}
+			schedules := 0
+			for _, given := range []string{every, cronExpr, dailyAt} {
+				if given != "" {
+					schedules++
+				}
+			}
+			if schedules != 1 {
+				return fmt.Errorf("give exactly one of --every, --cron and --daily-at, e.g. --daily-at 08:00")
+			}
 			// An empty window means since the last digest was sent.
 			if window != "" {
 				if err := checkDigestWindow(window); err != nil {
