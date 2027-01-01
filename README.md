@@ -385,6 +385,7 @@ krk quota requests approve <request-id> [--note "..."]
 krk quota requests reject <request-id> --note "..."
 krk cost report [--since 720h] [--twin <id>] [--org <name> --team <name>] \
                 [--provider <p>] [--group-by day,provider,model,label] [--limit N]
+krk cost calls [--since 24h] [--until <RFC3339>] [--objective <id>]   # model calls summed by kind
 
 # Audit log (Phase 13) — Phase 31 adds filters by what produced the decision
 krk audit [--kind execute|escalation|approval] [--objective <id>] \
