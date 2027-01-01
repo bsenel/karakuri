@@ -4,11 +4,28 @@ import { api } from '@/api/client';
 import { describe } from '@/api/useApi';
 import type { Objective, ObjectiveTemplate, Twin } from '@/api/types';
 
+// Reads one of the create form's choice lists. It fails on its own: a person
+// who may not list twins can still read and create objectives.
+async function readChoice<T>(
+  path: string,
+  keep: (items: T[]) => void,
+  report: (why: string | null) => void,
+) {
+  try {
+    keep((await api.get<T[]>(path)) ?? []);
+    report(null);
+  } catch (e) {
+    report(describe(e));
+  }
+}
+
 export function ObjectivesPage() {
   const [items, setItems] = useState<Objective[]>([]);
   const [templates, setTemplates] = useState<ObjectiveTemplate[]>([]);
   const [twins, setTwins] = useState<Twin[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [templatesErr, setTemplatesErr] = useState<string | null>(null);
+  const [twinsErr, setTwinsErr] = useState<string | null>(null);
   // Whether the list has been read at least once. `err` alone cannot say:
   // a failed create sets it too, and the list is still known then.
   const [loaded, setLoaded] = useState(false);
@@ -32,15 +49,11 @@ export function ObjectivesPage() {
   const [maxIterRefused, setMaxIterRefused] = useState(false);
 
   const load = async () => {
+    const list = api.get<Objective[]>('/objectives');
+    void readChoice('/objectives/templates', setTemplates, setTemplatesErr);
+    void readChoice('/twins', setTwins, setTwinsErr);
     try {
-      const [obj, tpl, tw] = await Promise.all([
-        api.get<Objective[]>('/objectives'),
-        api.get<ObjectiveTemplate[]>('/objectives/templates'),
-        api.get<Twin[]>('/twins'),
-      ]);
-      setItems(obj ?? []);
-      setTemplates(tpl ?? []);
-      setTwins(tw ?? []);
+      setItems((await list) ?? []);
       setErr(null);
       setLoaded(true);
     } catch (e) {
@@ -158,6 +171,14 @@ export function ObjectivesPage() {
               {creating ? 'Creating…' : 'Create'}
             </button>
           </div>
+          {/* Held back until the list is read: if that failed too, its alert
+              and Retry are the thing to act on. */}
+          {loaded && templatesErr && (
+            <p className="muted small" role="status">Could not load templates: {templatesErr}</p>
+          )}
+          {loaded && twinsErr && (
+            <p className="muted small" role="status">Could not load twins: {twinsErr}</p>
+          )}
           {created && <p className="muted small" role="status">Created objective “{created}”.</p>}
         </form>
       </div>
