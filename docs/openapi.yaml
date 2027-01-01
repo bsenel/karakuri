@@ -6440,6 +6440,9 @@ components:
           type: string
         expression:
           type: string
+        from_template:
+          description: True when the objective took this constraint from its template at creation, so the planner is to be shown the template's current text for it.
+          type: boolean
         hard:
           type: boolean
         id:

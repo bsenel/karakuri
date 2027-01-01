@@ -43,6 +43,8 @@ type CreateRequest struct {
 	// criterion's ID may tighten it, never loosen it. Each is checked against
 	// the verifier it names, and a refusal is a *ValidationError.
 	SuccessCriteria []objective.Criterion
+	// Constraints are the caller's own (EB-026). Create does not read them yet.
+	Constraints []objective.Constraint
 }
 
 // Verifiers is how create looks up the verifier a criterion names and the

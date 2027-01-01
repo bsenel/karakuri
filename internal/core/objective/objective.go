@@ -651,4 +651,7 @@ type Constraint struct {
 	Description string `json:"description"`
 	Hard        bool   `json:"hard"`
 	Expression  string `json:"expression,omitempty"`
+	// FromTemplate marks a constraint that creation took from the objective's
+	// template, which is what tells a copy from a person's own text (EB-026).
+	FromTemplate bool `json:"from_template,omitempty"`
 }
