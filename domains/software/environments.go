@@ -105,15 +105,15 @@ func softwareEnvironmentFactories(toolsFor func(environment.BuildContext) tenant
 			// fingerprints. It reads main's roadmap from the forge; a read
 			// that fails leaves it blind (an empty SHA) rather than
 			// reporting no work.
-			EnvID:       "software.env.delivery_work",
+			EnvID:       deliveryWorkEnvID,
 			Domain:      "software",
 			Description: "Whether delivery has work: Planned items on main, branches and review comments",
 			Build: func(ctx environment.BuildContext) (environment.Environment, error) {
 				vc, err := vcFor(ctx)
 				if err != nil {
-					return &blindTenantEnv{id: "software.env.delivery_work", err: err}, nil
+					return &blindTenantEnv{id: deliveryWorkEnvID, err: err}, nil
 				}
-				return NewDeliveryWorkEnvironment("software.env.delivery_work", vc, readMainRoadmap(vc), ownAuthors, nil), nil
+				return NewDeliveryWorkEnvironment(deliveryWorkEnvID, vc, readMainRoadmap(vc), ownAuthors, nil), nil
 			},
 		},
 		{
@@ -614,7 +614,7 @@ func (e *gitEnv) Act(ctx context.Context, a environment.Action) (environment.Act
 			// list: "no commits this week" and "no repository" are different
 			// facts, and noopAct would report the first.
 			return environment.ActionResult{Success: false,
-				Error: fmt.Sprintf("%s: no version control instance is bound", a.CapabilityID)}, nil
+				Error: fmt.Sprintf("%s: %s", a.CapabilityID, noForgeReason(adapter))}, nil
 		}
 		return noopAct(a), nil
 	}

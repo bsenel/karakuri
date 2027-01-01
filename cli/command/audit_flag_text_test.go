@@ -11,7 +11,9 @@ func TestAuditHelpListsEveryKind(t *testing.T) {
 	for _, kind := range []string{"execute", "escalation", "approval", "modification", "rejection",
 		"authz_denied", "promotion", "demotion", "stop", "baseline", "target", "measurement",
 		"run_end", "plan", "refusal", "supersession", "quota_deferral",
-		"already_delivered"} {
+		"already_delivered",
+		"set_aside",
+	} {
 		if !strings.Contains(flag, kind) || !strings.Contains(cmd.Long, kind) {
 			t.Errorf("audit help does not list kind %q", kind)
 		}

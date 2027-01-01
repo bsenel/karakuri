@@ -290,8 +290,8 @@ type State struct {
 	Sustain []CriterionSustain `json:"sustain,omitempty"`
 
 	// Blockers are what the stream is stuck on now, counted per (kind,
-	// subject) across passes (Phase 40 step 14a). Detection only: nothing
-	// reads them to decide whether a pass runs.
+	// subject) across passes (Phase 40 step 14a). One whose attempts are spent
+	// pauses the stream or is set aside (steps 14c and 14d).
 	Blockers []Blocker `json:"blockers,omitempty"`
 	// Handovers are the blockers handed to the engineering backlog, one per
 	// kind (Phase 40 step 14c).

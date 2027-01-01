@@ -7335,7 +7335,7 @@ components:
           nullable: true
           type: array
         blocker_attempts:
-          description: How many failed diagnose-and-fix passes on the same blocker before the stream stops and hands it to the backlog (Phase 40 step 14c). Absent means 3.
+          description: How many failed diagnose-and-fix passes on the same blocker before the stream hands it to the backlog (Phase 40 step 14c) and then stops, or sets it aside where work_environment says there may be other work (step 14d). Absent means 3.
           type: integer
         blocker_recurrence_window:
           description: The Go duration inside which a blocker cleared for the second time on the same subject (any subject for pushed_refs_violation) is handed to the backlog (Phase 40 step 14c). Absent means 168h.
@@ -7445,7 +7445,13 @@ components:
             type: object
           nullable: true
           type: array
+        takes_handovers:
+          description: Streams built from this template file what other streams hand over (Phase 40 step 14d).
+          type: boolean
         title:
+          type: string
+        work_environment:
+          description: The ID of the environment whose has_work says whether this stream has other work (Phase 40 step 14d). Absent means the stream stops on a spent blocker.
           type: string
       type: object
     PausedObjective:
@@ -7804,7 +7810,7 @@ components:
         autonomy:
           type: string
         blockers:
-          description: What the stream is stuck on, counted per kind and subject across passes (Phase 40 step 14a). Detection only; nothing reads it to decide whether a pass runs. Absent when none.
+          description: What the stream is stuck on, counted per kind and subject across passes (Phase 40 step 14a). One whose attempts are spent pauses the stream (step 14c), except that an unmergeable_pr or pushed_refs_violation one may be set aside instead (step 14d). Absent when none.
           items:
             additionalProperties: false
             properties:
@@ -7821,6 +7827,11 @@ components:
                 type: string
               last_seen:
                 format: date-time
+                type: string
+              set_aside_at:
+                description: When the blocker was set aside, its attempts spent and handed over, and the stream went on with other work (Phase 40 step 14d). Absent when it is not set aside.
+                format: date-time
+                nullable: true
                 type: string
               subject:
                 description: The pull request, branch or item the blocker is about.

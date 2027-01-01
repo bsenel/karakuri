@@ -31,9 +31,16 @@ type Blocker struct {
 	// that clears leaves the list, so its next occurrence starts at zero.
 	Attempts int `json:"attempts,omitempty"`
 	// Tried is each failed attempt, oldest first (Phase 40 step 14c).
-	Tried     []Attempt `json:"tried,omitempty"`
-	FirstSeen time.Time `json:"first_seen"`
-	LastSeen  time.Time `json:"last_seen"`
+	Tried []Attempt `json:"tried,omitempty"`
+	// SetAsideAt is when the blocker's subject was set aside: its attempts were
+	// spent and handed over, and the stream went on with other work (Phase 40
+	// step 14d). Nil when it is not set aside. Only a blocker whose subject names
+	// one item (unmergeable_pr, pushed_refs_violation) is ever set aside. The
+	// mark goes with the blocker when it clears, when the stream is later stopped
+	// on it, and when a person resumes the stream.
+	SetAsideAt *time.Time `json:"set_aside_at,omitempty"`
+	FirstSeen  time.Time  `json:"first_seen"`
+	LastSeen   time.Time  `json:"last_seen"`
 }
 
 // Attempt is one diagnose-and-fix pass on a blocker that read its signal
@@ -88,6 +95,17 @@ type Clear struct {
 // oversight view and in its paused reason: "blocked on <diagnosis>, tried
 // <what>", each remedy once, in the order it was tried.
 func BlockedOn(diagnosis string, tried []Attempt) string {
+	return "blocked on " + diagnosisAndTried(diagnosis, tried)
+}
+
+// SetAsideOn is how a blocker the stream set aside and went on without reads in
+// the oversight view (Phase 40 step 14d): "set aside: <diagnosis>, tried
+// <what>".
+func SetAsideOn(diagnosis string, tried []Attempt) string {
+	return "set aside: " + diagnosisAndTried(diagnosis, tried)
+}
+
+func diagnosisAndTried(diagnosis string, tried []Attempt) string {
 	seen := map[string]bool{}
 	var remedies []string
 	for _, a := range tried {
@@ -104,7 +122,7 @@ func BlockedOn(diagnosis string, tried []Attempt) string {
 	if len(remedies) > 0 {
 		what = strings.Join(remedies, "; ")
 	}
-	return "blocked on " + diagnosis + ", tried " + what
+	return diagnosis + ", tried " + what
 }
 
 // LastDiagnosis is the newest diagnosis among the attempts, empty when none

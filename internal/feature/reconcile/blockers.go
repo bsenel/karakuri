@@ -3,6 +3,7 @@ package reconcile
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	coreagent "github.com/bsenel/karakuri/internal/core/agent"
@@ -11,19 +12,21 @@ import (
 	"github.com/bsenel/karakuri/internal/core/memory"
 	"github.com/bsenel/karakuri/internal/core/objective"
 	"github.com/bsenel/karakuri/internal/core/reconcile"
+	featureloop "github.com/bsenel/karakuri/internal/feature/loop"
 	"github.com/bsenel/karakuri/internal/platform/storage"
 )
 
 // unblockBrief is the blocker the stream's next pass is asked to diagnose and
 // fix (Phase 40 step 14b): the one with the highest count, then the oldest
 // first seen, then kind, then subject, so every pass chooses alike. Quota is
-// waiting, not something a pass can fix, and is never chosen. The remedy is
-// the objective's template's text for that kind.
+// waiting, not something a pass can fix, and is never chosen; nor is a blocker
+// set aside (Phase 40 step 14d), whose attempts are spent. The remedy is the
+// objective's template's text for that kind.
 func unblockBrief(blockers []reconcile.Blocker, tmpl objective.Template) *coreloop.Unblock {
 	var best *reconcile.Blocker
 	for i := range blockers {
 		b := &blockers[i]
-		if b.Kind == reconcile.BlockerDeferredQuota {
+		if b.Kind == reconcile.BlockerDeferredQuota || b.SetAsideAt != nil {
 			continue
 		}
 		if best == nil || blockerBefore(*b, *best) {
@@ -38,6 +41,18 @@ func unblockBrief(blockers []reconcile.Blocker, tmpl objective.Template) *corelo
 		FirstSeen: best.FirstSeen, LastSeen: best.LastSeen,
 		Remedy: tmpl.BlockerRemedies[string(best.Kind)],
 	}
+}
+
+// setAsideBrief is what the stream's next pass is told is set aside (Phase 40
+// step 14d): nil when nothing is.
+func setAsideBrief(blockers []reconcile.Blocker) []coreloop.SetAside {
+	var out []coreloop.SetAside
+	for _, b := range blockers {
+		if b.SetAsideAt != nil {
+			out = append(out, coreloop.SetAside{Kind: string(b.Kind), Subject: b.Subject, At: *b.SetAsideAt})
+		}
+	}
+	return out
 }
 
 // maxRecalledRemedies bounds how many stored remedies of one kind a pass is
@@ -174,13 +189,13 @@ func clearMetCriteria(st *reconcile.State, criteria []objective.Criterion, conve
 	return cleared
 }
 
-// refreshSpentBlockers gives a blocker whose attempts are spent its attempts
-// again. Its handover already holds what was tried, so keeping it here would
-// hand it over a second time.
+// refreshSpentBlockers gives a blocker whose attempts are spent, or that is set
+// aside, its attempts again. Its handover already holds what was tried, so
+// keeping it here would hand it over a second time.
 func refreshSpentBlockers(st *reconcile.State, limit int) {
 	for i := range st.Blockers {
-		if b := &st.Blockers[i]; b.Attempts >= limit {
-			b.Attempts, b.Tried = 0, nil
+		if b := &st.Blockers[i]; b.Attempts >= limit || b.SetAsideAt != nil {
+			b.Attempts, b.Tried, b.SetAsideAt = 0, nil, nil
 		}
 	}
 }
@@ -376,9 +391,11 @@ func handoverOf(st *reconcile.State, kind reconcile.BlockerKind) *reconcile.Hand
 }
 
 // handOverSpent hands a blocker whose attempts are spent to the backlog, or
-// adds its attempts to the kind's handover already listed.
-func handOverSpent(st *reconcile.State, b reconcile.Blocker, at time.Time) {
+// adds its attempts to the kind's handover already listed. It says whether it
+// added a handover or evidence to one.
+func handOverSpent(st *reconcile.State, b reconcile.Blocker, at time.Time) bool {
 	h := handoverOf(st, b.Kind)
+	added := h == nil || len(b.Tried) > 0
 	if h == nil {
 		st.Handovers = append(st.Handovers, reconcile.Handover{Kind: b.Kind})
 		h = &st.Handovers[len(st.Handovers)-1]
@@ -390,6 +407,7 @@ func handOverSpent(st *reconcile.State, b reconcile.Blocker, at time.Time) {
 	}
 	h.Attempts = append(h.Attempts, b.Tried...)
 	h.At = at
+	return added
 }
 
 // countTogether says whether clears of kind on subjects a and b are one
@@ -407,8 +425,8 @@ func countTogether(kind reconcile.BlockerKind, a, b string) bool {
 // too clears twice inside the window, and a recurring handover then names it.
 // pushed_refs_violation counts per kind (countTogether). The stream keeps
 // running either way. Quota is waiting, not a blocker a fix removes, and is
-// never handed over.
-func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.Duration, at time.Time) {
+// never handed over. It says whether it added a handover or evidence to one.
+func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.Duration, at time.Time) (added bool) {
 	kept := st.Clears[:0]
 	for _, c := range st.Clears {
 		if at.Sub(c.At) <= window {
@@ -424,6 +442,7 @@ func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.
 		h := handoverOf(st, c.Kind)
 		if h != nil && countTogether(c.Kind, h.Subject, c.Subject) {
 			h.Cleared = append(h.Cleared, c.At)
+			added = true
 		} else {
 			st.Clears = append(st.Clears, c)
 			var times []time.Time
@@ -435,6 +454,7 @@ func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.
 			if len(times) < 2 {
 				continue
 			}
+			added = true
 			if h == nil {
 				st.Handovers = append(st.Handovers, reconcile.Handover{
 					Kind: c.Kind, Subject: c.Subject, Reason: reconcile.HandoverRecurring, Cleared: times, At: at,
@@ -455,6 +475,94 @@ func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.
 			}
 		}
 		st.Clears = rest
+	}
+	return added
+}
+
+// wakeHandoverTakers makes due now, for a reconcile and not only a look, every
+// other standing objective of from's twin whose template takes handovers (Phase
+// 40 step 14d), except one waiting out a failure backoff. The caller stores
+// from's state first, since that is where they read the handover. The update is conditional, so a pause or another holder's
+// lease is left as it is, and a failure costs from's pass nothing.
+func (s *Service) wakeHandoverTakers(ctx context.Context, from objective.Objective) {
+	objs, err := s.store.ListObjectives(ctx, storage.ObjectiveFilter{TwinID: from.TwinID, Mode: string(objective.ModeStanding)})
+	if err != nil {
+		slog.Warn("could not list the streams that take handovers", "objective", string(from.ID), "error", err)
+		return
+	}
+	now := s.now()
+	for _, o := range objs {
+		if tmpl, _ := featureloop.FindTemplate(s.domReg, o.TemplateID); o.ID == from.ID || !tmpl.TakesHandovers {
+			continue
+		}
+		st, err := s.store.GetReconcileState(ctx, o.ID)
+		if err != nil {
+			slog.Warn("could not read a stream that takes handovers", "objective", string(o.ID), "error", err)
+			continue
+		}
+		// A wake would cut a failure backoff short.
+		if st.ConsecutiveFailures > 0 {
+			continue
+		}
+		if _, err := s.store.PostponeReconcileState(ctx, o.ID, s.holder, now, now, &now); err != nil {
+			slog.Warn("could not wake a stream that takes handovers", "objective", string(o.ID), "error", err)
+		}
+	}
+}
+
+// mayHaveOtherWork says whether a stream with a spent blocker may go on (Phase
+// 40 step 14d): the environment its template declares says it has work, or
+// cannot see, which is not the same as none. No other environment answers: a
+// stream may observe ones that report other streams' work.
+func mayHaveOtherWork(tmpl objective.Template, fp reconcile.Fingerprint) bool {
+	return tmpl.WorkEnvironment != "" &&
+		(slices.Contains(fp.Working, tmpl.WorkEnvironment) || slices.Contains(fp.Blind, tmpl.WorkEnvironment))
+}
+
+// namesOneItem says whether a blocker of kind has one item as its subject, so
+// the stream can go on without that item alone (Phase 40 step 14d). A
+// verify_failed subject is a criterion every item shares: a mark on it would
+// suppress the next item's repair. The other kinds are about the stream itself.
+func namesOneItem(kind reconcile.BlockerKind) bool {
+	return kind == reconcile.BlockerUnmergeable || kind == reconcile.BlockerPushedRefsViolation
+}
+
+// setAside marks a spent, handed-over blocker as one the stream goes on without
+// (Phase 40 step 14d), and writes the audit row the owner reads it in. The
+// failed passes, flat scores and passes that left the ref's tip unmoved until
+// now were spent on that blocker, so the breaker, the stall detector and
+// no_progress count afresh for the work the stream goes on with; left standing,
+// they would stop it on the item set aside. b points into st.Blockers and must
+// not be read after the drop.
+func (s *Service) setAside(ctx context.Context, st *reconcile.State, obj objective.Objective, b *reconcile.Blocker) {
+	at := s.now()
+	b.SetAsideAt = &at
+	s.saveAudit(ctx, obj, storage.ToolEventSetAside, "blocker_set_aside", map[string]any{
+		"kind":      string(b.Kind),
+		"subject":   b.Subject,
+		"attempts":  b.Attempts,
+		"diagnosis": reconcile.LastDiagnosis(b.Tried),
+	})
+	st.ConsecutiveFailures, st.ScoreStreak, st.StalledPasses = 0, 0, 0
+	dropBlocker(st, reconcile.BlockerNoProgress, string(obj.ID))
+}
+
+// stopOnSetAside stops a stream on a blocker it had set aside, once a pass
+// raises it again (its LastSeen is at, the time noteBlockers stamped) and the
+// work environment says there is nothing else to do (Phase 40 step 14d). A
+// blocker only still listed says nothing about this pass. The mark is dropped
+// from the blocker the stream stops on, which is no longer one the stream goes
+// on without.
+func (s *Service) stopOnSetAside(ctx context.Context, st *reconcile.State, obj objective.Objective, tmpl objective.Template, fp reconcile.Fingerprint, at time.Time) {
+	if !slices.Contains(fp.Idle, tmpl.WorkEnvironment) {
+		return
+	}
+	for i := range st.Blockers {
+		if b := &st.Blockers[i]; b.SetAsideAt != nil && b.LastSeen.Equal(at) {
+			b.SetAsideAt = nil
+			s.stopOnBlocker(ctx, st, obj, *b)
+			return
+		}
 	}
 }
 

@@ -41,6 +41,11 @@ type Request struct {
 	// a pass can fix. The loop only shows it to the planner.
 	Unblock *Unblock
 
+	// SetAside are the blockers the stream set aside and went on without
+	// (Phase 40 step 14d): empty when none is. The loop only shows them to
+	// the planner.
+	SetAside []SetAside
+
 	// Held is what the provider's quota held back before this pass (Phase 53
 	// step 6): nil unless the passes before it did not start for quota.
 	Held *Held
@@ -74,6 +79,14 @@ type Unblock struct {
 	// Recalled are the confirmed remedies stored for blockers of Kind, shown
 	// to the planner as hints that give no authority (step 14b).
 	Recalled []string
+}
+
+// SetAside is a blocker set aside, as the planner is told of it.
+type SetAside struct {
+	Kind    string
+	Subject string
+	// At is when it was set aside.
+	At time.Time
 }
 
 // Resume is the stream's line of work and the work the cut-off pass left unsettled,
