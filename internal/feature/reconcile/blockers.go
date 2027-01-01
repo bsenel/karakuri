@@ -571,8 +571,8 @@ func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.
 
 // wakeHandoverTakers makes due now, for a reconcile and not only a look, every
 // other standing objective of from's twin whose template takes handovers (Phase
-// 40 step 14d). The caller stores from's state first, since that is where they
-// read the handover. The update is conditional, so a pause or another holder's
+// 40 step 14d), except one waiting out a failure backoff. The caller stores
+// from's state first, since that is where they read the handover. The update is conditional, so a pause or another holder's
 // lease is left as it is, and a failure costs from's pass nothing.
 func (s *Service) wakeHandoverTakers(ctx context.Context, from objective.Objective) {
 	objs, err := s.store.ListObjectives(ctx, storage.ObjectiveFilter{TwinID: from.TwinID, Mode: string(objective.ModeStanding)})
@@ -583,6 +583,15 @@ func (s *Service) wakeHandoverTakers(ctx context.Context, from objective.Objecti
 	now := s.now()
 	for _, o := range objs {
 		if tmpl, _ := featureloop.FindTemplate(s.domReg, o.TemplateID); o.ID == from.ID || !tmpl.TakesHandovers {
+			continue
+		}
+		st, err := s.store.GetReconcileState(ctx, o.ID)
+		if err != nil {
+			slog.Warn("could not read a stream that takes handovers", "objective", string(o.ID), "error", err)
+			continue
+		}
+		// A wake would cut a failure backoff short.
+		if st.ConsecutiveFailures > 0 {
 			continue
 		}
 		if _, err := s.store.PostponeReconcileState(ctx, o.ID, s.holder, now, now, &now); err != nil {
@@ -600,6 +609,14 @@ func mayHaveOtherWork(tmpl objective.Template, fp reconcile.Fingerprint) bool {
 		(slices.Contains(fp.Working, tmpl.WorkEnvironment) || slices.Contains(fp.Blind, tmpl.WorkEnvironment))
 }
 
+// namesOneItem says whether a blocker of kind has one item as its subject, so
+// the stream can go on without that item alone (Phase 40 step 14d). A
+// verify_failed subject is a criterion every item shares: a mark on it would
+// suppress the next item's repair. The other kinds are about the stream itself.
+func namesOneItem(kind reconcile.BlockerKind) bool {
+	return kind == reconcile.BlockerUnmergeable || kind == reconcile.BlockerPushedRefsViolation
+}
+
 // setAsideOrStop goes on without a handed-over blocker, or takes the stream out
 // of rotation when there is nothing to go on with. A stream already paused is
 // left as it is. b points into st.Blockers.
@@ -607,9 +624,7 @@ func (s *Service) setAsideOrStop(ctx context.Context, st *reconcile.State, obj o
 	if st.Paused {
 		return
 	}
-	// The objective itself as subject is no one item the stream could go on
-	// without.
-	if b.Subject != string(obj.ID) && mayHaveOtherWork(tmpl, fp) {
+	if namesOneItem(b.Kind) && mayHaveOtherWork(tmpl, fp) {
 		s.setAside(ctx, st, obj, b)
 		return
 	}
@@ -619,9 +634,12 @@ func (s *Service) setAsideOrStop(ctx context.Context, st *reconcile.State, obj o
 // setAside marks a handed-over blocker as one the stream goes on without
 // (Phase 40 step 14d), and writes the audit row the owner reads it in. The
 // passes that left the ref's tip unmoved until now were spent on that blocker,
-// so no_progress is counted afresh for the work the stream goes on with; left
-// standing, it would take the next briefs and stop the stream on itself. b
-// points into st.Blockers and must not be read after the drop.
+// so no_progress counts afresh for the work the stream goes on with. So do the
+// breaker and the stall detector when its attempts were spent; left standing,
+// they would stop the stream on the item set aside. A failure of main costs no
+// attempt, and its ref can turn report-only again and again, so it resets
+// neither: a stream would escape the circuit breaker that way. b points into
+// st.Blockers and must not be read after the drop.
 func (s *Service) setAside(ctx context.Context, st *reconcile.State, obj objective.Objective, b *reconcile.Blocker) {
 	at := s.now()
 	b.SetAsideAt = &at
@@ -632,6 +650,10 @@ func (s *Service) setAside(ctx context.Context, st *reconcile.State, obj objecti
 		"diagnosis": b.Diagnosis(),
 	})
 	st.StalledPasses = 0
+	// FailsOnMain marks the set-aside that cost no attempt.
+	if len(b.FailsOnMain) == 0 {
+		st.ConsecutiveFailures, st.ScoreStreak = 0, 0
+	}
 	dropBlocker(st, reconcile.BlockerNoProgress, string(obj.ID))
 }
 

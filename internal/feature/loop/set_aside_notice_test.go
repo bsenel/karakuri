@@ -125,18 +125,9 @@ func TestASubjectSetAsideForTwoKindsHasOneLine(t *testing.T) {
 	}
 }
 
-// A criterion set aside is not a criterion dropped.
-func TestACriterionSetAsideStillHasToBeMetByNewWork(t *testing.T) {
-	got := notice(t, aside("verify_failed", "tests-pass"))
-	if len(linesNaming(got, "tests-pass")) != 1 {
-		t.Errorf("the notice does not name tests-pass on one line: %q", got)
-	}
-	requireSaid(t, got, "new work", "still has to meet")
-}
-
 func TestTheNoticeDoesNotDependOnTheOrderOfTheList(t *testing.T) {
 	set := []coreloop.SetAside{
-		aside("verify_failed", "style-clean"),
+		aside("pushed_refs_violation", "refs/heads/release"),
 		aside("unmergeable_pr", "karakuri/phase-90-b"),
 		aside("unmergeable_pr", "karakuri/phase-90-a"),
 	}

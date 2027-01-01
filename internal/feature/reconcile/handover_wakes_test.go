@@ -167,6 +167,8 @@ func TestAttemptsAddedToASpentHandoverMakeTheFilingStreamDue(t *testing.T) {
 	files := filer(t, f)
 	f.fixNeverClears()
 	spendAttempts(t, f, obj)
+	// The filing stream's own pass succeeds, so it waits out no backoff.
+	f.verifyGreen(spentSubject)
 	wantWoken(t, f, files.ID)
 
 	// With no work environment the spent blocker paused the stream, so the
@@ -233,6 +235,7 @@ type wakeStore struct {
 	handing, filing objective.ObjectiveID
 	listErr         error
 	moveErr         error
+	readErr         error // reading the filing stream's state
 	// stored is how many handovers the handing stream's stored state held at
 	// each write to the filing stream.
 	stored []int
@@ -248,6 +251,13 @@ func (s *wakeStore) moved(ctx context.Context, id objective.ObjectiveID) error {
 	}
 	s.stored = append(s.stored, len(st.Handovers))
 	return s.moveErr
+}
+
+func (s *wakeStore) GetReconcileState(ctx context.Context, id objective.ObjectiveID) (reconcile.State, error) {
+	if s.readErr != nil && id == s.filing {
+		return reconcile.State{}, s.readErr
+	}
+	return s.StorageAdapter.GetReconcileState(ctx, id)
 }
 
 func (s *wakeStore) ListObjectives(ctx context.Context, filter storage.ObjectiveFilter) ([]objective.Objective, error) {
@@ -381,6 +391,29 @@ func TestAFilingStreamDoesNotWakeItselfOnSpentAttempts(t *testing.T) {
 	wantWoken(t, f, other.ID)
 }
 
+// A wake would cut a failure backoff short, so a stream that waits one out
+// keeps its own schedule.
+func TestAFilingStreamInAFailureBackoffKeepsItsSchedule(t *testing.T) {
+	f, obj := wakeStreams(t)
+	waiting := filer(t, f)
+	other := bystander(t, f, "filer-2", "twin-1", filingTemplate)
+	st := f.state(t, waiting.ID)
+	st.ConsecutiveFailures = 1
+	if err := f.store.SaveReconcileState(context.Background(), st); err != nil {
+		t.Fatalf("save state: %v", err)
+	}
+	before := f.state(t, waiting.ID)
+	f.fixNeverClears()
+	spendAttempts(t, f, obj)
+
+	is := f.state(t, waiting.ID)
+	if !sameTime(before.NextDueAt, is.NextDueAt) || !sameTime(before.NextReconcileAt, is.NextReconcileAt) {
+		t.Errorf("moved: due %v to %v, reconcile %v to %v",
+			before.NextDueAt, is.NextDueAt, before.NextReconcileAt, is.NextReconcileAt)
+	}
+	wantWoken(t, f, other.ID)
+}
+
 // A filing stream that keeps running after its handover is not made due by it.
 func TestARunningFilingStreamDoesNotWakeItselfOnRecurrence(t *testing.T) {
 	f, _ := wakeStreams(t)
@@ -417,6 +450,7 @@ func TestAFailedWakeIsLoggedAndCostsThePassNothing(t *testing.T) {
 	}{
 		{"the objectives cannot be listed", func(s *wakeStore, err error) { s.listErr = err }},
 		{"the wake cannot be stored", func(s *wakeStore, err error) { s.moveErr = err }},
+		{"the state cannot be read", func(s *wakeStore, err error) { s.readErr = err }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, obj := wakeStreams(t)
@@ -431,6 +465,9 @@ func TestAFailedWakeIsLoggedAndCostsThePassNothing(t *testing.T) {
 			tc.fail(store, errors.New("injected wake failure"))
 			f.again(t, obj.ID) // fails the test if the pass errors
 
+			if store.readErr != nil && len(store.stored) != 0 {
+				t.Error("a stream whose state cannot be read was moved")
+			}
 			wantHandover(t, f, obj, reconcile.HandoverAttemptsSpent)
 			wantPaused(t, f, obj)
 			if !slices.ContainsFunc(strings.Split(log.String(), "\n"), func(line string) bool {

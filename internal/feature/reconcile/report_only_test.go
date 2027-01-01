@@ -438,6 +438,46 @@ func TestAReportOnlyRefDoesNotMoveConsecutiveFailures(t *testing.T) {
 	}
 }
 
+// A failure of main costs no attempt, and its ref can turn report-only again and
+// again, so setting it aside restarts neither count: a stream would escape the
+// breaker that way. A spent set-aside does restart them
+// (TestASetAsideStartsTheBreakerCountAfresh and the score streak's).
+func TestAReportOnlySetAsideLeavesTheBreakerAndScoreCountsAsTheyWere(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		pass  func(f *fixture)
+		count func(reconcile.State) int
+	}{
+		{"consecutive_failures",
+			func(f *fixture) { f.failVerify("tests-pass") },
+			func(st reconcile.State) int { return st.ConsecutiveFailures }},
+		{"score_streak",
+			func(f *fixture) { f.loops.status = objective.StatusCompleted },
+			func(st reconcile.State) int { return st.ScoreStreak }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, obj, _ := defaultLimitStream(t, workTemplate())
+			// A pass with a diagnosis ends by name and would move no count.
+			f.loops.diagnosis = ""
+			tc.pass(f)
+			f.sensedWork(true, nil, map[string][]string{})
+			f.again(t, obj.ID)
+			before := tc.count(f.state(t, obj.ID))
+			if before == 0 {
+				t.Fatalf("%s = 0 before the set-aside, want a count to keep", tc.name)
+			}
+
+			f.sensedWork(true, []string{brokenRef}, onlyMains(brokenRef, mainJob))
+			next(t, f, obj)
+
+			wantReportedAside(t, f, obj, brokenRef)
+			if got := tc.count(f.state(t, obj.ID)); got != before+1 {
+				t.Errorf("%s = %d after the set-aside pass, want %d", tc.name, got, before+1)
+			}
+		})
+	}
+}
+
 func TestWithoutTheReportOnlyKeysAnUnmergeableRefIsBriefed(t *testing.T) {
 	f, obj, log := reportStream(t)
 	f.sensedWork(true, []string{brokenRef}, nil)
