@@ -142,7 +142,11 @@ func (s *GORMStorage) SumIdleModelCalls(ctx context.Context, f coreagent.ModelCa
 		// IN, not a join, so a loop with several pass rows is counted once.
 		Where("loop_id IN (SELECT loop_id FROM reconcile_outcomes)").
 		Where("loop_id NOT IN (SELECT loop_id FROM reconcile_outcomes WHERE escalated OR checkpoint_id <> '')").
-		Where("loop_id NOT IN ("+actedLoops+")", ToolEventPlan).
+		// A loop writes its plan rows under the objective of its calls, so only
+		// the plan rows of the kept calls' objectives are read. Not bounded by
+		// the window: a plan row may be older or newer than its pass's calls.
+		Where("loop_id NOT IN ("+actedLoops+" AND objective_id IN (?))",
+			ToolEventPlan, s.modelCalls(ctx, f).Select("objective_id")).
 		Scan(&row).Error
 	if err != nil {
 		return coreagent.ModelCallTotals{}, err

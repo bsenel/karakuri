@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -209,5 +210,48 @@ func TestSQLiteToPostgresMigration(t *testing.T) {
 	}
 	if report.Tables["twins"] < 1 {
 		t.Errorf("expected at least 1 twin migrated, got %d", report.Tables["twins"])
+	}
+}
+
+// TestPostgresMigrationLeavesModelCallIDsUsable records a call after a
+// migration: the copied ids must not be given out again.
+func TestPostgresMigrationLeavesModelCallIDsUsable(t *testing.T) {
+	dsn := pgDSN(t)
+	ctx := context.Background()
+	srcPath := filepath.Join(t.TempDir(), "src.db")
+	src, err := platformdb.Open("sqlite", srcPath)
+	if err != nil {
+		t.Fatalf("open src: %v", err)
+	}
+	if err := platformdb.RunMigrations(src, srcPath); err != nil {
+		t.Fatalf("migrate src: %v", err)
+	}
+	// Far past the sequence of a used test database, and new on every run.
+	copied := uint(time.Now().UnixNano())
+	id := "pg-mig-" + strconv.FormatUint(uint64(copied), 10)
+	if err := src.Create(&schema.ModelCallModel{ID: copied, ObjectiveID: id, Kind: coreagent.CallPlan}).Error; err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	if _, err := migrate.Run(ctx, migrate.Plan{
+		FromDriver: "sqlite", FromDSN: srcPath, ToDriver: "postgres", ToDSN: dsn,
+	}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	dst, err := platformdb.Open("postgres", dsn)
+	if err != nil {
+		t.Fatalf("open postgres: %v", err)
+	}
+	if err := storage.NewGORMStorage(dst).RecordModelCall(ctx, coreagent.ModelCallRecord{
+		Call: coreagent.Call{Kind: coreagent.CallPlan, ObjectiveID: id}, At: time.Now(),
+	}); err != nil {
+		t.Fatalf("record after migration: %v", err)
+	}
+	var newest schema.ModelCallModel
+	if err := dst.Where("objective_id = ?", id).Order("id DESC").First(&newest).Error; err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	if newest.ID <= copied {
+		t.Errorf("new record has id %d, want one after the copied id %d", newest.ID, copied)
 	}
 }

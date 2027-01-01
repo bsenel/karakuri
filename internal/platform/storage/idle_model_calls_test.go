@@ -60,6 +60,13 @@ func nulPlanRow(t *testing.T, loop string) storage.ToolEvent {
 	return row
 }
 
+// planRowOf is a planRow of another objective.
+func planRowOf(objectiveID, loop, actions string) storage.ToolEvent {
+	row := planRow(loop, actions, sumsAt)
+	row.ObjectiveID = objectiveID
+	return row
+}
+
 func idleStore(t *testing.T, r idleRecords) *storage.GORMStorage {
 	t.Helper()
 	db, err := platformdb.Open("sqlite", filepath.Join(t.TempDir(), "idle.db"))
@@ -145,6 +152,10 @@ func TestIdleModelCallsAreThoseOfPassesThatDidAndFiledNothing(t *testing.T) {
 			passes: passed, filter: coreagent.ModelCallFilter{ObjectiveID: "one"}},
 		{name: "an objective the caller may not see", subject: idleCall("subject", "two", sumsAt, 10),
 			passes: passed, filter: coreagent.ModelCallFilter{ObjectiveIDs: []string{"one"}}},
+		{name: "a pass of a second objective with one action", subject: idleCall("subject", "two", sumsAt, 10),
+			passes: passed, plans: []storage.ToolEvent{planRowOf("two", "subject", oneAction)}},
+		{name: "a plan row of an objective with no calls", subject: subject, passes: passed,
+			plans: []storage.ToolEvent{planRowOf("three", "elsewhere", oneAction)}, idle: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := idleStore(t, idleRecords{
