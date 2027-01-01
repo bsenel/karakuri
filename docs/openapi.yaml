@@ -2375,7 +2375,9 @@ paths:
         and none of them reported the type. A pruned audit log
         (audit.retention.days) loses the record of old actions, so a window
         older than that overstates the share. So does a plan whose audit row
-        failed to be written: its pass looks idle though it acted.
+        failed to be written: its pass looks idle though it acted. Measuring an
+        at_start baseline writes no plan row, so a pass whose only action was
+        that measurement counts as idle.
       x-karakuri-permission: cost:read
       parameters:
       - name: since

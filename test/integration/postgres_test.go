@@ -105,7 +105,9 @@ func TestPgVectorBackendInit(t *testing.T) {
 
 // TestPostgresIdleSumReadsAPlanHoldingANUL holds the idle sum to a plan row
 // PostgreSQL's json operators could refuse to read: a NUL in the reasoning,
-// beside a literal backslash followed by u0000 (Phase 54, Decision).
+// beside a literal backslash followed by u0000 (Phase 54, Decision). Beside the
+// pass that acted are passes that did not, so a statement that matches nothing
+// fails too.
 func TestPostgresIdleSumReadsAPlanHoldingANUL(t *testing.T) {
 	dsn := pgDSN(t)
 	db, err := platformdb.Open("postgres", dsn)
@@ -119,37 +121,52 @@ func TestPostgresIdleSumReadsAPlanHoldingANUL(t *testing.T) {
 	ctx := context.Background()
 
 	id := "pg-idle-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	nullID := id + "-null"
 	now := time.Now()
-	payload, err := json.Marshal(map[string]any{
-		"loop_id": id, "reasoning": "a NUL \x00 and the text \\u0000",
-		"actions": []map[string]any{{"capability": "send_message"}},
-	})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
+	// pass records one ended pass: its model call, its pass row and its plan.
+	pass := func(objectiveID, loopID, reasoning string, actions []map[string]any) {
+		t.Helper()
+		payload, err := json.Marshal(map[string]any{
+			"loop_id": loopID, "reasoning": reasoning, "actions": actions,
+		})
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		if err := store.RecordModelCall(ctx, coreagent.ModelCallRecord{
+			Call:     coreagent.Call{Kind: coreagent.CallPlan, ObjectiveID: objectiveID, LoopID: loopID},
+			Provider: "claude", At: now,
+		}); err != nil {
+			t.Fatalf("record call: %v", err)
+		}
+		if err := store.SaveReconcileOutcome(ctx, reconcile.Outcome{
+			ID: loopID, LoopID: loopID, ObjectiveID: objective.ObjectiveID(objectiveID),
+			Trigger: "schedule", StartedAt: now, EndedAt: now,
+		}); err != nil {
+			t.Fatalf("record pass: %v", err)
+		}
+		if err := store.SaveToolEvent(ctx, storage.ToolEvent{
+			ID: loopID, ObjectiveID: objectiveID, Kind: storage.ToolEventPlan,
+			PayloadJSON: string(payload), CreatedAt: now,
+		}); err != nil {
+			t.Fatalf("record plan: %v", err)
+		}
 	}
-	if err := store.RecordModelCall(ctx, coreagent.ModelCallRecord{
-		Call:     coreagent.Call{Kind: coreagent.CallPlan, ObjectiveID: id, LoopID: id},
-		Provider: "claude", At: now,
-	}); err != nil {
-		t.Fatalf("record call: %v", err)
-	}
-	if err := store.SaveReconcileOutcome(ctx, reconcile.Outcome{
-		ID: id, LoopID: id, ObjectiveID: objective.ObjectiveID(id), Trigger: "schedule", StartedAt: now, EndedAt: now,
-	}); err != nil {
-		t.Fatalf("record pass: %v", err)
-	}
-	if err := store.SaveToolEvent(ctx, storage.ToolEvent{
-		ID: id, ObjectiveID: id, Kind: storage.ToolEventPlan, PayloadJSON: string(payload), CreatedAt: now,
-	}); err != nil {
-		t.Fatalf("record plan: %v", err)
-	}
+	pass(id, id, "a NUL \x00 and the text \\u0000", []map[string]any{{"capability": "send_message"}})
+	pass(id, id+"-empty", "nothing to do", []map[string]any{})
+	// A nil list is written as null.
+	pass(nullID, nullID, "nothing to do", nil)
 
-	got, err := store.SumIdleModelCalls(ctx, coreagent.ModelCallFilter{ObjectiveID: id})
-	if err != nil {
-		t.Fatalf("sum idle: %v", err)
-	}
-	if got.Calls != 0 {
-		t.Errorf("idle calls = %d, want 0: the pass acted", got.Calls)
+	for _, tc := range []struct{ actions, objectiveID string }{
+		{"[]", id},
+		{"null", nullID},
+	} {
+		got, err := store.SumIdleModelCalls(ctx, coreagent.ModelCallFilter{ObjectiveID: tc.objectiveID})
+		if err != nil {
+			t.Fatalf("sum idle beside actions %s: %v", tc.actions, err)
+		}
+		if got.Calls != 1 {
+			t.Errorf("idle calls = %d, want 1: only the pass with actions %s did not act", got.Calls, tc.actions)
+		}
 	}
 }
 

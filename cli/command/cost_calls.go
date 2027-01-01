@@ -103,6 +103,8 @@ holds coding agent runs and none of them reported it. An audit log that is
 pruned (audit.retention.days, never by default) loses the record of old
 actions, so a window older than that overstates the share. So does a plan
 whose audit row failed to be written: its pass looks idle though it acted.
+Measuring an at_start baseline writes no plan row, so a pass whose only action
+was that measurement counts as idle.
 
 Only calls of objectives of twins you may see are counted.`,
 		Example: `  krk cost calls

@@ -230,6 +230,43 @@ jobs:
       # hanging the runner.
       - run: go test ./... -race -count=1 -timeout 15m
 
+  # The other jobs run on SQLite only. Some statements are written once per
+  # database, such as the idle sum's, and the PostgreSQL one runs nowhere unless
+  # a real server is here to run it.
+  postgres:
+    name: PostgreSQL
+    runs-on: ubuntu-latest
+    needs: frontend
+    # pgvector because TestPgVectorBackendInit creates the extension. The
+    # credentials belong to this throwaway container only.
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.0-pg17
+        env:
+          POSTGRES_USER: karakuri
+          POSTGRES_PASSWORD: karakuri
+          POSTGRES_DB: karakuri
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U karakuri -d karakuri"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      KARAKURI_TEST_POSTGRES_DSN: "host=localhost port=5432 user=karakuri password=karakuri dbname=karakuri sslmode=disable"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache: true
+      - run: go test -tags=postgres -count=1 -timeout 5m -v -run 'Postgres|PgVector' ./test/integration/
+
   # A real identity provider, because the in-process one in the integration
   # suite can only prove Karakuri drives the flow correctly — not that it agrees
   # with an actual provider about discovery documents, JWKS shapes, audiences
