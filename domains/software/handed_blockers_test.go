@@ -225,7 +225,7 @@ func TestThePackReadsTheTwinsHandedBlockersFromTheStore(t *testing.T) {
 		if fac.EnvID != EnvHandedBlockers {
 			continue
 		}
-		built, err := fac.Build(environment.BuildContext{TwinID: "twin-1", AdapterBindings: map[string]string{"versioncontrol": "forge"}})
+		built, err := fac.Build(environment.BuildContext{TwinID: "twin-1", TemplateID: engineeringBacklogTemplateID, AdapterBindings: map[string]string{"versioncontrol": "forge"}})
 		if err != nil {
 			t.Fatalf("build: %v", err)
 		}

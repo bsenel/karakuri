@@ -38,6 +38,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/bsenel/karakuri/config"
 	"github.com/bsenel/karakuri/internal/core/environment"
 	"github.com/bsenel/karakuri/internal/core/objective"
 	"github.com/bsenel/karakuri/internal/core/reconcile"
@@ -49,7 +50,7 @@ import (
 const (
 	shellRefusal = `action "software.act.shell_exec" parameter "cmd" holds "gh pr list", outside its limit [go test ./...]`
 	pathRefusal  = `action "software.act.write_code" parameter "paths" holds "cmd/main.go", outside its limit [docs/*]`
-	quoteRows    = "Quote these rows, with their IDs, as your evidence"
+	quoteRows    = "Cite each row's ID with a short summary of its reason, not the whole error text"
 	noKrk        = "do not run krk: you have no session"
 	noRows       = "no audit row was found"
 )
@@ -79,9 +80,16 @@ func (s *evidenceStore) GetToolEvent(ctx context.Context, id string) (storage.To
 	return s.StorageAdapter.GetToolEvent(ctx, id)
 }
 
-// evidenceEnv is the pack's environment for twin-1 over a store holding the
-// states' objectives.
+// evidenceEnv is the backlog stream's environment for twin-1 over a store
+// holding the states' objectives.
 func evidenceEnv(t *testing.T, forge versioncontrol.VersionControlAdapter, states ...reconcile.State) (*evidenceStore, environment.Environment) {
+	t.Helper()
+	return evidenceEnvFor(t, engineeringBacklogTemplateID, nil, forge, states...)
+}
+
+// evidenceEnvFor is the pack's environment for an objective of templateID,
+// with secrets the pack's redactor takes out.
+func evidenceEnvFor(t *testing.T, templateID string, secrets *redactor, forge versioncontrol.VersionControlAdapter, states ...reconcile.State) (*evidenceStore, environment.Environment) {
 	t.Helper()
 	s := &evidenceStore{StorageAdapter: newPostedStore(t)}
 	ctx := context.Background()
@@ -100,12 +108,13 @@ func evidenceEnv(t *testing.T, forge versioncontrol.VersionControlAdapter, state
 	reg.VC.Set("forge", "stub", forge)
 	pack := New()
 	pack.tools = reg
+	pack.redact = secrets
 	pack.WithStorage(s)
 	for _, fac := range pack.EnvironmentFactories() {
 		if fac.EnvID != EnvHandedBlockers {
 			continue
 		}
-		env, err := fac.Build(environment.BuildContext{TwinID: "twin-1", AdapterBindings: map[string]string{"versioncontrol": "forge"}})
+		env, err := fac.Build(environment.BuildContext{TwinID: "twin-1", TemplateID: templateID, AdapterBindings: map[string]string{"versioncontrol": "forge"}})
 		if err != nil {
 			t.Fatalf("build: %v", err)
 		}
@@ -469,5 +478,102 @@ func TestHandedEvidenceTrustFollowsWhatTheRowsHold(t *testing.T) {
 				t.Errorf("trust = %q, third party want %v", obs.Trust, tc.third)
 			}
 		})
+	}
+}
+
+// Only the backlog stream is handed the rows: a third-party mark on another
+// stream's observation would send every plan of it to a person.
+func TestHandedEvidenceIsOnlyForTheBacklogStream(t *testing.T) {
+	const reason = "planner: no JSON in the reply"
+	for name, tc := range map[string]struct {
+		templateID string
+		carries    bool
+	}{
+		"delivery":    {roadmapDeliveryTemplateID, false},
+		"no template": {"", false},
+		"backlog":     {engineeringBacklogTemplateID, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, env := evidenceEnvFor(t, tc.templateID, nil, nil, handing("obj-a", "twin-1", reconcile.BlockerPlanError))
+			saveRows(t, s, storage.ToolEvent{ID: "run-end-failed", ObjectiveID: "obj-a", Kind: storage.ToolEventRunEnd,
+				CreatedAt: handedAt, PayloadJSON: evidencePayload(t, map[string]any{"outcome": "errored", "error": reason})})
+			obs := observeEvidence(t, env)
+			if got := evidenceOf(t, obs, reconcile.BlockerPlanError); (len(got) == 1) != tc.carries {
+				t.Errorf("evidence = %+v, carried want %v", got, tc.carries)
+			}
+			line := oneLine(t, obs)
+			for _, text := range []string{reason, "run-end-failed", "Audit rows behind it", noRows} {
+				if !tc.carries && strings.Contains(line, text) {
+					t.Errorf("the line holds %q:\n%s", text, line)
+				}
+			}
+			if tc.carries && !strings.Contains(line, reason) {
+				t.Errorf("the line does not hold the reason:\n%s", line)
+			}
+			if obs.Trust.IsThirdParty() != tc.carries {
+				t.Errorf("trust = %q, third party want %v", obs.Trust, tc.carries)
+			}
+			if !tc.carries && s.reads != 0 {
+				t.Errorf("audit reads = %d, want none", s.reads)
+			}
+		})
+	}
+}
+
+// A secret the cut would halve must be taken out before it: the pack's
+// redactor cannot match half a secret.
+func TestHandedEvidenceRedactsASecretBeforeTheCut(t *testing.T) {
+	const secret = "ghp_QZJXWVKPYM0123456789"
+	secrets := newRedactor(config.ToolsConfig{VersionControl: config.SlotConfig{
+		Instances: map[string]config.InstanceConfig{"forge": {Options: map[string]any{credentialOptions[0]: secret}}},
+	}})
+	// Ten bytes of the secret fall before the limit.
+	reason := strings.Repeat("a", handedEvidenceReasonBytes-10) + secret + " and more text"
+	s, env := evidenceEnvFor(t, engineeringBacklogTemplateID, secrets, nil, handing("obj-review", "twin-1", reconcile.BlockerPlanRefused))
+	saveRows(t, s, refusalRow(t, "audit-secret", "obj-review", 1, reason))
+	obs := observeEvidence(t, env)
+	rows := evidenceOf(t, obs, reconcile.BlockerPlanRefused)
+	if len(rows) != 1 {
+		t.Fatalf("evidence = %+v, want one row", rows)
+	}
+	for _, text := range []string{rows[0].Reason, oneLine(t, obs)} {
+		// Any part of the secret the cut could leave starts with its first bytes.
+		if strings.Contains(text, secret[:4]) {
+			t.Errorf("the observation holds the secret or part of it:\n%s", text)
+		}
+	}
+}
+
+// A row an attempt names is read by its ID, however many rows came after it.
+func TestHandedEvidenceReadsANamedRowOlderThanTheWindow(t *testing.T) {
+	s, env := evidenceEnv(t, nil, handing("obj-a", "twin-1", reconcile.BlockerVerifyFailed, "te-old"))
+	saveRows(t, s, storage.ToolEvent{ID: "te-old", ObjectiveID: "obj-a", Kind: storage.ToolEventExecute,
+		CreatedAt: handedAt.Add(-time.Hour), PayloadJSON: evidencePayload(t, map[string]any{"result": environment.ActionResult{Error: "TestClock failed"}})})
+	for i := range handedEvidenceWindow + 1 {
+		saveRows(t, s, storage.ToolEvent{ID: fmt.Sprintf("te-newer-%03d", i), ObjectiveID: "obj-a",
+			Kind: storage.ToolEventExecute, CreatedAt: handedAt.Add(-time.Minute), PayloadJSON: `{}`})
+	}
+	got := evidenceOf(t, observeEvidence(t, env), reconcile.BlockerVerifyFailed)
+	if !slices.Equal(evidenceIDs(got), []string{"te-old"}) {
+		t.Errorf("evidence IDs = %v, want te-old", evidenceIDs(got))
+	}
+}
+
+// The reads by ID are bounded, newest attempt and last row first; a row that
+// is not there is skipped.
+func TestHandedEvidenceBoundsTheReadsByID(t *testing.T) {
+	named := []string{"te-beyond"}
+	for i := range handedEvidenceWindow - 1 {
+		named = append(named, fmt.Sprintf("te-gone-%03d", i))
+	}
+	named = append(named, "te-last")
+	s, env := evidenceEnv(t, nil, handing("obj-a", "twin-1", reconcile.BlockerVerifyFailed, named...))
+	for _, id := range []string{"te-beyond", "te-last"} {
+		saveRows(t, s, storage.ToolEvent{ID: id, ObjectiveID: "obj-a", Kind: storage.ToolEventExecute,
+			CreatedAt: handedAt, PayloadJSON: evidencePayload(t, map[string]any{"result": environment.ActionResult{Error: "failed"}})})
+	}
+	got := evidenceOf(t, observeEvidence(t, env), reconcile.BlockerVerifyFailed)
+	if !slices.Equal(evidenceIDs(got), []string{"te-last"}) || s.reads != handedEvidenceWindow {
+		t.Errorf("evidence IDs = %v after %d reads, want te-last after %d", evidenceIDs(got), s.reads, handedEvidenceWindow)
 	}
 }
