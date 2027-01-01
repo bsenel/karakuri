@@ -68,7 +68,7 @@ func observeHanded(t *testing.T, states []reconcile.State) environment.Observati
 
 func observeHandedWith(t *testing.T, states []reconcile.State, forge versioncontrol.VersionControlAdapter) environment.Observation {
 	t.Helper()
-	env := NewHandedBlockersEnvironment(EnvHandedBlockers, func(context.Context) ([]reconcile.State, error) { return states, nil }, forge)
+	env := NewHandedBlockersEnvironment(EnvHandedBlockers, func(context.Context) ([]reconcile.State, error) { return states, nil }, forge, "")
 	obs, err := env.Observe(context.Background(), environment.ObservationQuery{})
 	if err != nil {
 		t.Fatalf("observe: %v", err)
@@ -183,7 +183,7 @@ func TestANewOccurrenceMovesTheBacklogObservation(t *testing.T) {
 func TestUnreadableStatesLeaveTheBacklogObservationBlind(t *testing.T) {
 	env := NewHandedBlockersEnvironment(EnvHandedBlockers, func(context.Context) ([]reconcile.State, error) {
 		return nil, errors.New("database is locked")
-	}, &backlogForge{fakeForge: &fakeForge{}})
+	}, &backlogForge{fakeForge: &fakeForge{}}, "")
 	if _, err := env.Observe(context.Background(), environment.ObservationQuery{}); err == nil {
 		t.Error("observe returned no error for states it could not read")
 	}
@@ -405,7 +405,7 @@ func TestAnUnreadableForgeLeavesTheBacklogObservationBlind(t *testing.T) {
 		"merged unlisted": &noMergedForge{backlogForge{fakeForge: &fakeForge{}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			env := NewHandedBlockersEnvironment(EnvHandedBlockers, states, vc)
+			env := NewHandedBlockersEnvironment(EnvHandedBlockers, states, vc, "")
 			if _, err := env.Observe(context.Background(), environment.ObservationQuery{}); err == nil {
 				t.Error("observe returned no error for a forge it could not read")
 			}

@@ -67,9 +67,10 @@ func backlogEntryLine(kind string, evidence time.Time) string {
 
 // NewHandedBlockersEnvironment observes the handovers on the reconcile states
 // read returns, and reads from vc which of them the backlog stream already
-// filed.
-func NewHandedBlockersEnvironment(id environment.EnvironmentID, read func(context.Context) ([]reconcile.State, error), vc versioncontrol.VersionControlAdapter) environment.Environment {
-	return &handedBlockersEnv{id: id, read: read, vc: vc}
+// filed. builtFrom is the commit the running server was built from, "" when
+// unknown.
+func NewHandedBlockersEnvironment(id environment.EnvironmentID, read func(context.Context) ([]reconcile.State, error), vc versioncontrol.VersionControlAdapter, builtFrom string) environment.Environment {
+	return &handedBlockersEnv{id: id, read: read, vc: vc, builtFrom: builtFrom}
 }
 
 // backlogFilings reads, from the description of each of the engineering
@@ -156,6 +157,8 @@ type handedBlockersEnv struct {
 	id   environment.EnvironmentID
 	read func(context.Context) ([]reconcile.State, error)
 	vc   versioncontrol.VersionControlAdapter
+	// builtFrom is not read yet (scaffold, Phase 40 step 14d).
+	builtFrom string
 }
 
 func (e *handedBlockersEnv) ID() environment.EnvironmentID { return e.id }
