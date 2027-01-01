@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/bsenel/karakuri/cli/client"
 	"github.com/spf13/cobra"
@@ -15,6 +16,20 @@ import (
 // windowFormat is how a --window value is written. The server parses a Go
 // duration, which has no day unit.
 const windowFormat = "in hours, minutes or seconds, e.g. 24h; there is no day unit, a week is 168h"
+
+// checkDigestWindow refuses a --window the server could only turn down, before the
+// request is sent.
+func checkDigestWindow(window string) error {
+	const give = "give hours, minutes or seconds, e.g. 24h; a week is --window 168h"
+	d, err := time.ParseDuration(window)
+	if err != nil {
+		return fmt.Errorf("--window %q is not a duration; %s", window, give)
+	}
+	if d <= 0 {
+		return fmt.Errorf("--window %q is not above zero; %s", window, give)
+	}
+	return nil
+}
 
 // refusedRead is the error for a report read the server turned down.
 func refusedRead(what string, data []byte, status int) error {
@@ -72,6 +87,12 @@ func reportCreateCmd() *cobra.Command {
   krk report create --twin twin_1 --cron "0 17 * * 5" \
       --channel email --target lead@example.com --window 168h`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			// An empty window means since the last digest was sent.
+			if window != "" {
+				if err := checkDigestWindow(window); err != nil {
+					return err
+				}
+			}
 			cadence := map[string]any{}
 			for k, v := range map[string]string{
 				"every": every, "cron": cronExpr, "daily_at": dailyAt, "timezone": tz,
@@ -170,10 +191,10 @@ tomorrow's would have looked like.`,
   # The same over the last week.
   krk report preview --twin twin_1 --window 168h`,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			path := "/reports/preview?twin_id=" + url.QueryEscape(twinID)
-			if window != "" {
-				path += "&window=" + url.QueryEscape(window)
+			if err := checkDigestWindow(window); err != nil {
+				return err
 			}
+			path := "/reports/preview?twin_id=" + url.QueryEscape(twinID) + "&window=" + url.QueryEscape(window)
 			data, status, err := api.Get(path)
 			if err != nil {
 				return err
@@ -217,6 +238,9 @@ passes, senses, convergences, escalations and failures in the window. Under it:
   # The same over the last week.
   krk report oversight --twin twin_1 --window 168h`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := checkDigestWindow(window); err != nil {
+				return err
+			}
 			data, status, err := api.Get("/reports/preview?twin_id=" + url.QueryEscape(twinID) +
 				"&window=" + url.QueryEscape(window))
 			if err != nil {

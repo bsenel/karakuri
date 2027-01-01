@@ -25,7 +25,7 @@ func TestRefusedReportSendIsAnError(t *testing.T) {
 	}
 }
 
-// A window the server cannot parse is refused, and the error says how to write
+// A window the server refuses is an error, and the error says how to write
 // one.
 func TestRefusedReportReadsAreErrors(t *testing.T) {
 	apiURL := startStatusServer(t, http.StatusBadRequest, "window must be a positive duration\n")
@@ -33,11 +33,11 @@ func TestRefusedReportReadsAreErrors(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{[]string{"report", "preview", "--twin", "t1", "--window", "7d"},
+		{[]string{"report", "preview", "--twin", "t1", "--window", "168h"},
 			[]string{"preview report: HTTP 400: window must be a positive duration", "no day unit", "--window 168h"}},
-		{[]string{"report", "oversight", "--twin", "t1", "--window", "7d"},
+		{[]string{"report", "oversight", "--twin", "t1", "--window", "168h"},
 			[]string{"read oversight: HTTP 400: window must be a positive duration", "no day unit", "--window 168h"}},
-		{[]string{"--output", "json", "report", "oversight", "--twin", "t1", "--window", "7d"},
+		{[]string{"--output", "json", "report", "oversight", "--twin", "t1", "--window", "168h"},
 			[]string{"window must be a positive duration", "no day unit"}},
 	} {
 		stdout, err := runKrkCapturingStdout(t, append([]string{"--api-url", apiURL}, tc.args...)...)
