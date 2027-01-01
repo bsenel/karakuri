@@ -211,6 +211,7 @@ func handedBlockers(states []reconcile.State) []HandedBlocker {
 	byKind := map[string]*HandedBlocker{}
 	streams := map[string]map[string]bool{}
 	subjects := map[string]map[string]bool{}
+	checks := map[string]map[string]bool{}
 	for _, st := range states {
 		for _, h := range st.Handovers {
 			kind := string(h.Kind)
@@ -220,13 +221,17 @@ func handedBlockers(states []reconcile.State) []HandedBlocker {
 				byKind[kind] = hb
 				streams[kind] = map[string]bool{}
 				subjects[kind] = map[string]bool{}
+				checks[kind] = map[string]bool{}
 			}
 			streams[kind][string(st.ObjectiveID)] = true
 			if h.Subject != "" {
 				subjects[kind][h.Subject] = true
 			}
 			if hb.Diagnosis == "" {
-				hb.Diagnosis = h.Diagnosis
+				hb.Diagnosis = ownDiagnosis(h)
+			}
+			for _, c := range h.Checks {
+				checks[kind][c] = true
 			}
 			hb.Attempts = append(hb.Attempts, h.Attempts...)
 			hb.Occurrences += len(h.Cleared)
@@ -243,11 +248,28 @@ func handedBlockers(states []reconcile.State) []HandedBlocker {
 	for kind, hb := range byKind {
 		hb.Streams = sortedKeys(streams[kind])
 		hb.Subjects = sortedKeys(subjects[kind])
+		if len(checks[kind]) > 0 {
+			onMain := reconcile.FailsOnMainDiagnosis(sortedKeys(checks[kind]))
+			if hb.Diagnosis != "" {
+				onMain = hb.Diagnosis + "; " + onMain
+			}
+			hb.Diagnosis = onMain
+		}
 		sort.SliceStable(hb.Attempts, func(i, j int) bool { return hb.Attempts[i].At.Before(hb.Attempts[j].At) })
 		out = append(out, *hb)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Kind < out[j].Kind })
 	return out
+}
+
+// ownDiagnosis is a handover's diagnosis without the checks of main it ends
+// with, which handedBlockers names once for all the streams of the kind.
+func ownDiagnosis(h reconcile.Handover) string {
+	if len(h.Checks) == 0 {
+		return h.Diagnosis
+	}
+	own := strings.TrimSuffix(h.Diagnosis, reconcile.FailsOnMainDiagnosis(h.Checks))
+	return strings.TrimSuffix(own, "; ")
 }
 
 // latest is the later of a and b, b in UTC to the second, the precision the
