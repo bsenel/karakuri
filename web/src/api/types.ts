@@ -396,7 +396,8 @@ export type BlockKind =
   | 'unmergeable_pr'
   | 'deferred_quota'
   | 'pushed_refs_violation'
-  | 'no_progress';
+  | 'no_progress'
+  | 'waiting_draft';
 
 /** One plan or action the bounds refused. */
 export interface Refusal {

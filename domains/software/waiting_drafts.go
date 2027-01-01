@@ -23,7 +23,7 @@ import (
 // not make a draft look new.
 const waitingDraftAfter = 36 * time.Hour
 
-// waitingItemRunes is how much of one unticked item the reason keeps.
+// waitingItemRunes is how much of one line of the reason is kept.
 const waitingItemRunes = 200
 
 // WaitingDraft reports whether pr is a draft that waits for a person, since when
@@ -74,7 +74,20 @@ func waitingReason(body string) string {
 		return "every item is ticked and every check is green, and it is still a draft"
 	}
 	for i, item := range unticked {
-		unticked[i] = truncateRunes(strings.Join(strings.Fields(item), " "), waitingItemRunes)
+		unticked[i] = WaitingLine(item)
 	}
 	return strings.Join(unticked, "; ")
+}
+
+// WaitingLine is text as one line of a waiting draft's reason: its whitespace
+// flattened and cut to a fixed length.
+func WaitingLine(text string) string {
+	return truncateRunes(strings.Join(strings.Fields(text), " "), waitingItemRunes)
+}
+
+// ChecklistComplete reports whether body's checklist has items and all of them
+// are ticked, so that what holds the draft is not in its body.
+func ChecklistComplete(body string) bool {
+	items, unticked := checklist(body)
+	return items > 0 && len(unticked) == 0
 }

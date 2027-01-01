@@ -6778,6 +6778,7 @@ components:
                       description: How many passes saw a reconcile blocker (Phase 40 step 14a). Absent for a block that is not one.
                       type: integer
                     kind:
+                      description: Why the stream is blocked; waiting_draft, whose subject is the pull request's number, is a draft that is green, has had no new commit for 36 hours, is not stacked on another open pull request and says in reason what it waits for.
                       type: string
                     reason:
                       type: string

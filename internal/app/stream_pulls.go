@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -76,6 +77,10 @@ func (r streamPullRequests) StreamProposals(ctx context.Context, twinID string) 
 		if err != nil {
 			return nil, err
 		}
+		// A complete checklist leaves the reason to what mark_ready said.
+		if !since.IsZero() && domainsw.ChecklistComplete(pr.Body) {
+			reason = r.markReadyRefusal(ctx, string(id), pr.HeadBranch, since, reason)
+		}
 		out = append(out, featurereport.StreamProposal{
 			ObjectiveID: string(id), Number: pr.Number, Title: pr.Title, URL: pr.URL,
 			State: "open", Draft: pr.Draft, Review: state, ReviewedHead: atHead,
@@ -83,6 +88,44 @@ func (r streamPullRequests) StreamProposals(ctx context.Context, twinID string) 
 		})
 	}
 	return out, nil
+}
+
+// markReadyRefusal is the error of the newest mark_ready audit row of the
+// objective for branch written since its newest commit, when that call failed,
+// and otherwise otherwise (EB-027). A log that cannot be read keeps the draft
+// listed and says so (AGENTS.md rule 10).
+func (r streamPullRequests) markReadyRefusal(ctx context.Context, objectiveID, branch string, since time.Time, otherwise string) string {
+	const unread = "every item is ticked, and mark_ready's refusal could not be read: "
+	// Newest first. The filter cannot name a capability, so that is matched here.
+	rows, err := r.store.ListToolEvents(ctx, storage.ToolEventFilter{
+		ObjectiveID: objectiveID, Kind: storage.ToolEventExecute, CreatedAtSince: &since,
+	})
+	if err != nil {
+		return domainsw.WaitingLine(unread + err.Error())
+	}
+	for _, row := range rows {
+		if row.Capability != domainsw.CapMarkReady {
+			continue
+		}
+		// The payload the gateway writes: the call's params and its result.
+		var call struct {
+			Params struct {
+				Branch string `json:"branch"`
+			} `json:"params"`
+			Result struct{ Error string } `json:"result"`
+		}
+		if err := json.Unmarshal([]byte(row.PayloadJSON), &call); err != nil {
+			return domainsw.WaitingLine(unread + err.Error())
+		}
+		if call.Params.Branch != branch {
+			continue
+		}
+		if row.Success || call.Result.Error == "" {
+			return otherwise
+		}
+		return domainsw.WaitingLine(call.Result.Error)
+	}
+	return otherwise
 }
 
 // latestReview is the state of the newest review that says something
