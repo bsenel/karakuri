@@ -60,6 +60,7 @@ func (r streamPullRequests) StreamProposals(ctx context.Context, twinID string) 
 	if err != nil {
 		return nil, fmt.Errorf("list pull requests: %w", err)
 	}
+	now := time.Now()
 	var out []featurereport.StreamProposal
 	for _, pr := range prs {
 		id, ok := byTemplate[domainsw.StreamOfBranch(pr.HeadBranch)]
@@ -71,9 +72,14 @@ func (r streamPullRequests) StreamProposals(ctx context.Context, twinID string) 
 			return nil, fmt.Errorf("list reviews of #%s: %w", pr.ID, err)
 		}
 		state, atHead := latestReview(reviews, pr.HeadSHA)
+		since, reason, _, err := domainsw.WaitingDraft(ctx, vc, "", pr, prs, now)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, featurereport.StreamProposal{
 			ObjectiveID: string(id), Number: pr.Number, Title: pr.Title, URL: pr.URL,
 			State: "open", Draft: pr.Draft, Review: state, ReviewedHead: atHead,
+			WaitingSince: since, WaitingReason: reason,
 		})
 	}
 	return out, nil

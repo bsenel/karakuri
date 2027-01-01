@@ -2,8 +2,12 @@ package software
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"strings"
 	"time"
 
+	"github.com/bsenel/karakuri/internal/core/objective"
 	"github.com/bsenel/karakuri/internal/platform/tools/versioncontrol"
 )
 
@@ -19,9 +23,58 @@ import (
 // not make a draft look new.
 const waitingDraftAfter = 36 * time.Hour
 
+// waitingItemRunes is how much of one unticked item the reason keeps.
+const waitingItemRunes = 200
+
 // WaitingDraft reports whether pr is a draft that waits for a person, since when
-// and for what. Not implemented yet.
-func WaitingDraft(context.Context, versioncontrol.VersionControlAdapter, string, versioncontrol.PRSummary,
-	[]versioncontrol.PRSummary, time.Time) (since time.Time, reason string, waiting bool, err error) {
-	return time.Time{}, "", false, nil
+// (its newest commit) and for what. It does when it is not stacked on another of
+// the open pull requests, its head has a green check and none failing, pending
+// or not run, and its newest commit is waitingDraftAfter old at now. The forge
+// is asked nothing about a pull request that is ready or stacked, and a read
+// that fails is an error, never "not waiting".
+func WaitingDraft(ctx context.Context, vc versioncontrol.VersionControlAdapter, repo string, pr versioncontrol.PRSummary,
+	open []versioncontrol.PRSummary, now time.Time) (since time.Time, reason string, waiting bool, err error) {
+	stacked := slices.ContainsFunc(open, func(o versioncontrol.PRSummary) bool {
+		return o.ID != pr.ID && o.HeadBranch == pr.BaseBranch
+	})
+	if !pr.Draft || stacked {
+		return time.Time{}, "", false, nil
+	}
+	checks, err := vc.ListChecks(ctx, repo, pr.HeadSHA)
+	if err != nil {
+		return time.Time{}, "", false, fmt.Errorf("list checks at #%s's head %s: %w", pr.ID, pr.HeadSHA, err)
+	}
+	if ciGreenState(atHead(checks, pr.HeadSHA)) != objective.CriterionMet {
+		return time.Time{}, "", false, nil
+	}
+	commits, err := vc.CompareCommits(ctx, repo, pr.BaseBranch, pr.HeadBranch)
+	if err != nil {
+		return time.Time{}, "", false, fmt.Errorf("list commits of #%s: %w", pr.ID, err)
+	}
+	for _, c := range commits {
+		if c.Date.After(since) {
+			since = c.Date
+		}
+	}
+	// No commit since the base is no proposal to wait on.
+	if since.IsZero() || now.Sub(since) < waitingDraftAfter {
+		return time.Time{}, "", false, nil
+	}
+	return since, waitingReason(pr.Body), true, nil
+}
+
+// waitingReason is the one line that says what a waiting draft's body still asks
+// for.
+func waitingReason(body string) string {
+	items, unticked := checklist(body)
+	switch {
+	case items == 0:
+		return "the body has no checklist, which mark_ready refuses"
+	case len(unticked) == 0:
+		return "every item is ticked and every check is green, and it is still a draft"
+	}
+	for i, item := range unticked {
+		unticked[i] = truncateRunes(strings.Join(strings.Fields(item), " "), waitingItemRunes)
+	}
+	return strings.Join(unticked, "; ")
 }

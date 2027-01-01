@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/bsenel/karakuri/internal/core/digest"
@@ -74,6 +75,22 @@ func waitingFor(prs []StreamProposal, readErr error, objectiveID objective.Objec
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Number < out[j].Number })
 	return out, nil
+}
+
+// waitingDrafts is one block per draft of the stream that waits for a person
+// (EB-027).
+func waitingDrafts(prs []StreamProposal, objectiveID objective.ObjectiveID) []digest.Block {
+	var out []digest.Block
+	for _, p := range prs {
+		if p.ObjectiveID != string(objectiveID) || p.State != "open" || !p.Draft || p.WaitingSince.IsZero() {
+			continue
+		}
+		out = append(out, digest.Block{
+			Kind: digest.BlockWaitingDraft, Subject: "#" + strconv.Itoa(p.Number),
+			Reason: p.WaitingReason, At: p.WaitingSince,
+		})
+	}
+	return out
 }
 
 // Option configures a Service.
