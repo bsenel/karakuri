@@ -20,6 +20,12 @@ import (
 // the word would cover both. The ID is what a binding stores, so renaming an
 // organisation changes nothing about who can see what.
 
+// What to give for a blank --org, where it is required and where it is not.
+const (
+	orgToGive     = "name the organisation, as shown by 'krk org list'"
+	orgOrLeaveOut = orgToGive + ", or leave --org out"
+)
+
 func orgCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "org",
@@ -84,6 +90,13 @@ func containerCreateCmd(kind, short string, needsOrg bool) *cobra.Command {
 			if strings.TrimSpace(name) == "" {
 				return fmt.Errorf("--name is empty; give the %s a name, e.g. `%s`", kind, strings.TrimSpace(containerExample(kind, "create --name %s")))
 			}
+			instead := orgOrLeaveOut
+			if needsOrg {
+				instead = orgToGive
+			}
+			if err := refuseBlank(c, "org", instead); err != nil {
+				return err
+			}
 			body := map[string]any{"kind": kind, "name": name}
 			if needsOrg {
 				if org == "" {
@@ -131,6 +144,9 @@ func containerListCmd(kind, short string) *cobra.Command {
 		Short:   short,
 		Example: containerExample(kind, "list"),
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := refuseBlank(c, "org", orgOrLeaveOut); err != nil {
+				return err
+			}
 			q := url.Values{"kind": {kind}}
 			if org != "" {
 				parent, err := resolveContainer("org", org, "")
@@ -171,6 +187,9 @@ func containerRenameCmd(kind, short string) *cobra.Command {
 			if strings.TrimSpace(name) == "" {
 				return fmt.Errorf("--to is empty; give the %s its new name, e.g. `%s`", kind, strings.TrimSpace(containerExample(kind, "rename %s --to new-name")))
 			}
+			if err := refuseBlank(c, "org", orgOrLeaveOut); err != nil {
+				return err
+			}
 			id, err := resolveIn(kind, args[0], org)
 			if err != nil {
 				return err
@@ -203,6 +222,9 @@ func containerDeleteCmd(kind, short string) *cobra.Command {
 		Example: containerExample(kind, "delete %s"),
 		Args:    cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
+			if err := refuseBlank(c, "org", orgOrLeaveOut); err != nil {
+				return err
+			}
 			id, err := resolveIn(kind, args[0], org)
 			if err != nil {
 				return err
@@ -305,6 +327,9 @@ func teamMoveCmd() *cobra.Command {
 		Example: "  krk team move eng --org acme --to-org globex",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
+			if err := refuseBlank(c, "org", orgOrLeaveOut); err != nil {
+				return err
+			}
 			id, err := resolveIn("team", args[0], fromOrg)
 			if err != nil {
 				return err

@@ -26,6 +26,17 @@ func idArgs(n int, what, listCmd string) cobra.PositionalArgs {
 	}
 }
 
+// refuseBlank refuses a flag that was given but is empty or only spaces, as a
+// script passes when its variable is unset: the command would read it as left
+// out and act on something else. instead says what to give.
+func refuseBlank(c *cobra.Command, flag, instead string) error {
+	f := c.Flags().Lookup(flag)
+	if f != nil && f.Changed && strings.TrimSpace(f.Value.String()) == "" {
+		return fmt.Errorf("--%s is empty; %s", flag, instead)
+	}
+	return nil
+}
+
 // refuseNegative refuses a negative flag value that would otherwise be left
 // out of the request, so the command does not succeed without it. accepted
 // says what to give instead.
