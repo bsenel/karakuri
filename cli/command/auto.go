@@ -112,6 +112,10 @@ Watching goes on until 'krk objective pause <objective-id>'.`,
 	return cmd
 }
 
+// maxEventLine is the longest event line streamSSE reads; bufio's own limit
+// of 64 KB is less than one large event.
+const maxEventLine = 16 << 20
+
 // streamSSE connects to an SSE endpoint and prints each event to stdout
 // until the context is cancelled (Ctrl+C).
 func streamSSE(url, token, objectiveID string) error {
@@ -147,6 +151,7 @@ func streamSSE(url, token, objectiveID string) error {
 	go func() {
 		defer close(done)
 		scanner := bufio.NewScanner(resp.Body)
+		scanner.Buffer(nil, maxEventLine)
 		for scanner.Scan() {
 			line := scanner.Text()
 			if strings.HasPrefix(line, "data:") {
