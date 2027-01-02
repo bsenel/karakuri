@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -49,6 +50,10 @@ rows copied per table is printed when it finishes.`,
 			if err != nil {
 				return fmt.Errorf("--to: %w", err)
 			}
+			if sameDatabase(fromDriver, fromDSN, toDriver, toDSN) {
+				// The DSN is not repeated: a postgres one can hold a password.
+				return fmt.Errorf("--from and --to are the same database; give --to another one, e.g. --to sqlite:./copy.db")
+			}
 			report, err := migrate.Run(context.Background(), migrate.Plan{
 				FromDriver: fromDriver, FromDSN: fromDSN,
 				ToDriver: toDriver, ToDSN: toDSN,
@@ -69,6 +74,18 @@ rows copied per table is printed when it finishes.`,
 	_ = cmd.MarkFlagRequired("from")
 	_ = cmd.MarkFlagRequired("to")
 	return cmd
+}
+
+// sameDatabase reports whether both DSNs name one database. Two spellings of
+// a sqlite path count as one; postgres DSNs are compared as written.
+func sameDatabase(fromDriver, fromDSN, toDriver, toDSN string) bool {
+	if fromDriver != toDriver {
+		return false
+	}
+	if fromDriver == "sqlite" {
+		return filepath.Clean(fromDSN) == filepath.Clean(toDSN)
+	}
+	return fromDSN == toDSN
 }
 
 // parseDSN splits "<driver>:<dsn>" — the dsn part may itself contain colons
