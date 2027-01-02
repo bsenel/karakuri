@@ -192,6 +192,33 @@ describe('OversightPage', () => {
     expect(blocks).not.toHaveTextContent('remote_unreadable');
   });
 
+  it('shows a draft that waits with a human label, its number and what it waits for', async () => {
+    const draft = {
+      kind: 'waiting_draft' as const,
+      subject: '#384',
+      reason: 'run the claude command',
+      at: '2026-11-21T12:00:00Z',
+    };
+    get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/twins'
+          ? twins
+          : { ...digest, objectives: [stream({ id: 'obj-1', title: 'Deliver the roadmap', blocks: [draft] })] },
+      ),
+    );
+    renderPage();
+    await pickTwin('twin-1');
+
+    const region = await streamRegion('Deliver the roadmap');
+    const blocks = within(region).getByRole('list', { name: /blocks/i });
+    const item = within(blocks).getByRole('listitem');
+
+    expect(item).toHaveTextContent(/waiting draft/i);
+    expect(item).toHaveTextContent('#384');
+    expect(item).toHaveTextContent('run the claude command');
+    expect(item).not.toHaveTextContent('waiting_draft');
+  });
+
   it('shows a reconcile blocker with a human label, its subject and how many passes saw it', async () => {
     get.mockImplementation((path: string) =>
       Promise.resolve(
