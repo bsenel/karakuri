@@ -83,6 +83,10 @@ func reportCreateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Declare a digest schedule for a twin",
+		Long: `Declare a digest schedule for a twin.
+
+Exactly one of --every, --cron and --daily-at is required: it says when the
+digest is sent.`,
 		Example: `  # A weekday morning brief to Slack.
   krk report create --twin twin_1 --daily-at 08:00 --timezone Europe/Istanbul \
       --channel messaging --target '#eng-standup'
@@ -154,9 +158,9 @@ func reportCreateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&channel, "channel", "messaging", "Adapter slot: messaging|email|projectmgmt|versioncontrol")
 	cmd.Flags().StringVar(&instance, "instance", "", "Named adapter instance; empty uses the twin's binding")
 	cmd.Flags().StringVar(&target, "target", "", "Where to send it — a channel, an address (required)")
-	cmd.Flags().StringVar(&every, "every", "", "Send on this interval, e.g. 24h")
-	cmd.Flags().StringVar(&cronExpr, "cron", "", "Send on a five-field cron expression, in --timezone")
-	cmd.Flags().StringVar(&dailyAt, "daily-at", "", "Send daily at HH:MM in --timezone")
+	cmd.Flags().StringVar(&every, "every", "", "Send on this interval, e.g. 24h (one of three)")
+	cmd.Flags().StringVar(&cronExpr, "cron", "", "Five-field cron, in --timezone (one of three)")
+	cmd.Flags().StringVar(&dailyAt, "daily-at", "", "Send daily at HH:MM in --timezone (one of three)")
 	cmd.Flags().StringVar(&tz, "timezone", "", "IANA timezone for --cron and --daily-at (default UTC)")
 	cmd.Flags().StringSliceVar(&quiet, "quiet", nil, "Blackout windows as HH:MM-HH:MM; a digest due inside one waits for the opening")
 	cmd.Flags().StringVar(&window, "window", "", "How far back to look, "+windowFormat+". Empty means since the last one was sent, so a missed run catches up")
