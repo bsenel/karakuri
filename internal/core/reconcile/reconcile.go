@@ -117,6 +117,10 @@ type Fingerprint struct {
 	// for, as the snapshot states "waiting_drafts" and
 	// "waiting_draft_reasons" name them (EB-027). It is not stored.
 	WaitingDrafts map[string]string `json:"-"`
+	// WaitingDraftsUnknown lists the drafts that could not be read, as the
+	// snapshot state "waiting_drafts_unknown" names them. Unknown is not "no
+	// longer waiting". It is not stored either.
+	WaitingDraftsUnknown []string `json:"-"`
 	// TakenAt is when the snapshots were read.
 	TakenAt time.Time `json:"taken_at"`
 }

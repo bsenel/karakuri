@@ -94,13 +94,17 @@ const (
 	// subject inside the declared window (any subject for
 	// pushed_refs_violation); the stream keeps running.
 	HandoverRecurring HandoverReason = "recurring"
+	// HandoverWaiting is a waiting_draft blocker, which only a person can
+	// clear; it is handed over at first sight.
+	HandoverWaiting HandoverReason = "waits_for_person"
 )
 
-// Handover is a blocker the stream cannot remove, or one that comes back,
-// listed for the engineering_backlog stream to file as one entry per kind
-// (Phase 40 step 14c). A later clear about its subject adds evidence to it, and
-// so does another subject of the kind once that one too has cleared twice
-// inside the window (EB-023). pushed_refs_violation takes every clear.
+// Handover is a blocker the stream cannot remove, one that comes back, or a
+// draft that waits for a person, listed for the engineering_backlog stream to
+// file as one entry per kind (Phase 40 step 14c). A later clear about its
+// subject adds evidence to it, and so does another subject of the kind once that
+// one too has cleared twice inside the window (EB-023). pushed_refs_violation
+// takes every clear, and waiting_draft none.
 type Handover struct {
 	Kind      BlockerKind    `json:"kind"`
 	Subject   string         `json:"subject"`
@@ -130,9 +134,13 @@ func FailsOnMainDiagnosis(checks []string) string {
 	return "failing checks that also fail on main: " + strings.Join(checks, ", ")
 }
 
-// Diagnosis is what the blocker is put down to: the failure of main it was
-// handed over for, else the newest diagnosis among its attempts.
+// Diagnosis is what the blocker is put down to: what its draft waits for, the
+// failure of main it was handed over for, else the newest diagnosis among its
+// attempts.
 func (b Blocker) Diagnosis() string {
+	if b.WaitsFor != "" {
+		return b.WaitsFor
+	}
 	if len(b.FailsOnMain) > 0 {
 		return FailsOnMainDiagnosis(b.FailsOnMain)
 	}

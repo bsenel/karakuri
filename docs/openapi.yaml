@@ -6879,7 +6879,7 @@ components:
                       description: How many passes saw a reconcile blocker (Phase 40 step 14a). Absent for a block that is not one.
                       type: integer
                     kind:
-                      description: Why the stream is blocked; waiting_draft, whose subject is the pull request's number, is a draft that is green, has had no new commit for 36 hours, is not stacked on another open pull request and says in reason what it waits for.
+                      description: Why the stream is blocked; waiting_draft, whose subject is the pull request's number, is a draft that is green, has had no new commit for 36 hours, is not stacked on another open pull request and says in reason what it waits for. The same draft is also listed as the stream's waiting_draft blocker once a pass raised it, with the branch as subject, a count and no reason.
                       type: string
                     reason:
                       type: string
@@ -8004,7 +8004,7 @@ components:
         autonomy:
           type: string
         blockers:
-          description: What the stream is stuck on, counted per kind and subject across passes (Phase 40 step 14a). One whose attempts are spent pauses the stream (step 14c), except that an unmergeable_pr or pushed_refs_violation one may be set aside instead (step 14d). Absent when none.
+          description: What the stream is stuck on, counted per kind and subject across passes (Phase 40 step 14a). One whose attempts are spent pauses the stream (step 14c), except that an unmergeable_pr or pushed_refs_violation one may be set aside instead (step 14d). A waiting_draft one is only reported; it is handed over at first sight, is never tried, set aside or stopped on, and leaves the list once the draft no longer waits (EB-027). Absent when none.
           items:
             additionalProperties: false
             properties:
@@ -8026,7 +8026,7 @@ components:
                 format: date-time
                 type: string
               kind:
-                description: verify_failed, plan_refused, plan_error, unmergeable_pr, deferred_quota, pushed_refs_violation or no_progress.
+                description: verify_failed, plan_refused, plan_error, unmergeable_pr, deferred_quota, pushed_refs_violation, no_progress or waiting_draft.
                 type: string
               last_seen:
                 format: date-time
@@ -8043,6 +8043,9 @@ components:
                 type: string
               subject:
                 description: The pull request, branch or item the blocker is about.
+                type: string
+              waits_for:
+                description: The one line on what a waiting_draft blocker's draft waits for (EB-027). Absent otherwise.
                 type: string
               tried:
                 description: Each failed diagnose-and-fix attempt, oldest first (Phase 40 step 14c), with the loop it ran, what it found, what it tried and the IDs of the audit rows it wrote.
@@ -8117,7 +8120,7 @@ components:
               kind:
                 type: string
               reason:
-                description: attempts_spent (the stream stopped trying), recurring (the same subject, or for pushed_refs_violation the kind, came back inside the window; the stream keeps running) or fails_on_main (the only failing checks fail on main too, so nothing was tried). attempts_spent outranks recurring, which outranks fails_on_main.
+                description: attempts_spent (the stream stopped trying), recurring (the same subject, or for pushed_refs_violation the kind, came back inside the window; the stream keeps running), fails_on_main (the only failing checks fail on main too, so nothing was tried) or waits_for_person (a waiting_draft, which only a person clears; nothing was tried). attempts_spent outranks recurring, which outranks fails_on_main.
                 type: string
               subject:
                 type: string

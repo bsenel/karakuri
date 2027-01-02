@@ -88,6 +88,20 @@ func fingerprint(ctx context.Context, envs []environment.Environment) reconcile.
 		if refs, ok := snap.State["unmergeable_unchecked"].([]string); ok {
 			fp.Unchecked = append(fp.Unchecked, refs...)
 		}
+		// A map that is there and empty says no draft waits; none says nobody
+		// looked.
+		if refs, ok := snap.State["waiting_drafts"].([]string); ok {
+			reasons, _ := snap.State["waiting_draft_reasons"].(map[string]string)
+			if fp.WaitingDrafts == nil {
+				fp.WaitingDrafts = map[string]string{}
+			}
+			for _, ref := range refs {
+				fp.WaitingDrafts[ref] = reasons[ref]
+			}
+		}
+		if refs, ok := snap.State["waiting_drafts_unknown"].([]string); ok {
+			fp.WaitingDraftsUnknown = append(fp.WaitingDraftsUnknown, refs...)
+		}
 		if work, ok := snap.State["has_work"].(bool); ok {
 			if work {
 				fp.Working = append(fp.Working, id)
