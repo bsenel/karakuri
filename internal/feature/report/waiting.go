@@ -104,7 +104,8 @@ func unreadReviews(prs []StreamProposal, objectiveID objective.ObjectiveID, at t
 func waitingDrafts(prs []StreamProposal, objectiveID objective.ObjectiveID, at time.Time) []digest.Block {
 	var out []digest.Block
 	for _, p := range prs {
-		if p.ObjectiveID != string(objectiveID) || p.State != "open" || !p.Draft || p.WaitingReason == "" {
+		if p.ObjectiveID != string(objectiveID) || p.State != "open" || !p.Draft ||
+			(p.WaitingReason == "" && p.WaitingSince.IsZero()) {
 			continue
 		}
 		block := digest.Block{

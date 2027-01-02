@@ -76,7 +76,10 @@ func waitingReason(body string) string {
 		return "every item is ticked and every check is green, and it is still a draft"
 	}
 	for i, item := range unticked {
-		unticked[i] = WaitingLine(item)
+		if unticked[i] = WaitingLine(item); unticked[i] == "" {
+			// An unfilled template box still holds the draft.
+			unticked[i] = "an unticked item without text"
+		}
 	}
 	return strings.Join(unticked, "; ")
 }
