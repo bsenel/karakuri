@@ -63,7 +63,7 @@ finishes.`,
 				BatchSize: batch,
 			})
 			if err != nil {
-				return fmt.Errorf("migrate: %w\nCheck that the --from and --to DSNs are reachable and that the server is stopped, then run migrate again\nA failed copy can leave rows behind, so start again with an empty target database", err)
+				return fmt.Errorf("migrate: %w\nCheck that the --from and --to DSNs are reachable and that the server is stopped, then run migrate again\nA failed copy can leave rows behind, so start again with an empty target database; do not empty the source", err)
 			}
 			out, _ := json.MarshalIndent(report, "", "  ")
 			_, _ = os.Stdout.Write(out)
@@ -79,16 +79,37 @@ finishes.`,
 	return cmd
 }
 
-// sameDatabase reports whether both DSNs name one database. Two spellings of
-// a sqlite path count as one; postgres DSNs are compared as written.
+// sameDatabase reports whether both DSNs name one database. Two names of one
+// sqlite file count as one; postgres DSNs are compared as written.
 func sameDatabase(fromDriver, fromDSN, toDriver, toDSN string) bool {
 	if fromDriver != toDriver {
 		return false
 	}
-	if fromDriver == "sqlite" {
+	if fromDriver != "sqlite" {
+		return fromDSN == toDSN
+	}
+	// An in-memory database has no file, so its DSN is not reduced to a path.
+	if inMemory(fromDSN) || inMemory(toDSN) {
 		return filepath.Clean(fromDSN) == filepath.Clean(toDSN)
 	}
-	return fromDSN == toDSN
+	from, to := sqlitePath(fromDSN), sqlitePath(toDSN)
+	// The names are compared first: they also cover a file not yet created.
+	if from == to {
+		return true
+	}
+	fromInfo, fromErr := os.Stat(from)
+	toInfo, toErr := os.Stat(to)
+	return fromErr == nil && toErr == nil && os.SameFile(fromInfo, toInfo)
+}
+
+func inMemory(dsn string) bool {
+	return strings.Contains(dsn, ":memory:") || strings.Contains(dsn, "mode=memory")
+}
+
+// sqlitePath is the file a sqlite DSN names, without "file:" and the query.
+func sqlitePath(dsn string) string {
+	path, _, _ := strings.Cut(strings.TrimPrefix(dsn, "file:"), "?")
+	return filepath.Clean(path)
 }
 
 // parseDSN splits "<driver>:<dsn>" — the dsn part may itself contain colons

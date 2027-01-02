@@ -33,6 +33,9 @@ func TestMigrateAsksForAnEmptyTarget(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "start again with an empty target") {
 		t.Errorf("second copy error = %v, want advice to start with an empty target", err)
 	}
+	if err == nil || !strings.Contains(err.Error(), "do not empty the source") {
+		t.Errorf("second copy error = %v, want a warning to keep the source", err)
+	}
 	long := migrateCmd().Long
 	if !strings.Contains(long, "should be an empty database") || strings.Contains(long, "not preserved") {
 		t.Errorf("help does not ask for an empty target:\n%s", long)
