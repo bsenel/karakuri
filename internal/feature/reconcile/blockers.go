@@ -23,9 +23,10 @@ import (
 // first seen, then kind, then subject, so every pass chooses alike. Quota is
 // waiting, not something a pass can fix, and is never chosen; nor is a blocker
 // set aside (Phase 40 step 14d), which the stream goes on without, nor a
-// waiting draft, which is a person's turn, nor one on a ref of reportOnly, which no pass on the ref can fix, nor one whose attempts,
-// limit of them, are spent and that nothing has refreshed. The remedy is the
-// objective's template's text for that kind.
+// waiting draft, which is a person's turn, nor one on a ref of reportOnly,
+// which no pass on the ref can fix, nor one whose attempts, limit of them, are
+// spent and that nothing has refreshed. The remedy is the objective's
+// template's text for that kind.
 func unblockBrief(blockers []reconcile.Blocker, tmpl objective.Template, reportOnly map[string][]string, limit int) *coreloop.Unblock {
 	var best *reconcile.Blocker
 	for i := range blockers {

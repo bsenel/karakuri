@@ -17,7 +17,7 @@ const (
 	BlockerDeferredQuota       BlockerKind = "deferred_quota"
 	BlockerPushedRefsViolation BlockerKind = "pushed_refs_violation"
 	BlockerNoProgress          BlockerKind = "no_progress"
-	// BlockerWaitingDraft is a draft pull request that waits for a person
+	// BlockerWaitingDraft is a draft proposal that waits for a person
 	// (EB-027). It is only reported.
 	BlockerWaitingDraft BlockerKind = "waiting_draft"
 )
