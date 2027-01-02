@@ -53,6 +53,16 @@ on its own, which is what "we need double for launch week" actually means.`,
 			if err := refuseNegative("--window", window, "give a length of time, e.g. --window 1m, or leave it out to keep the current window"); err != nil {
 				return err
 			}
+			// Read as left out, a blank --until would ask for a permanent raise.
+			if givenBlank(c, "until") {
+				return fmt.Errorf("--until is empty; give an RFC3339 time such as 2027-02-01T00:00:00Z, or leave --until out for a permanent raise")
+			}
+			if givenBlank(c, "principal") {
+				return fmt.Errorf("--principal is empty; give the principal the limit applies to, or leave --principal out to ask for yourself")
+			}
+			if givenBlank(c, "twin") {
+				return fmt.Errorf("--twin is empty; give the twin ID, as shown by 'krk twin list', or leave --twin out to ask with --tier request, which needs no twin")
+			}
 			body := map[string]any{
 				"tier": tier, "twin": twin, "principal": principal,
 				"cap": cap, "reason": reason,
@@ -119,6 +129,12 @@ func quotaRequestsListCmd() *cobra.Command {
 		Example: `  krk quota requests list --status pending
   krk quota requests list --mine`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if givenBlank(c, "twin") {
+				return fmt.Errorf("--twin is empty; give the twin ID, as shown by 'krk twin list', or leave --twin out to list requests about every twin")
+			}
+			if givenBlank(c, "status") {
+				return fmt.Errorf("--status is empty; give pending, approved or rejected, or leave --status out to list every state")
+			}
 			switch status {
 			case "", "pending", "approved", "rejected":
 			default:

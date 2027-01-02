@@ -102,6 +102,9 @@ capability's daily count.`,
 			if strings.TrimSpace(twin) == "" {
 				return fmt.Errorf("--twin is empty; give the twin ID, as shown by 'krk twin list'")
 			}
+			if givenBlank(c, "capability") {
+				return fmt.Errorf("--capability is empty; give a capability ID, as shown by 'krk domain capabilities', or leave --capability out to reset the twin-wide tiers")
+			}
 			data, status, err := api.Post("/quota/reset", map[string]string{
 				"twin":       twin,
 				"capability": capability,

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -26,10 +27,13 @@ func migrateCmd() *cobra.Command {
 specified as "<driver>:<dsn>" pairs, where <driver> is sqlite or postgres.
 
 It runs locally, not through the server: stop the server first so the
-source is not written to while it is copied. The destination schema is
-created fresh (CREATE TABLE IF NOT EXISTS) before rows are inserted;
-existing rows on the destination are not preserved. A JSON report of the
-rows copied per table is printed when it finishes.`,
+source is not written to while it is copied.
+
+The target should be an empty database. Missing tables are created and
+rows are only inserted: rows already in the target stay, and one with the
+same ID as a source row makes the copy fail. A failed copy is not rolled
+back. A JSON report of the rows copied per table is printed when it
+finishes.`,
 		Example: `  # Move a local SQLite database to PostgreSQL
   krk migrate \
     --from "sqlite:./karakuri.db" \
@@ -49,13 +53,17 @@ rows copied per table is printed when it finishes.`,
 			if err != nil {
 				return fmt.Errorf("--to: %w", err)
 			}
+			if sameDatabase(fromDriver, fromDSN, toDriver, toDSN) {
+				// The DSN is not repeated: a postgres one can hold a password.
+				return fmt.Errorf("--from and --to are the same database; give --to another one, e.g. --to sqlite:./copy.db")
+			}
 			report, err := migrate.Run(context.Background(), migrate.Plan{
 				FromDriver: fromDriver, FromDSN: fromDSN,
 				ToDriver: toDriver, ToDSN: toDSN,
 				BatchSize: batch,
 			})
 			if err != nil {
-				return fmt.Errorf("migrate: %w\nCheck that the --from and --to DSNs are reachable and that the server is stopped, then run migrate again", err)
+				return fmt.Errorf("migrate: %w\nCheck that the --from and --to DSNs are reachable and that the server is stopped, then run migrate again\nA failed copy can leave rows behind, so start again with an empty target database; do not empty the source", err)
 			}
 			out, _ := json.MarshalIndent(report, "", "  ")
 			_, _ = os.Stdout.Write(out)
@@ -69,6 +77,39 @@ rows copied per table is printed when it finishes.`,
 	_ = cmd.MarkFlagRequired("from")
 	_ = cmd.MarkFlagRequired("to")
 	return cmd
+}
+
+// sameDatabase reports whether both DSNs name one database. Two names of one
+// sqlite file count as one; postgres DSNs are compared as written.
+func sameDatabase(fromDriver, fromDSN, toDriver, toDSN string) bool {
+	if fromDriver != toDriver {
+		return false
+	}
+	if fromDriver != "sqlite" {
+		return fromDSN == toDSN
+	}
+	// An in-memory database has no file, so its DSN is not reduced to a path.
+	if inMemory(fromDSN) || inMemory(toDSN) {
+		return filepath.Clean(fromDSN) == filepath.Clean(toDSN)
+	}
+	from, to := sqlitePath(fromDSN), sqlitePath(toDSN)
+	// The names are compared first: they also cover a file not yet created.
+	if from == to {
+		return true
+	}
+	fromInfo, fromErr := os.Stat(from)
+	toInfo, toErr := os.Stat(to)
+	return fromErr == nil && toErr == nil && os.SameFile(fromInfo, toInfo)
+}
+
+func inMemory(dsn string) bool {
+	return strings.Contains(dsn, ":memory:") || strings.Contains(dsn, "mode=memory")
+}
+
+// sqlitePath is the file a sqlite DSN names, without "file:" and the query.
+func sqlitePath(dsn string) string {
+	path, _, _ := strings.Cut(strings.TrimPrefix(dsn, "file:"), "?")
+	return filepath.Clean(path)
 }
 
 // parseDSN splits "<driver>:<dsn>" — the dsn part may itself contain colons

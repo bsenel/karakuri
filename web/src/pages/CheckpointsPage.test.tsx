@@ -247,6 +247,43 @@ describe('CheckpointsPage', () => {
     expect(within(left).getByRole('button', { name: 'Approve' })).toBeInTheDocument();
   });
 
+  const card = async (over: Record<string, unknown>) => {
+    get.mockResolvedValue([{ ...pending, ...over }]);
+    render(
+      <MemoryRouter>
+        <CheckpointsPage />
+      </MemoryRouter>,
+    );
+    return within(await screen.findByRole('group', { name: /^Checkpoint: / }));
+  };
+
+  it('offers no Modify where the checkpoint does not offer modify', async () => {
+    const group = await card({ options: ['approve', 'reject'] });
+    expect(group.queryByRole('button', { name: 'Modify…' })).not.toBeInTheDocument();
+    expect(group.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    expect(group.getByRole('button', { name: 'Reject' })).toBeInTheDocument();
+  });
+
+  it('sends a quota_tradeoff modify to krk, which has the quota fields', async () => {
+    const group = await card({ reason: 'quota_tradeoff', options: ['approve', 'modify', 'reject'] });
+    expect(group.queryByRole('button', { name: 'Modify…' })).not.toBeInTheDocument();
+    expect(
+      group.getByText('krk checkpoint resolve cp-1 --decision modify --quota-priority <n>'),
+    ).toBeInTheDocument();
+    expect(group.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    expect(group.getByRole('button', { name: 'Reject' })).toBeInTheDocument();
+  });
+
+  it('offers Modify where the checkpoint lists it', async () => {
+    const group = await card({ options: ['approve', 'reject', 'modify'] });
+    expect(group.getByRole('button', { name: 'Modify…' })).toBeInTheDocument();
+  });
+
+  it.each([[undefined], [[]]])('keeps Modify when the options are %j', async (options) => {
+    const group = await card({ options });
+    expect(group.getByRole('button', { name: 'Modify…' })).toBeInTheDocument();
+  });
+
   it('names the checkpoint in each card link', async () => {
     get.mockResolvedValue([pending]);
 

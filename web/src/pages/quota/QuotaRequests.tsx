@@ -372,6 +372,12 @@ function AskForm({
           <button onClick={twins.reload}>Retry</button>
         </div>
       )}
+      {needsTwin && !twins.loading && !twins.error && (twins.data ?? []).length === 0 && (
+        <p className="muted" role="status">
+          No twins yet. Create one on the Twins page, or run{' '}
+          <code>krk twin create --name "Platform team"</code>.
+        </p>
+      )}
       <p className="muted small" style={{ marginTop: 8 }}>
         A reason is required: a limit raised for a reason nobody wrote down is one nobody
         can review later. Nothing changes until somebody approves it.

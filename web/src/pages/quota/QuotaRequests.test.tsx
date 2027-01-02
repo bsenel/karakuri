@@ -184,6 +184,20 @@ describe('QuotaRequests', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 
+  it('says why the twin picker is empty when there are no twins', async () => {
+    get.mockResolvedValue([]);
+
+    render(<QuotaRequests />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask for more' }));
+
+    expect(await screen.findByText(/No twins yet/)).toHaveTextContent(
+      'No twins yet. Create one on the Twins page, or run krk twin create --name "Platform team".',
+    );
+
+    fireEvent.change(screen.getByLabelText('Tier'), { target: { value: 'request' } });
+    expect(screen.queryByText(/No twins yet/)).not.toBeInTheDocument();
+  });
+
   it('offers a retry when the requests cannot be loaded', async () => {
     get.mockImplementation((path: string) =>
       path === '/quota/requests'

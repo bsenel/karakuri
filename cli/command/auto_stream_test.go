@@ -77,10 +77,14 @@ func TestStreamSSEEndSaysWatchingGoesOn(t *testing.T) {
 		broken bool
 	}{
 		"closed": {line: "data: hi\n"},
-		"broken": {line: "data: " + strings.Repeat("x", 70000), broken: true},
+		"broken": {line: "data: hi\n", broken: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if tc.broken {
+					// More is declared than sent, so the read ends early.
+					w.Header().Set("Content-Length", "1000")
+				}
 				_, _ = w.Write([]byte(tc.line))
 			}))
 			defer srv.Close()

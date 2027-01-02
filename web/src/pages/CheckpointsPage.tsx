@@ -106,10 +106,16 @@ export function CheckpointsPage() {
             escalates for approval.
           </p>
         )}
-        {items.map((c) => (
-          // A named group: every card has the same Approve, Modify and Reject
-          // buttons, and a screen reader landing on one has to hear which
-          // escalation it decides.
+        {items.map((c) => {
+          // A checkpoint that names no options is a plan's, which takes modify
+          // (corecheckpoint.ValidateChoice).
+          const offersModify = !c.options?.length || c.options.includes('modify');
+          // A quota modify takes fields the dialog does not have.
+          const quota = c.reason === 'quota_tradeoff';
+          return (
+          // A named group: every card has the same Approve and Reject buttons,
+          // and a screen reader landing on one has to hear which escalation it
+          // decides.
           <div key={c.id} className="card" role="group" aria-label={`Checkpoint: ${c.reason}`}>
             <div className="row">
               <span className="pill amber">pending</span>
@@ -156,15 +162,26 @@ export function CheckpointsPage() {
               </details>
             )}
 
+            {quota && offersModify && (
+              <p className="muted small" style={{ marginTop: 8 }}>
+                To modify, run{' '}
+                <code>krk checkpoint resolve {c.id} --decision modify --quota-priority &lt;n&gt;</code>
+                , or name the streams that run first with <code>--quota-first</code>.
+              </p>
+            )}
+
             <div className="row" style={{ marginTop: 12 }}>
               <button className="primary" disabled={busy === c.id} onClick={() => void resolve(c.id, 'approve')}>Approve</button>
-              <button disabled={busy === c.id} onClick={() => setModifying(c)}>Modify…</button>
+              {offersModify && !quota && (
+                <button disabled={busy === c.id} onClick={() => setModifying(c)}>Modify…</button>
+              )}
               <button className="danger" disabled={busy === c.id} onClick={() => void resolve(c.id, 'reject')}>Reject</button>
               <span className="grow" />
               <span className="mono small muted">{c.id}</span>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {modifying && (

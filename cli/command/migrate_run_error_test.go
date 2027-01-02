@@ -8,9 +8,11 @@ import (
 
 // A migration that fails once it runs says which DSNs to check.
 func TestMigrateFailureSaysWhatToCheck(t *testing.T) {
-	missing := "sqlite:" + filepath.Join(t.TempDir(), "nope", "karakuri.db")
+	dir := filepath.Join(t.TempDir(), "nope")
+	missing := "sqlite:" + filepath.Join(dir, "karakuri.db")
+	other := "sqlite:" + filepath.Join(dir, "copy.db")
 
-	_, err := runKrkCapturingStdout(t, "migrate", "--from", missing, "--to", missing)
+	_, err := runKrkCapturingStdout(t, "migrate", "--from", missing, "--to", other)
 	if err == nil {
 		t.Fatal("migrate between unopenable databases succeeded, want an error")
 	}

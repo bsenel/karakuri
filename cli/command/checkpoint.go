@@ -32,6 +32,9 @@ func checkpointListCmd() *cobra.Command {
 		Example: `  krk checkpoint list
   krk checkpoint list --twin t_7f2a`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if givenBlank(c, "twin") {
+				return fmt.Errorf("--twin is empty; give the twin ID, as shown by 'krk twin list', or leave --twin out to list every pending checkpoint")
+			}
 			path := "/checkpoints"
 			if twinID != "" {
 				path += "?twin_id=" + url.QueryEscape(twinID)
@@ -79,6 +82,9 @@ const decisionHelp = `Decisions:
   reject   the loop ends without running the plan
   modify   the plan is revised with your changes; if it escalates again,
            anything but approve ends the loop
+  already_delivered
+           the work is done already: the loop ends as done, without running
+           the plan; only where the checkpoint's options list it
 A checkpoint for a spent LLM budget offers only approve (one more
 iteration) and reject (stop).`
 

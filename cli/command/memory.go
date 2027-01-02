@@ -38,6 +38,12 @@ func memoryRecallCmd() *cobra.Command {
 		Example: `  krk memory recall --agent agent_42
   krk memory recall --agent agent_42 --tier semantic --top-k 10`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if givenBlank(c, "agent") {
+				return fmt.Errorf("--agent is empty; give an agent_id, as shown by 'krk audit --output json', or leave --agent out to read every agent's entries")
+			}
+			if givenBlank(c, "tier") {
+				return fmt.Errorf("--tier is empty; give working, episodic, semantic or procedural, or leave --tier out for episodic")
+			}
 			tiers := []string{"episodic"}
 			if tier != "" {
 				switch tier {

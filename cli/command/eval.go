@@ -109,6 +109,12 @@ agree. It spends one model call per checkpoint and writes nothing back.`,
 			); err != nil {
 				return err
 			}
+			if givenBlank(c, "twin") {
+				return fmt.Errorf("--twin is empty; give the twin ID, as shown by 'krk twin list', or leave --twin out to judge every twin's checkpoints")
+			}
+			if givenBlank(c, "export") {
+				return fmt.Errorf("--export is empty; give a file name, e.g. --export golden.json, or leave --export out to write no file")
+			}
 			if err := checkExportPath(export); err != nil {
 				return err
 			}

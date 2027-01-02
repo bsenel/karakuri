@@ -80,7 +80,18 @@ export function MemoryPage() {
         </div>
         <div>
           <label htmlFor="memory-query">Query</label>
-          <input id="memory-query" value={text} onChange={(e) => setText(e.target.value)} placeholder="search text…" />
+          <input
+            id="memory-query"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="search text…"
+            aria-describedby="memory-query-hint"
+          />
+          {/* The words krk memory recall --help uses for --query. */}
+          <p id="memory-query-hint" className="muted small">
+            Text sent with the request; the server does not filter by it yet, so leaving it out returns
+            the same entries.
+          </p>
         </div>
         <div>
           <label id="memory-tiers">Tiers</label>
@@ -136,7 +147,7 @@ export function MemoryPage() {
             // A live region, as Recalling… is: a recall that found nothing
             // otherwise ends in silence for a screen reader.
             <tr><td colSpan={6} className="muted"><span role="status">
-              {ran === 'ok' && 'No memories matched. Try a broader query, more tiers, or clear the agent and twin filters.'}
+              {ran === 'ok' && 'No memories matched. Try more tiers, or clear the agent and twin filters.'}
               {ran === 'failed' && 'The recall failed, so there are no results to show.'}
               {ran === null && 'No results yet — run a recall query.'}
             </span></td></tr>

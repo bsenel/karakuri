@@ -190,7 +190,19 @@ export function ArtifactsPage() {
         {diffing && <p className="muted" role="status">Diffing…</p>}
         {diffErr && <p className="pill red" role="alert">Could not diff these artifacts: {diffErr}</p>}
         {!diffing && diff === '' && <p className="muted">No differences between these two artifacts.</p>}
-        {diff && <pre className="payload" style={{ marginTop: 12, maxHeight: 480 }}>{diff}</pre>}
+        {/* It scrolls on its own, so it takes focus: the keyboard can then
+            scroll it, and the name says what has been reached. */}
+        {diff && (
+          <pre
+            className="payload"
+            role="region"
+            aria-label="Diff result"
+            tabIndex={0}
+            style={{ marginTop: 12, maxHeight: 480 }}
+          >
+            {diff}
+          </pre>
+        )}
       </div>
     </>
   );

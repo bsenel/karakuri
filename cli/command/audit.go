@@ -77,6 +77,21 @@ Kinds: ` + wrapList(auditKinds, 70) + `.`,
   krk audit --kind escalation --since 2026-10-01T00:00:00Z
   krk audit --objective <objective-id> --output json`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			// A blank filter would be dropped, and every entry listed would read
+			// as the filtered answer.
+			for _, f := range []struct{ flag, give string }{
+				{"objective", "the objective ID, as shown by 'krk objective list'"},
+				{"agent", "the agent_id field of 'krk audit --output json'"},
+				{"kind", "one of " + strings.Join(auditKinds, ", ")},
+				{"provider", "the provider that drafted the plan"},
+				{"model", "the model that drafted the plan"},
+				{"template", "the template the objective was created from"},
+				{"since", "an RFC3339 time such as 2026-10-01T00:00:00Z"},
+			} {
+				if givenBlank(c, f.flag) {
+					return fmt.Errorf("--%s is empty; give %s, or leave --%s out to list entries without that filter", f.flag, f.give, f.flag)
+				}
+			}
 			// The server ignores a --since it cannot parse and answers with
 			// unfiltered rows, so refuse it before asking.
 			if since != "" {

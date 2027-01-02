@@ -36,6 +36,18 @@ describe('MemoryPage', () => {
     expect(screen.queryByText(/run a recall query/)).not.toBeInTheDocument();
   });
 
+  it('says that the query text does not filter, as krk memory recall --help does', async () => {
+    post.mockResolvedValue([]);
+
+    render(<MemoryPage />);
+    expect(screen.getByLabelText('Query')).toHaveAccessibleDescription(
+      'Text sent with the request; the server does not filter by it yet, so leaving it out returns the same entries.',
+    );
+    recall();
+    await waitFor(() => expect(screen.getByText(/No memories matched/)).toBeInTheDocument());
+    expect(screen.queryByText(/broader query/)).not.toBeInTheDocument();
+  });
+
   it('tells a screen reader that nothing matched', async () => {
     post.mockResolvedValue([]);
 

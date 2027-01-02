@@ -69,6 +69,18 @@ configuration priced those calls.`,
   krk cost report --twin t_7f2a --since 720h --group-by day
   krk cost report --org acme --team eng --since 720h --group-by model`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			for _, f := range []struct{ flag, give string }{
+				{"twin", "the twin ID, as shown by 'krk twin list'"},
+				{"provider", "a provider name, as listed by 'krk cost report --group-by provider'"},
+				{"org", "an organisation name, as shown by 'krk org list'"},
+				{"team", "a team name, as shown by 'krk team list'"},
+				{"project", "a project name, as shown by 'krk project list'"},
+				{"group-by", "one or more of day, subject, resource, provider, model, label"},
+			} {
+				if givenBlank(c, f.flag) {
+					return fmt.Errorf("--%s is empty; give %s, or leave --%s out", f.flag, f.give, f.flag)
+				}
+			}
 			q := url.Values{}
 			if since > 0 {
 				q.Set("since", time.Now().UTC().Add(-since).Format(time.RFC3339))

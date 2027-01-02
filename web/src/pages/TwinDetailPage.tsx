@@ -16,6 +16,9 @@ export function TwinDetailPage() {
 function TwinDetail({ id }: { id: string }) {
   const [twin, setTwin] = useState<Twin | null>(null);
   const [adapters, setAdapters] = useState<HealthAdapter[]>([]);
+  // Why the adapters are unknown, or null. Kept apart from err: the twin can be
+  // read, and saved, without them.
+  const [adaptersErr, setAdaptersErr] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [reloadErr, setReloadErr] = useState<string | null>(null);
   const [savingBindings, setSavingBindings] = useState(false);
@@ -31,10 +34,14 @@ function TwinDetail({ id }: { id: string }) {
     try {
       const [t, h] = await Promise.all([
         api.get<Twin>(`/twins/${id}`),
-        api.get<HealthResponse>('/health/details'),
+        api.get<HealthResponse>('/health/details').then(
+          (res) => ({ adapters: res.adapters, error: null }),
+          (e: unknown) => ({ adapters: [] as HealthAdapter[], error: describe(e) }),
+        ),
       ]);
       setTwin(t);
       setAdapters(h.adapters);
+      setAdaptersErr(h.error);
       if (!edited.current) setDraftBindings(t.adapter_bindings ?? {});
       setErr(null);
       setReloadErr(null);
@@ -111,6 +118,14 @@ function TwinDetail({ id }: { id: string }) {
       <div className="card">
         <h3 id="twin-bindings-title">Adapter Bindings</h3>
         <p className="muted small">Map slot → instance. Empty means fall back to the slot's default.</p>
+        {adaptersErr && (
+          <div className="row">
+            <p className="pill red" role="alert">
+              Could not read the adapters: {adaptersErr}. Only saved bindings are listed.
+            </p>
+            <button onClick={() => void load().then(setReloadErr)}>Retry</button>
+          </div>
+        )}
         {/* Named by its heading, as the other tables are, so a screen reader
             listing tables says which one this is. */}
         <table style={{ marginTop: 12 }} aria-labelledby="twin-bindings-title">
@@ -143,7 +158,9 @@ function TwinDetail({ id }: { id: string }) {
                         <option key={a.instance} value={a.instance}>{a.instance} ({a.type})</option>
                       ))}
                       {unknown.map((instance) => (
-                        <option key={instance} value={instance}>{instance} (not configured on this server)</option>
+                        <option key={instance} value={instance}>
+                          {adaptersErr ? instance : `${instance} (not configured on this server)`}
+                        </option>
                       ))}
                     </select>
                   </td>
@@ -153,7 +170,7 @@ function TwinDetail({ id }: { id: string }) {
             })}
             {/* Without this the table is a header over nothing, which reads as
                 a page that failed to load rather than a server with no adapters. */}
-            {slots.length === 0 && (
+            {slots.length === 0 && !adaptersErr && (
               <tr><td colSpan={3} className="muted">No adapters are configured on this server, so there is nothing to bind.</td></tr>
             )}
           </tbody>
