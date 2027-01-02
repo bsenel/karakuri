@@ -68,11 +68,19 @@ func (r streamPullRequests) StreamProposals(ctx context.Context, twinID string) 
 		if !ok {
 			continue
 		}
+		var unread string
 		reviews, err := vc.ListReviews(ctx, "", pr.ID)
-		if err != nil {
-			return nil, fmt.Errorf("list reviews of #%s: %w", pr.ID, err)
-		}
 		state, atHead := latestReview(reviews, pr.HeadSHA)
+		if err != nil {
+			// A cancelled call is no fault of this pull request.
+			if ctx.Err() != nil {
+				return nil, fmt.Errorf("list reviews of #%s: %w", pr.ID, err)
+			}
+			// Unread is not "none", and hides no other proposal (AGENTS.md
+			// rule 10).
+			state, atHead = "unreadable", false
+			unread = domainsw.WaitingCause("reviews could not be read: " + err.Error())
+		}
 		since, reason, _, err := domainsw.WaitingDraft(ctx, vc, "", pr, prs, now)
 		if err != nil {
 			// A cancelled call is no fault of this draft.
@@ -81,7 +89,7 @@ func (r streamPullRequests) StreamProposals(ctx context.Context, twinID string) 
 			}
 			// One unreadable draft must not hide the others, nor read as not
 			// waiting (AGENTS.md rule 10).
-			reason = domainsw.WaitingLine("the waiting state could not be read: " + err.Error())
+			reason = domainsw.WaitingCause("the waiting state could not be read: " + err.Error())
 		}
 		// A complete checklist leaves the reason to what mark_ready said.
 		if !since.IsZero() && domainsw.ChecklistComplete(pr.Body) {
@@ -90,7 +98,7 @@ func (r streamPullRequests) StreamProposals(ctx context.Context, twinID string) 
 		out = append(out, featurereport.StreamProposal{
 			ObjectiveID: string(id), Number: pr.Number, Title: pr.Title, URL: pr.URL,
 			State: "open", Draft: pr.Draft, Review: state, ReviewedHead: atHead,
-			WaitingSince: since, WaitingReason: reason,
+			WaitingSince: since, WaitingReason: reason, ReviewsUnread: unread,
 		})
 	}
 	return out, nil
@@ -108,7 +116,7 @@ func (r streamPullRequests) markReadyRefusal(ctx context.Context, objectiveID, b
 		ObjectiveID: objectiveID, Kind: storage.ToolEventExecute, CreatedAtSince: &since,
 	})
 	if err != nil {
-		return domainsw.WaitingLine(unread + err.Error())
+		return domainsw.WaitingCause(unread + err.Error())
 	}
 	for _, row := range rows {
 		if row.Capability != domainsw.CapMarkReady {
@@ -137,7 +145,7 @@ func (r streamPullRequests) markReadyRefusal(ctx context.Context, objectiveID, b
 			} `json:"result"`
 		}
 		if err := json.Unmarshal([]byte(row.PayloadJSON), &call); err != nil {
-			return domainsw.WaitingLine(unread + err.Error())
+			return domainsw.WaitingCause(unread + err.Error())
 		}
 		// This is read only for a complete checklist and checks just found green,
 		// so a refusal for either has been answered since.
@@ -147,7 +155,7 @@ func (r streamPullRequests) markReadyRefusal(ctx context.Context, objectiveID, b
 		if row.Success || call.Result.Error == "" || answered {
 			return otherwise
 		}
-		return domainsw.WaitingLine(call.Result.Error)
+		return domainsw.WaitingCause(call.Result.Error)
 	}
 	return otherwise
 }

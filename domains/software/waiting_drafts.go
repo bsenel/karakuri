@@ -87,6 +87,17 @@ func WaitingLine(text string) string {
 	return truncateRunes(strings.Join(strings.Fields(text), " "), waitingItemRunes)
 }
 
+// waitingCauseRunes is how much of a failed read or call is kept. A forge's
+// error puts the request before the status and the message, which for GitHub
+// is already more than waitingItemRunes.
+const waitingCauseRunes = 1000
+
+// WaitingCause is WaitingLine for a reason that ends in an error, cut late
+// enough to keep the error.
+func WaitingCause(text string) string {
+	return truncateRunes(strings.Join(strings.Fields(text), " "), waitingCauseRunes)
+}
+
 // ChecklistComplete reports whether body's checklist has items and all of them
 // are ticked, so that what holds the draft is not in its body.
 func ChecklistComplete(body string) bool {

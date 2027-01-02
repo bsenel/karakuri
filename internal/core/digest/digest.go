@@ -155,8 +155,9 @@ type CriterionLine struct {
 
 // WaitingProposal is one open proposal of a stream waiting for a merge.
 // Review is the state of the latest review: "approved", "changes_requested",
-// "commented", or "none" when nobody has reviewed it. ReviewedHead says
-// whether that review was left at the proposal's current head.
+// "commented", "none" when nobody has reviewed it, or "unreadable" when the
+// reviews could not be read. ReviewedHead says whether that review was left at
+// the proposal's current head.
 type WaitingProposal struct {
 	Number       int    `json:"number"`
 	Title        string `json:"title"`

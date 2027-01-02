@@ -26,6 +26,8 @@ type forge struct {
 	prs     []versioncontrol.PRSummary
 	reviews map[string][]versioncontrol.Review
 	err     error
+	// reviewsErr are the errors of listing one pull request's reviews.
+	reviewsErr map[string]error
 
 	checks                []versioncontrol.CheckRun
 	commits               []versioncontrol.Commit
@@ -53,7 +55,7 @@ func (f forge) ListPRs(context.Context, string, time.Time) ([]versioncontrol.PRS
 	return f.prs, f.err
 }
 func (f forge) ListReviews(_ context.Context, _, id string) ([]versioncontrol.Review, error) {
-	return f.reviews[id], f.err
+	return f.reviews[id], errors.Join(f.err, f.reviewsErr[id])
 }
 
 func seedStreams(t *testing.T) storage.StorageAdapter {
@@ -245,6 +247,55 @@ func TestStreamPullRequestsSayWhichDraftCannotBeRead(t *testing.T) {
 				t.Errorf("#11 = %+v, want a draft with no waiting time whose reason says it could not be read: %s", p, tc.cause)
 			}
 		})
+	}
+}
+
+// githubFailure is an error in the shape the GitHub adapter returns for a check
+// list, with a head SHA of the real length. The status and the message come
+// after more than 200 runes.
+const (
+	longHead      = "0123456789abcdef0123456789abcdef01234567"
+	githubFailure = "github: GET /repos/bsenel/karakuri/commits/" + longHead +
+		`/check-runs?per_page=100 -> 403: {"message":"API rate limit exceeded for installation"}`
+	githubCause = `-> 403: {"message":"API rate limit exceeded`
+)
+
+// EB-027: the reason of an unreadable draft keeps the cause, which is what
+// tells a rate limit from a permission or a server error.
+func TestStreamPullRequestsKeepTheCauseOfAnUnreadableDraft(t *testing.T) {
+	f := waitingForge(time.Now().Add(-48 * time.Hour))
+	f.prs[0].HeadSHA = longHead
+	f.checksErr = errors.New(githubFailure)
+	got, err := streamPullRequests{store: seedStreams(t), tools: registryWith(f)}.StreamProposals(context.Background(), "twin-1")
+	if err != nil {
+		t.Fatalf("StreamProposals: %v", err)
+	}
+	if len(got) != 1 || !strings.Contains(got[0].WaitingReason, githubCause) {
+		t.Errorf("got %+v, want a reason that holds %q", got, githubCause)
+	}
+}
+
+// Blind, not quiet (AGENTS.md rule 10): reviews that cannot be read are not "no
+// review", and they hide no other proposal.
+func TestStreamPullRequestsSayWhichReviewsCannotBeRead(t *testing.T) {
+	f := waitingForge(time.Now().Add(-48 * time.Hour))
+	f.prs = append(f.prs, versioncontrol.PRSummary{
+		ID: "13", Number: 13, Title: "ready", HeadBranch: "karakuri/eb-007", BaseBranch: "main", HeadSHA: "e1",
+	})
+	f.reviewsErr = map[string]error{"13": errors.New(githubFailure)}
+	got, err := streamPullRequests{store: seedStreams(t), tools: registryWith(f)}.StreamProposals(context.Background(), "twin-1")
+	if err != nil {
+		t.Fatalf("StreamProposals: %v, want every proposal listed", err)
+	}
+	byNumber := map[int]featurereport.StreamProposal{}
+	for _, p := range got {
+		byNumber[p.Number] = p
+	}
+	if p := byNumber[11]; p.Review != "none" || p.ReviewsUnread != "" || p.WaitingReason != "the web label" {
+		t.Errorf("#11 = %+v, want it as it is", p)
+	}
+	if p := byNumber[13]; p.Review != "unreadable" || p.ReviewedHead || !strings.Contains(p.ReviewsUnread, githubCause) {
+		t.Errorf("#13 = %+v, want its reviews unreadable, with the cause %q", p, githubCause)
 	}
 }
 

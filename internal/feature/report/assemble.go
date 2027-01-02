@@ -64,6 +64,7 @@ func (s *Service) Assemble(ctx context.Context, twinID string, since, until time
 			sum.Blocks = append(sum.Blocks, *blind)
 		}
 		sum.Blocks = append(sum.Blocks, waitingDrafts(pulls, obj.ID, until)...)
+		sum.Blocks = append(sum.Blocks, unreadReviews(pulls, obj.ID, until)...)
 		sortBlocks(sum.Blocks)
 		d.Objectives = append(d.Objectives, sum)
 		d.AutonomyChanges = append(d.AutonomyChanges, s.autonomyChanges(ctx, obj, since)...)

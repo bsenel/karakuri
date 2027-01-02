@@ -214,6 +214,36 @@ func TestDigestShowsADraftWhoseStateCannotBeRead(t *testing.T) {
 	}
 }
 
+// Reviews that could not be read are a block on the stream that names the pull
+// request, for a ready one and for a draft (AGENTS.md rule 10).
+func TestDigestSaysWhenReviewsCannotBeRead(t *testing.T) {
+	const unread = "reviews could not be read: forge returned 403"
+	reader := &fakePulls{prs: []StreamProposal{
+		{ObjectiveID: "obj-a", Number: 250, Title: "ready", State: "open", Review: "unreadable", ReviewsUnread: unread},
+		{ObjectiveID: "obj-a", Number: 251, Title: "wip", State: "open", Draft: true, Review: "unreadable", ReviewsUnread: unread},
+	}}
+	svc, store, until := newServiceWithPulls(t, reader)
+	seedTwin(t, store, "twin-1", "CTO twin")
+	seedStanding(t, store, "twin-1", "obj-a", "stream a")
+
+	s := summaryOf(t, assembleDay(t, svc, until), "obj-a")
+	for _, subject := range []string{"#250", "#251"} {
+		want := digest.Block{Kind: digest.BlockRemoteUnreadable, Subject: subject, Reason: unread, At: until}
+		var got []digest.Block
+		for _, b := range s.Blocks {
+			if b.Subject == subject {
+				got = append(got, b)
+			}
+		}
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("blocks of %s = %+v, want %+v", subject, got, want)
+		}
+	}
+	if n := waitingNumbers(s.WaitingProposals); !equalInts(n, []int{250}) {
+		t.Errorf("waiting = %v, want the ready 250 still listed", n)
+	}
+}
+
 // Blind, not quiet (AGENTS.md rule 10, ADR 026): pull requests that could not
 // be read are a block on the stream, not an empty list that reads as nothing
 // waiting.

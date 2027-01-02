@@ -33,7 +33,7 @@ type StreamProposal struct {
 	State string
 	Draft bool
 	// Review is the latest review's state: "approved", "changes_requested",
-	// "commented", or "none".
+	// "commented", "none", or "unreadable".
 	Review string
 	// ReviewedHead reports whether that review was left at the current head.
 	ReviewedHead bool
@@ -43,6 +43,9 @@ type StreamProposal struct {
 	// read.
 	WaitingSince  time.Time
 	WaitingReason string
+	// ReviewsUnread says why the reviews could not be read, and is empty when
+	// they were. Review is then "unreadable", never "none" (AGENTS.md rule 10).
+	ReviewsUnread string
 }
 
 // readProposals reads the twin's stream proposals once for the whole digest. No
@@ -77,6 +80,22 @@ func waitingFor(prs []StreamProposal, readErr error, objectiveID objective.Objec
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Number < out[j].Number })
 	return out, nil
+}
+
+// unreadReviews is one block per open proposal of the stream whose reviews could
+// not be read, dated at (AGENTS.md rule 10).
+func unreadReviews(prs []StreamProposal, objectiveID objective.ObjectiveID, at time.Time) []digest.Block {
+	var out []digest.Block
+	for _, p := range prs {
+		if p.ObjectiveID != string(objectiveID) || p.State != "open" || p.ReviewsUnread == "" {
+			continue
+		}
+		out = append(out, digest.Block{
+			Kind: digest.BlockRemoteUnreadable, Subject: "#" + strconv.Itoa(p.Number),
+			Reason: p.ReviewsUnread, At: at,
+		})
+	}
+	return out
 }
 
 // waitingDrafts is one block per draft of the stream that waits for a person
