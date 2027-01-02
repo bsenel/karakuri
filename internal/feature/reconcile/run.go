@@ -761,6 +761,7 @@ func (s *Service) awaitLoop(ctx context.Context, loopID string, objID objective.
 			if ls.Paused {
 				return ls, true
 			}
+			s.releaseOnAnswer(ctx, objID, loopID)
 			now := s.now()
 			if ok, err := s.store.RenewReconcileLease(ctx, objID, s.holder, now, now.Add(s.cfg.LeaseTTL)); err == nil && !ok {
 				// Displaced. Somebody else owns this objective now, and

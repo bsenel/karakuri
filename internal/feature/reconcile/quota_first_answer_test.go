@@ -215,6 +215,10 @@ func TestStreamsReleasedAtTheFirstAnswerStartByPriorityWithinTheSlots(t *testing
 	if ran := r.f.ranSince(before); !slices.Equal(ran, []objective.ObjectiveID{holdUX}) {
 		t.Fatalf("with one slot free after the probe's first answer, the ticks started %v, want only %q", ran, holdUX)
 	}
+	// Discovery waits for a slot now, not for the quota.
+	if st := r.f.state(t, holdDiscovery); slices.ContainsFunc(st.Blockers, isQuotaBlocker) {
+		t.Errorf("released stream still reads as waiting for quota: %+v", st.Blockers)
+	}
 
 	r.f.loops.mu.Lock()
 	r.f.loops.gate = nil
@@ -372,6 +376,21 @@ func TestAProbeRefusedAfterItsFirstAnswerPutsTheHoldBack(t *testing.T) {
 	r.tickFor(200*time.Millisecond, func() bool { return false })
 	if ran := r.f.ranSince(started); len(ran) != 0 {
 		t.Errorf("after the refusal put the quota out again the ticks started %v, want nothing", ran)
+	}
+
+	// The released passes were running before this refusal, so their ending
+	// well says nothing about the quota now.
+	r.events(event.TypeQuotaReturned)
+	release()
+	if !waitFor(5*time.Second, r.f.idle) {
+		t.Fatal("the released passes did not end")
+	}
+	r.tickFor(200*time.Millisecond, func() bool { return false })
+	if ran := r.f.ranSince(started); len(ran) != 0 {
+		t.Errorf("after the released passes ended the ticks started %v, want nothing", ran)
+	}
+	if got := r.events(event.TypeQuotaReturned); len(got) != 0 {
+		t.Errorf("published %+v, want no quota_returned from a pass older than the refusal", got)
 	}
 }
 

@@ -145,6 +145,24 @@ func (s *GORMStorage) PostponeReconcileState(ctx context.Context, objectiveID ob
 	return res.RowsAffected == 1, nil
 }
 
+// SetReconcileStateHeld is a conditional UPDATE for the reason
+// PostponeReconcileState is one.
+func (s *GORMStorage) SetReconcileStateHeld(ctx context.Context, objectiveID objective.ObjectiveID, holder string, now time.Time, blockers []reconcile.Blocker) (bool, error) {
+	res := s.db.WithContext(ctx).
+		Model(&schema.ReconcileStateModel{}).
+		Where("objective_id = ? AND paused = ? AND active_loop_id = ?", string(objectiveID), false, "").
+		Where("lease_until IS NULL OR lease_until <= ? OR holder = ?", now.UTC(), holder).
+		Updates(map[string]any{
+			"phase":         string(reconcile.PhaseIdle),
+			"blockers_json": jsonArray(blockers),
+			"updated_at":    now.UTC(),
+		})
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
+}
+
 // ClaimReconcileState is the whole of Karakuri's distributed coordination.
 //
 // One conditional UPDATE, one RowsAffected check. The database already
