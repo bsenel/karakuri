@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -488,8 +490,17 @@ func (s *Service) reconcileNow(
 	}
 	answered := fp
 	answered.Unmergeable = s.answeredRefs(ctx, obj, fp.Unmergeable)
+	if fp.WaitingDrafts != nil {
+		answered.WaitingDrafts = map[string]string{}
+		for _, ref := range s.answeredRefs(ctx, obj, slices.Sorted(maps.Keys(fp.WaitingDrafts))) {
+			answered.WaitingDrafts[ref] = fp.WaitingDrafts[ref]
+		}
+	}
 	cleared := s.noteBlockers(st, outcome, final, &answered)
 	handed := noteRecurrence(st, cleared, window, outcome.EndedAt)
+	// Whatever the loop ended with: what waits is the world's state, not the
+	// pass's.
+	handed = noteWaitingDrafts(st, &answered, outcome.EndedAt) || handed
 	if attempted := s.noteAttempt(ctx, st, outcome, final, brief); attempted != nil {
 		b := *attempted
 		// A failed diagnose-and-fix pass counts toward the blocker's attempts

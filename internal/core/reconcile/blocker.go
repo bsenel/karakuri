@@ -17,6 +17,9 @@ const (
 	BlockerDeferredQuota       BlockerKind = "deferred_quota"
 	BlockerPushedRefsViolation BlockerKind = "pushed_refs_violation"
 	BlockerNoProgress          BlockerKind = "no_progress"
+	// BlockerWaitingDraft is a draft proposal that waits for a person
+	// (EB-027). It is only reported.
+	BlockerWaitingDraft BlockerKind = "waiting_draft"
 )
 
 // Blocker is one thing a stream is stuck on. Its identity is (Kind, Subject),
@@ -50,9 +53,12 @@ type Blocker struct {
 	// blocker is what main's repair is expected to bring, so it is no
 	// evidence that the blocker came back. It is dropped when the ref's own
 	// failure spends the declared attempts.
-	FailedOnMain bool      `json:"failed_on_main,omitempty"`
-	FirstSeen    time.Time `json:"first_seen"`
-	LastSeen     time.Time `json:"last_seen"`
+	FailedOnMain bool `json:"failed_on_main,omitempty"`
+	// WaitsFor is the one line on what a waiting_draft blocker's draft waits
+	// for.
+	WaitsFor  string    `json:"waits_for,omitempty"`
+	FirstSeen time.Time `json:"first_seen"`
+	LastSeen  time.Time `json:"last_seen"`
 	// StoppedAt is when the stream was paused on this blocker (Phase 40 step
 	// 14d). Nil when the stream was not stopped on it, so the cause of a pause
 	// is read from this field and never from PausedReason. A stream stopped
@@ -88,13 +94,17 @@ const (
 	// subject inside the declared window (any subject for
 	// pushed_refs_violation); the stream keeps running.
 	HandoverRecurring HandoverReason = "recurring"
+	// HandoverWaiting is a waiting_draft blocker, which only a person can
+	// clear; it is handed over at first sight.
+	HandoverWaiting HandoverReason = "waits_for_person"
 )
 
-// Handover is a blocker the stream cannot remove, or one that comes back,
-// listed for the engineering_backlog stream to file as one entry per kind
-// (Phase 40 step 14c). A later clear about its subject adds evidence to it, and
-// so does another subject of the kind once that one too has cleared twice
-// inside the window (EB-023). pushed_refs_violation takes every clear.
+// Handover is a blocker the stream cannot remove, one that comes back, or a
+// draft that waits for a person, listed for the engineering_backlog stream to
+// file as one entry per kind (Phase 40 step 14c). A later clear about its
+// subject adds evidence to it, and so does another subject of the kind once that
+// one too has cleared twice inside the window (EB-023). pushed_refs_violation
+// takes every clear, and waiting_draft none.
 type Handover struct {
 	Kind      BlockerKind    `json:"kind"`
 	Subject   string         `json:"subject"`
@@ -124,9 +134,13 @@ func FailsOnMainDiagnosis(checks []string) string {
 	return "failing checks that also fail on main: " + strings.Join(checks, ", ")
 }
 
-// Diagnosis is what the blocker is put down to: the failure of main it was
-// handed over for, else the newest diagnosis among its attempts.
+// Diagnosis is what the blocker is put down to: what its draft waits for, the
+// failure of main it was handed over for, else the newest diagnosis among its
+// attempts.
 func (b Blocker) Diagnosis() string {
+	if b.WaitsFor != "" {
+		return b.WaitsFor
+	}
 	if len(b.FailsOnMain) > 0 {
 		return FailsOnMainDiagnosis(b.FailsOnMain)
 	}

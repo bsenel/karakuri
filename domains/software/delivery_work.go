@@ -46,7 +46,47 @@ type DeliveryWork struct {
 	// Unchecked is the delivery stream's open pull requests off Unmergeable
 	// that the forge did not call mergeable and green, by branch, sorted.
 	Unchecked []string
-	Reasons   []string
+	// WaitingDrafts is the delivery stream's drafts that wait for a person, as
+	// WaitingDraft decides it, by branch, sorted, and WaitingDraftReasons the
+	// one line of each (EB-027). WaitingDraftsUnknown is those that could not
+	// be read, sorted: unknown is not "not waiting". Like Unmergeable they move
+	// nothing else.
+	WaitingDrafts        []string
+	WaitingDraftReasons  map[string]string
+	WaitingDraftsUnknown []string
+	Reasons              []string
+}
+
+// othersDraftReason stands in for the reason of a draft that none of the
+// deployment's own accounts opened: its body is not quoted.
+const othersDraftReason = "it is another author's draft, whose body is not quoted here"
+
+// readWaitingDrafts fills in the waiting drafts from the open pull requests. A
+// draft that cannot be read hides no other.
+func (w *DeliveryWork) readWaitingDrafts(ctx context.Context, vc versioncontrol.VersionControlAdapter, open []versioncontrol.PRSummary, now time.Time) {
+	for _, pr := range open {
+		if branchStream(pr.HeadBranch) != roadmapDeliveryTemplateID {
+			continue
+		}
+		_, reason, waiting, err := WaitingDraft(ctx, vc, "", pr, open, now)
+		switch {
+		case errors.Is(err, versioncontrol.ErrUnsupported):
+			// A forge that has no such signal has no such drafts.
+		case err != nil:
+			w.WaitingDraftsUnknown = append(w.WaitingDraftsUnknown, pr.HeadBranch)
+		case waiting:
+			if !pr.OwnAuthor {
+				reason = othersDraftReason
+			}
+			if w.WaitingDraftReasons == nil {
+				w.WaitingDraftReasons = map[string]string{}
+			}
+			w.WaitingDrafts = append(w.WaitingDrafts, pr.HeadBranch)
+			w.WaitingDraftReasons[pr.HeadBranch] = reason
+		}
+	}
+	sort.Strings(w.WaitingDrafts)
+	sort.Strings(w.WaitingDraftsUnknown)
 }
 
 var (
@@ -214,18 +254,24 @@ func (e *deliveryWorkEnv) Observe(ctx context.Context, _ environment.Observation
 	if e.vc == nil || e.readMain == nil {
 		return environment.Observation{}, errors.New("no forge or no source for main's roadmap is bound")
 	}
-	work, _, err := readDeliveryWork(ctx, e.vc, e.readMain, e.ownAuthors, e.posted)
+	work, prs, err := readDeliveryWork(ctx, e.vc, e.readMain, e.ownAuthors, e.posted)
 	if err != nil {
 		return environment.Observation{}, err
 	}
-	// Only the verdict, its reasons and branch and check names are exposed: no
-	// pull request title or comment body, so the observation carries nothing a
-	// third party wrote.
+	// Asked here and not in readDeliveryWork: the discovery trigger has no use
+	// for it.
+	work.readWaitingDrafts(ctx, e.vc, prs, time.Now().UTC())
+	// Exposed are the verdict, its reasons, branch and check names, and the
+	// unticked checklist items of waiting drafts that the deployment's own
+	// accounts opened: no pull request title, comment body or other author's
+	// text, so the observation carries nothing a third party wrote.
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%v|%s", work.HasWork, strings.Join(work.Reasons, "\n"))))
 	return environment.Observation{
 		EnvID: e.id, State: map[string]any{"has_work": work.HasWork, "reasons": work.Reasons, "unmergeable_prs": work.Unmergeable, "unmergeable_pr_numbers": work.UnmergeablePRs,
 			"unmergeable_report_only": work.ReportOnly, "unmergeable_report_only_checks": work.ReportOnlyChecks,
-			"unmergeable_report_only_unknown": work.ReportOnlyUnknown, "unmergeable_unchecked": work.Unchecked},
+			"unmergeable_report_only_unknown": work.ReportOnlyUnknown, "unmergeable_unchecked": work.Unchecked,
+			"waiting_drafts": work.WaitingDrafts, "waiting_draft_reasons": work.WaitingDraftReasons,
+			"waiting_drafts_unknown": work.WaitingDraftsUnknown},
 		Version: hex.EncodeToString(sum[:])[:16], Timestamp: time.Now().UTC(), Trust: environment.TrustOperator,
 	}, nil
 }

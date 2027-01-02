@@ -2,8 +2,10 @@ package software
 
 // The blockers the streams handed over (Phase 40 step 14c): one a stream could
 // not remove after its declared attempts, or one that came back on the same
-// subject (any subject for pushed_refs_violation) inside the declared window. The engineering_backlog stream observes them and files one
-// Engineering Backlog entry per kind with the evidence.
+// subject (any subject for pushed_refs_violation) inside the declared window, or a
+// draft that waits for a person (waiting_draft, EB-027). The engineering_backlog
+// stream observes them and files one Engineering Backlog entry per kind with the
+// evidence.
 
 import (
 	"context"
@@ -462,6 +464,9 @@ func handedBlockerLines(handed []HandedBlocker, evidence map[string]string) []st
 		fmt.Fprintf(&b, "Blocker kind %s, handed over by %s, about %s: file one Engineering Backlog entry for it, "+
 			"or add this evidence to the entry already filed for the kind (file a new one when that entry is Completed in docs/roadmap.md on main), and propose the change to the stream brief, the template or the code that removes it.",
 			h.Kind, strings.Join(h.Streams, ", "), strings.Join(h.Subjects, ", "))
+		if h.Kind == string(reconcile.BlockerWaitingDraft) {
+			b.WriteString(" It is a draft pull request that waits for a person, and nothing was tried on it.")
+		}
 		if h.Diagnosis != "" {
 			fmt.Fprintf(&b, " Diagnosis: %s.", h.Diagnosis)
 		}

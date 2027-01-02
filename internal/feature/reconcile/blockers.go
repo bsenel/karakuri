@@ -3,7 +3,9 @@ package reconcile
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	coreagent "github.com/bsenel/karakuri/internal/core/agent"
@@ -20,15 +22,16 @@ import (
 // fix (Phase 40 step 14b): the one with the highest count, then the oldest
 // first seen, then kind, then subject, so every pass chooses alike. Quota is
 // waiting, not something a pass can fix, and is never chosen; nor is a blocker
-// set aside (Phase 40 step 14d), which the stream goes on without, nor one on a
-// ref of reportOnly, which no pass on the ref can fix, nor one whose attempts,
-// limit of them, are spent and that nothing has refreshed. The remedy is the
-// objective's template's text for that kind.
+// set aside (Phase 40 step 14d), which the stream goes on without, nor a
+// waiting draft, which is a person's turn, nor one on a ref of reportOnly,
+// which no pass on the ref can fix, nor one whose attempts, limit of them, are
+// spent and that nothing has refreshed. The remedy is the objective's
+// template's text for that kind.
 func unblockBrief(blockers []reconcile.Blocker, tmpl objective.Template, reportOnly map[string][]string, limit int) *coreloop.Unblock {
 	var best *reconcile.Blocker
 	for i := range blockers {
 		b := &blockers[i]
-		if b.Kind == reconcile.BlockerDeferredQuota || b.SetAsideAt != nil || b.Attempts >= limit {
+		if b.Kind == reconcile.BlockerDeferredQuota || b.Kind == reconcile.BlockerWaitingDraft || b.SetAsideAt != nil || b.Attempts >= limit {
 			continue
 		}
 		if b.Kind == reconcile.BlockerUnmergeable && len(reportOnly[b.Subject]) > 0 {
@@ -115,6 +118,51 @@ func blockerBefore(a, b reconcile.Blocker) bool {
 	return a.Subject < b.Subject
 }
 
+// noteWaitingDrafts raises a waiting_draft blocker for each draft of the sensed
+// fingerprint, clears the ones it no longer lists, and hands each new one over
+// at once, with no attempt (EB-027). The kind's one handover names every draft
+// waiting when it was last added to. A clear is the expected end, so it is no
+// recurrence evidence. A nil fingerprint, or one in which nobody listed the
+// drafts, changes nothing, and a draft that could not be read is not cleared. It
+// says whether it added to the handover.
+func noteWaitingDrafts(st *reconcile.State, fp *reconcile.Fingerprint, at time.Time) bool {
+	if fp == nil || fp.WaitingDrafts == nil {
+		return false
+	}
+	st.Blockers = slices.DeleteFunc(st.Blockers, func(b reconcile.Blocker) bool {
+		_, listed := fp.WaitingDrafts[b.Subject]
+		return b.Kind == reconcile.BlockerWaitingDraft && !listed && !slices.Contains(fp.WaitingDraftsUnknown, b.Subject)
+	})
+	newest := ""
+	for _, ref := range slices.Sorted(maps.Keys(fp.WaitingDrafts)) {
+		isRef := func(b reconcile.Blocker) bool {
+			return b.Kind == reconcile.BlockerWaitingDraft && b.Subject == ref
+		}
+		if !slices.ContainsFunc(st.Blockers, isRef) {
+			newest = ref
+		}
+		raiseBlocker(st, reconcile.BlockerWaitingDraft, ref, at)
+		st.Blockers[slices.IndexFunc(st.Blockers, isRef)].WaitsFor = fp.WaitingDrafts[ref]
+	}
+	if newest == "" {
+		return false
+	}
+	var waits []string
+	for _, b := range st.Blockers {
+		if b.Kind == reconcile.BlockerWaitingDraft {
+			waits = append(waits, b.Subject+" waits: "+b.WaitsFor)
+		}
+	}
+	h := handoverOf(st, reconcile.BlockerWaitingDraft)
+	if h == nil {
+		st.Handovers = append(st.Handovers, reconcile.Handover{Kind: reconcile.BlockerWaitingDraft})
+		h = &st.Handovers[len(st.Handovers)-1]
+	}
+	h.Subject, h.Reason, h.At = newest, reconcile.HandoverWaiting, at
+	h.Diagnosis = strings.Join(waits, "; ")
+	return true
+}
+
 // answeredRefs keeps the refs of refs that obj answers for among the standing
 // objectives (objective.AnswersForRef). Two objectives can share a stream's
 // list of refs whose proposal cannot be merged; a blocker raised on one the
@@ -130,7 +178,7 @@ func (s *Service) answeredRefs(ctx context.Context, obj objective.Objective, ref
 		var err error
 		others, err = s.store.ListObjectives(ctx, storage.ObjectiveFilter{Mode: string(objective.ModeStanding)})
 		if err != nil {
-			slog.Warn("reconcile: listing standing objectives for ref claims failed; keeping every unmergeable ref", "objective_id", obj.ID, "error", err)
+			slog.Warn("reconcile: listing standing objectives for ref claims failed; keeping every ref", "objective_id", obj.ID, "error", err)
 			return refs
 		}
 	}
@@ -691,7 +739,8 @@ func mayHaveOtherWork(tmpl objective.Template, fp reconcile.Fingerprint) bool {
 // namesOneItem says whether a blocker of kind has one item as its subject, so
 // the stream can go on without that item alone (Phase 40 step 14d). A
 // verify_failed subject is a criterion every item shares: a mark on it would
-// suppress the next item's repair. The other kinds are about the stream itself.
+// suppress the next item's repair. The other kinds are about the stream itself,
+// but for waiting_draft, which is only reported and never set aside.
 func namesOneItem(kind reconcile.BlockerKind) bool {
 	return kind == reconcile.BlockerUnmergeable || kind == reconcile.BlockerPushedRefsViolation
 }
