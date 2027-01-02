@@ -68,14 +68,28 @@ func (r streamPullRequests) StreamProposals(ctx context.Context, twinID string) 
 		if !ok {
 			continue
 		}
+		var unread string
 		reviews, err := vc.ListReviews(ctx, "", pr.ID)
-		if err != nil {
-			return nil, fmt.Errorf("list reviews of #%s: %w", pr.ID, err)
-		}
 		state, atHead := latestReview(reviews, pr.HeadSHA)
+		if err != nil {
+			// A cancelled call is no fault of this pull request.
+			if ctx.Err() != nil {
+				return nil, fmt.Errorf("list reviews of #%s: %w", pr.ID, err)
+			}
+			// Unread is not "none", and hides no other proposal (AGENTS.md
+			// rule 10).
+			state, atHead = "unreadable", false
+			unread = domainsw.WaitingCause("reviews could not be read: " + err.Error())
+		}
 		since, reason, _, err := domainsw.WaitingDraft(ctx, vc, "", pr, prs, now)
 		if err != nil {
-			return nil, err
+			// A cancelled call is no fault of this draft.
+			if ctx.Err() != nil {
+				return nil, err
+			}
+			// One unreadable draft must not hide the others, nor read as not
+			// waiting (AGENTS.md rule 10).
+			reason = domainsw.WaitingCause("the waiting state could not be read: " + err.Error())
 		}
 		// A complete checklist leaves the reason to what mark_ready said.
 		if !since.IsZero() && domainsw.ChecklistComplete(pr.Body) {
@@ -84,7 +98,7 @@ func (r streamPullRequests) StreamProposals(ctx context.Context, twinID string) 
 		out = append(out, featurereport.StreamProposal{
 			ObjectiveID: string(id), Number: pr.Number, Title: pr.Title, URL: pr.URL,
 			State: "open", Draft: pr.Draft, Review: state, ReviewedHead: atHead,
-			WaitingSince: since, WaitingReason: reason,
+			WaitingSince: since, WaitingReason: reason, ReviewsUnread: unread,
 		})
 	}
 	return out, nil
@@ -92,9 +106,9 @@ func (r streamPullRequests) StreamProposals(ctx context.Context, twinID string) 
 
 // markReadyRefusal is the error of the newest mark_ready audit row of the
 // objective for branch written since its newest commit, when that call failed
-// for something other than the checklist, and otherwise otherwise (EB-027). A
-// log that cannot be read keeps the draft listed and says so (AGENTS.md rule
-// 10).
+// for something other than the checklist or the checks, and otherwise otherwise
+// (EB-027). A log that cannot be read keeps the draft listed and says so
+// (AGENTS.md rule 10).
 func (r streamPullRequests) markReadyRefusal(ctx context.Context, objectiveID, branch string, since time.Time, otherwise string) string {
 	const unread = "every item is ticked, and mark_ready's refusal could not be read: "
 	// Newest first. The filter cannot name a capability, so that is matched here.
@@ -102,39 +116,46 @@ func (r streamPullRequests) markReadyRefusal(ctx context.Context, objectiveID, b
 		ObjectiveID: objectiveID, Kind: storage.ToolEventExecute, CreatedAtSince: &since,
 	})
 	if err != nil {
-		return domainsw.WaitingLine(unread + err.Error())
+		return domainsw.WaitingCause(unread + err.Error())
 	}
 	for _, row := range rows {
 		if row.Capability != domainsw.CapMarkReady {
 			continue
 		}
-		// The payload the gateway writes: the call's params and its result.
-		var call struct {
+		// The payload the gateway writes: the call's params and its result. The
+		// branch is read first, so another call's odd row cannot speak for this
+		// draft: a row that names no readable branch is nobody's.
+		var named struct {
 			Params struct {
 				Branch string `json:"branch"`
 			} `json:"params"`
+		}
+		if err := json.Unmarshal([]byte(row.PayloadJSON), &named); err != nil || named.Params.Branch != branch {
+			continue
+		}
+		var call struct {
 			Result struct {
 				Error      string
 				StateDelta struct {
 					Items    *int     `json:"checklist_items"`
 					Unticked []string `json:"unticked"`
+					Failing  []string `json:"failing"`
+					Pending  []string `json:"pending"`
 				}
 			} `json:"result"`
 		}
 		if err := json.Unmarshal([]byte(row.PayloadJSON), &call); err != nil {
-			return domainsw.WaitingLine(unread + err.Error())
+			return domainsw.WaitingCause(unread + err.Error())
 		}
-		if call.Params.Branch != branch {
-			continue
-		}
-		// This is read only for a complete checklist, so a refusal for what the
-		// body lacked has been answered since.
+		// This is read only for a complete checklist and checks just found green,
+		// so a refusal for either has been answered since.
 		delta := call.Result.StateDelta
-		answered := len(delta.Unticked) > 0 || (delta.Items != nil && *delta.Items == 0)
+		answered := len(delta.Unticked) > 0 || (delta.Items != nil && *delta.Items == 0) ||
+			len(delta.Failing) > 0 || len(delta.Pending) > 0
 		if row.Success || call.Result.Error == "" || answered {
 			return otherwise
 		}
-		return domainsw.WaitingLine(call.Result.Error)
+		return domainsw.WaitingCause(call.Result.Error)
 	}
 	return otherwise
 }

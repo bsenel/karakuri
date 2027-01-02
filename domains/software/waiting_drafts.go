@@ -76,7 +76,10 @@ func waitingReason(body string) string {
 		return "every item is ticked and every check is green, and it is still a draft"
 	}
 	for i, item := range unticked {
-		unticked[i] = WaitingLine(item)
+		if unticked[i] = WaitingLine(item); unticked[i] == "" {
+			// An unfilled template box still holds the draft.
+			unticked[i] = "an unticked item without text"
+		}
 	}
 	return strings.Join(unticked, "; ")
 }
@@ -85,6 +88,17 @@ func waitingReason(body string) string {
 // flattened and cut to a fixed length.
 func WaitingLine(text string) string {
 	return truncateRunes(strings.Join(strings.Fields(text), " "), waitingItemRunes)
+}
+
+// waitingCauseRunes is how much of a failed read or call is kept. A forge's
+// error puts the request before the status and the message, which for GitHub
+// is already more than waitingItemRunes.
+const waitingCauseRunes = 1000
+
+// WaitingCause is WaitingLine for a reason that ends in an error, cut late
+// enough to keep the error.
+func WaitingCause(text string) string {
+	return truncateRunes(strings.Join(strings.Fields(text), " "), waitingCauseRunes)
 }
 
 // ChecklistComplete reports whether body's checklist has items and all of them

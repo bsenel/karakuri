@@ -35,6 +35,7 @@ const reviewLabels: Record<string, string> = {
   changes_requested: 'Changes requested',
   commented: 'Commented',
   none: 'No review yet',
+  unreadable: 'Reviews could not be read',
 };
 
 const when = (iso: string) => new Date(iso).toLocaleString();
@@ -136,7 +137,7 @@ function Stream({ objective: o }: { objective: DigestObjective }) {
               <span className="mono">#{pr.number}</span>{' '}
               {pr.url ? <a href={pr.url}>{pr.title}</a> : pr.title}:{' '}
               <strong>{reviewLabels[pr.review] ?? pr.review}</strong>
-              {pr.review !== 'none' && !pr.reviewed_head && (
+              {pr.review !== 'none' && pr.review !== 'unreadable' && !pr.reviewed_head && (
                 <span className="muted"> · older than the current head</span>
               )}
             </li>

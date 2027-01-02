@@ -43,11 +43,17 @@ func markedReady(t *testing.T, store storage.StorageAdapter, objectiveID, branch
 // markedReadyWith is markedReady with what the action reported beside its error.
 func markedReadyWith(t *testing.T, store storage.StorageAdapter, objectiveID, branch string, at time.Time, failure string, delta map[string]any) {
 	t.Helper()
+	markedReadyCall(t, store, objectiveID, map[string]any{"branch": branch}, at, failure, delta)
+}
+
+// markedReadyCall is markedReadyWith with the call's params as they came.
+func markedReadyCall(t *testing.T, store storage.StorageAdapter, objectiveID string, params map[string]any, at time.Time, failure string, delta map[string]any) {
+	t.Helper()
 	g := gateway.New(rowsAt{store, at}, karakuriquota.Deps{}, nil)
 	_, err := g.Call(context.Background(), gateway.Call{
 		Caller: gateway.CallerLoop, TwinID: "twin-1", ObjectiveID: objectiveID,
 		Capability: domainsw.CapMarkReady, Unrouted: true,
-		Params: map[string]any{"branch": branch},
+		Params: params,
 	}, func(context.Context) (environment.ActionResult, error) {
 		return environment.ActionResult{Success: failure == "", Error: failure, StateDelta: delta}, nil
 	})
@@ -158,6 +164,79 @@ func TestStreamPullRequestsDropARefusalTheBodyHasAnswered(t *testing.T) {
 	}
 }
 
+// The refusal is read only for a draft whose checks were just found green, so
+// one that names pending or failing checks has been answered. The delta holds
+// the keys and types mark_ready writes once it has read the head's checks.
+func TestStreamPullRequestsDropARefusalTheChecksHaveAnswered(t *testing.T) {
+	pushed := time.Now().UTC().Add(-48 * time.Hour)
+	checked := func(green, failing, pending []string) map[string]any {
+		return map[string]any{
+			"checklist_items": 1, "unticked": []string(nil),
+			"green": green, "failing": failing, "pending": pending,
+			"not_run": []string(nil), "skipped_or_neutral": []string(nil),
+		}
+	}
+	build := []string{"build"}
+	for name, tc := range map[string]struct {
+		failure string
+		delta   map[string]any
+		want    string
+	}{
+		"pending checks": {domainsw.CapMarkReady + ": still pending at u1: build", checked(nil, nil, build), tickedText},
+		"failing checks": {domainsw.CapMarkReady + ": failing at u1: build", checked(nil, build, nil), tickedText},
+		"another reason": {refusal, checked(build, nil, nil), refusal},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := seedStreams(t)
+			markedReadyWith(t, store, "obj-ux", "karakuri/ux-copy", pushed.Add(time.Hour), tc.failure, tc.delta)
+			if got := waitingDraft(t, store, pushed, "- [x] the web label\n").WaitingReason; got != tc.want {
+				t.Errorf("reason = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A row that names no readable branch is nobody's: it is skipped, and the next
+// older row of the draft's own branch decides.
+func TestStreamPullRequestsSkipARowWithNoReadableBranch(t *testing.T) {
+	pushed := time.Now().UTC().Add(-48 * time.Hour)
+	for name, tc := range map[string]struct {
+		branch any
+		older  string
+		want   string
+	}{
+		"a number, over a refusal":          {7, refusal, refusal},
+		"a list, over a refusal":            {[]string{"karakuri/ux-copy"}, refusal, refusal},
+		"an object, with no row of its own": {map[string]any{"name": "karakuri/ux-copy"}, "", tickedText},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := seedStreams(t)
+			if tc.older != "" {
+				markedReady(t, store, "obj-ux", "karakuri/ux-copy", pushed.Add(time.Hour), tc.older)
+			}
+			markedReadyCall(t, store, "obj-ux", map[string]any{"branch": tc.branch},
+				pushed.Add(2*time.Hour), "an odd call's refusal", nil)
+			if got := waitingDraft(t, store, pushed, "- [x] the web label\n").WaitingReason; got != tc.want {
+				t.Errorf("reason = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// Blind, not quiet (AGENTS.md rule 10): a row of the draft's own branch whose
+// result cannot be decoded says so, and no older row stands in for it.
+func TestStreamPullRequestsSayWhenTheBranchsOwnResultCannotBeDecoded(t *testing.T) {
+	pushed := time.Now().UTC().Add(-48 * time.Hour)
+	store := seedStreams(t)
+	markedReady(t, store, "obj-ux", "karakuri/ux-copy", pushed.Add(time.Hour), refusal)
+	markedReadyWith(t, store, "obj-ux", "karakuri/ux-copy", pushed.Add(2*time.Hour), refusal,
+		map[string]any{"unticked": "not a list"})
+	got := waitingDraft(t, store, pushed, "- [x] the web label\n").WaitingReason
+	if !strings.Contains(got, "refusal could not be read") {
+		t.Errorf("reason = %q, want it to say the refusal could not be read", got)
+	}
+}
+
 // The refusal is cut to one fixed length, by runes.
 func TestStreamPullRequestsCutALongRefusal(t *testing.T) {
 	pushed := time.Now().Add(-48 * time.Hour).UTC()
@@ -186,6 +265,29 @@ func TestStreamPullRequestsSayWhenTheRefusalCannotBeRead(t *testing.T) {
 	got := waitingDraft(t, store, time.Now().Add(-48*time.Hour), "- [x] the web label\n")
 	if !strings.Contains(got.WaitingReason, "refusal could not be read") {
 		t.Errorf("reason = %q, want it to say the refusal could not be read", got.WaitingReason)
+	}
+}
+
+// A mark_ready that failed on a read carries the same long GitHub error, and
+// its status and message are kept.
+func TestStreamPullRequestsKeepTheCauseOfALongRefusal(t *testing.T) {
+	pushed := time.Now().Add(-48 * time.Hour).UTC()
+	failure := domainsw.CapMarkReady + ": list checks at #11's head " + longHead + ": " + githubFailure
+	store := seedStreams(t)
+	markedReady(t, store, "obj-ux", "karakuri/ux-copy", pushed.Add(time.Hour), failure)
+	if got := waitingDraft(t, store, pushed, "- [x] the web label\n").WaitingReason; !strings.Contains(got, githubCause) {
+		t.Errorf("reason = %q, want it to hold %q", got, githubCause)
+	}
+}
+
+// So is the cause of an audit log that cannot be read.
+func TestStreamPullRequestsKeepTheCauseOfAnUnreadableAuditLog(t *testing.T) {
+	var reads int
+	cause := strings.Repeat("query ", 40) + "database is locked"
+	store := auditReads{seedStreams(t), &reads, errors.New(cause)}
+	got := waitingDraft(t, store, time.Now().Add(-48*time.Hour), "- [x] the web label\n")
+	if !strings.Contains(got.WaitingReason, "database is locked") {
+		t.Errorf("reason = %q, want it to keep the cause", got.WaitingReason)
 	}
 }
 

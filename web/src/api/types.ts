@@ -422,7 +422,7 @@ export interface WaitingPullRequest {
   number: number;
   title: string;
   url?: string;
-  /** The latest review: "approved", "changes_requested", "commented" or "none". */
+  /** The latest review: "approved", "changes_requested", "commented", "none" or "unreadable". */
   review: string;
   /** Whether that review was left at the pull request's current head. */
   reviewed_head: boolean;

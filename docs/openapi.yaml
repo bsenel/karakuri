@@ -6894,7 +6894,7 @@ components:
                     reason:
                       type: string
                     subject:
-                      description: What a reconcile blocker is about. Absent for a block that is not one.
+                      description: What a reconcile blocker is about, or the pull request's number on a waiting_draft block and on a remote_unreadable block about one pull request; absent otherwise.
                       type: string
                     until:
                       format: date-time
@@ -6981,6 +6981,7 @@ components:
                     number:
                       type: integer
                     review:
+                      description: approved, changes_requested, commented, none, or unreadable when the reviews could not be read.
                       type: string
                     reviewed_head:
                       type: boolean

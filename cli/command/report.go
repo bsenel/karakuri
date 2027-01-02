@@ -202,7 +202,9 @@ Each stream gets a header line with its status and a count of its reconcile
 passes, senses, convergences, escalations and failures in the window. Under it:
 
   waiting:  an open pull request of the stream waiting for a merge, with its
-            latest review: approved, changes_requested, commented or none
+            latest review: approved, changes_requested, commented, none or
+            unreadable: the reviews could not be read, and a remote_unreadable
+            line gives the cause
   refused:  a plan or action its authority bounds refused, with the capability
             and the reason
   blocked:  what the stream cannot get past at the end of the window, such as

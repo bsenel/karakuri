@@ -76,6 +76,15 @@ func TestWaitingDraft(t *testing.T) {
 			body: "- [ ] the CLI help\n- [x] the tests\n- [ ] the web label\n", checks: green, age: old,
 			waiting: true, reason: "the CLI help; the web label",
 		},
+		// An unfilled template box is still an open item.
+		"the only open item has no text": {
+			body: "- [x] the tests\n- [ ] \n", checks: green, age: old,
+			waiting: true, reason: "an unticked item without text",
+		},
+		"an open item without text beside a named one": {
+			body: "- [ ] \n- [ ] the CLI help\n", checks: green, age: old,
+			waiting: true, reason: "an unticked item without text; the CLI help",
+		},
 		"every item ticked and still a draft": {
 			body: "- [x] the tests\n- [X] the CLI help\n", checks: green, age: old,
 			waiting: true, has: []string{"ticked", "green", "draft"},
