@@ -180,13 +180,13 @@ type Service struct {
 	// found it (Phase 40 step 9), under the same lock as running. The quota is
 	// the deployment's, not one stream's: while it is out Tick starts no pass
 	// until quotaUntil, then one probe, by quotaProbe, and nothing beside it
-	// until that probe has an answer or ends. Once the probe is refused,
-	// quotaRefused is set: quotaProbe still keeps a second probe off while
-	// that stream has a pass running, but none of its passes releases the
-	// hold in mid-pass. Held in memory only: a restart forgets it, so a
-	// restarted server learns the quota is out again from the first pass it
-	// starts, at the cost of one more refusal, until step 9a reads the stored
-	// deferral back instead.
+	// until that probe has an answer or ends. Once the probe is refused, or
+	// its pass ends with the quota still out, quotaRefused is set: quotaProbe
+	// still keeps a second probe off while that stream has a pass running, but
+	// none of its passes releases the hold in mid-pass. Held in memory only: a
+	// restart forgets it, so a restarted server learns the quota is out again
+	// from the first pass it starts, at the cost of one more refusal, until
+	// step 9a reads the stored deferral back instead.
 	quotaOut     bool
 	quotaUntil   time.Time
 	quotaProbe   objective.ObjectiveID
@@ -791,6 +791,10 @@ func (s *Service) dispatch(ctx context.Context, id objective.ObjectiveID, forced
 			delete(s.running, id)
 			delete(s.cancels, id)
 			delete(s.quotaStale, id)
+			// A probe that got no answer is spent with its pass (EB-031).
+			if s.quotaOut && s.quotaProbe == id {
+				s.quotaRefused = true
+			}
 			s.mu.Unlock()
 		}()
 		if err := s.pass(passCtx, id, forced); err != nil {
