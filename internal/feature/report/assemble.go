@@ -271,10 +271,14 @@ func withBlockers(blocks []digest.Block, blockers []reconcile.Blocker, handovers
 		}
 		block := digest.Block{Kind: kind, Subject: b.Subject, Count: b.Count, Attempts: b.Attempts, At: b.LastSeen}
 		if b.SetAsideAt != nil {
-			// Read from the blocker's own attempts: its kind's handover may
-			// since name another subject.
-			block.Reason = reconcile.SetAsideOn(reconcile.LastDiagnosis(b.Tried), b.Tried)
+			// Read from the blocker itself: its kind's handover may since
+			// name another subject.
+			block.Reason = reconcile.SetAsideOn(b.Diagnosis(), b.Tried)
+		} else if len(b.FailsOnMain) > 0 {
+			block.Reason = reconcile.BlockedOn(b.Diagnosis(), b.Tried)
 		} else if h, ok := spentHandover(handovers, b); ok {
+			// The blocker's own first: the handover's also names the checks of
+			// main its kind was handed over for.
 			diagnosis := reconcile.LastDiagnosis(b.Tried)
 			if diagnosis == "" && h.Subject == b.Subject {
 				diagnosis = h.Diagnosis

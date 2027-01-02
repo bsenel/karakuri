@@ -7964,6 +7964,15 @@ components:
                 type: integer
               count:
                 type: integer
+              failed_on_main:
+                description: The blocker was once handed over for a failure of main, so its clearing is what main's repair brings and is not counted as the blocker coming back. Dropped when the pull request's own failure spends the attempts. Absent otherwise.
+                type: boolean
+              fails_on_main:
+                description: The failing checks of a pull request that fails nothing but checks main fails too, so the blocker was handed over with no attempt and set aside, or the stream stopped on it (Phase 40 step 14d). Absent otherwise.
+                items:
+                  type: string
+                nullable: true
+                type: array
               first_seen:
                 format: date-time
                 type: string
@@ -8036,6 +8045,12 @@ components:
                   type: object
                 nullable: true
                 type: array
+              checks:
+                description: The failing checks of main already handed over, each one once (Phase 40 step 14d).
+                items:
+                  type: string
+                nullable: true
+                type: array
               cleared:
                 description: When each occurrence counted as evidence was cleared.
                 items:
@@ -8048,7 +8063,7 @@ components:
               kind:
                 type: string
               reason:
-                description: attempts_spent (the stream stopped trying) or recurring (the same subject, or for pushed_refs_violation the kind, came back inside the window; the stream keeps running).
+                description: attempts_spent (the stream stopped trying), recurring (the same subject, or for pushed_refs_violation the kind, came back inside the window; the stream keeps running) or fails_on_main (the only failing checks fail on main too, so nothing was tried). attempts_spent outranks recurring, which outranks fails_on_main.
                 type: string
               subject:
                 type: string
