@@ -259,7 +259,9 @@ func (s *Service) noteBlockers(st *reconcile.State, outcome reconcile.Outcome, f
 		raise(reconcile.BlockerPlanError, obj)
 	} else {
 		for _, c := range final.Criteria {
-			if c.IsRequired() && c.State == objective.CriterionNotMet {
+			// A pass that spent its allowance left only what it never reached
+			// (EB-029): its criterion is not stuck.
+			if c.IsRequired() && c.State == objective.CriterionNotMet && outcome.Ending != endingPassAllowanceSpent {
 				raise(reconcile.BlockerVerifyFailed, c.ID)
 			}
 		}
@@ -319,7 +321,8 @@ func noteNoProgress(st *reconcile.State, outcome reconcile.Outcome, fp *reconcil
 	}
 	moved := st.TipSHA != "" && st.TipSHA != sha
 	st.TipSHA = sha
-	if moved || outcome.Converged {
+	// A stream that only reviews never moves its ref (EB-029).
+	if moved || outcome.Converged || outcome.Ending == endingPassAllowanceSpent {
 		st.StalledPasses = 0
 		if dropBlocker(st, reconcile.BlockerNoProgress, obj) {
 			return reconcile.Clear{Kind: reconcile.BlockerNoProgress, Subject: obj, At: at}, true
@@ -375,7 +378,7 @@ func (s *Service) auditRowsOf(ctx context.Context, outcome reconcile.Outcome) []
 // waits on a person or was deferred for quota tried nothing, so it is not an
 // attempt. It returns the blocker attempted, nil when there was none.
 func (s *Service) noteAttempt(ctx context.Context, st *reconcile.State, outcome reconcile.Outcome, final coreloop.State, given *coreloop.Unblock) *reconcile.Blocker {
-	if given == nil || outcome.Escalated || outcome.Deferred != "" {
+	if given == nil || outcome.Escalated || outcome.Deferred != "" || outcome.Ending == endingPassAllowanceSpent {
 		return nil
 	}
 	for i := range st.Blockers {

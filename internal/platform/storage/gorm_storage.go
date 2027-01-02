@@ -631,6 +631,7 @@ func (s *GORMStorage) SaveToolEvent(ctx context.Context, e ToolEvent) error {
 		Approver:         e.Approver,
 		BoundsViolation:  e.BoundsViolation,
 		OutcomeUnknown:   e.OutcomeUnknown,
+		HeadMoved:        e.HeadMoved,
 		Provider:         e.Provider,
 		Model:            e.Model,
 		AnsweredModel:    e.AnsweredModel,
@@ -653,6 +654,15 @@ func whereToolEvents(q *gorm.DB, f ToolEventFilter) (_ *gorm.DB, matchesNothing 
 			return q, true
 		}
 		q = q.Where("objective_id IN ?", f.ObjectiveIDs)
+	}
+	if f.Capabilities != nil {
+		if len(f.Capabilities) == 0 {
+			return q, true
+		}
+		q = q.Where("capability IN ?", f.Capabilities)
+	}
+	if f.SucceededOnly {
+		q = q.Where("success = ?", true)
 	}
 	if f.AgentID != "" {
 		q = q.Where("agent_id = ?", f.AgentID)
@@ -709,6 +719,7 @@ func (s *GORMStorage) ListToolEvents(ctx context.Context, f ToolEventFilter) ([]
 			Kind: m.Kind, EscalationReason: m.EscalationReason, Approver: m.Approver,
 			BoundsViolation: m.BoundsViolation,
 			OutcomeUnknown:  m.OutcomeUnknown,
+			HeadMoved:       m.HeadMoved,
 			Provider:        m.Provider, Model: m.Model, TemplateID: m.TemplateID, AutonomyRung: m.AutonomyRung,
 			AnsweredModel: m.AnsweredModel,
 			CreatedAt:     m.CreatedAt,
@@ -758,6 +769,7 @@ func (s *GORMStorage) GetToolEvent(ctx context.Context, id string) (ToolEvent, e
 		Kind: m.Kind, EscalationReason: m.EscalationReason, Approver: m.Approver,
 		BoundsViolation: m.BoundsViolation,
 		OutcomeUnknown:  m.OutcomeUnknown,
+		HeadMoved:       m.HeadMoved,
 		Provider:        m.Provider, Model: m.Model, TemplateID: m.TemplateID, AutonomyRung: m.AutonomyRung,
 		AnsweredModel: m.AnsweredModel,
 		CreatedAt:     m.CreatedAt,

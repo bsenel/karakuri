@@ -486,11 +486,15 @@ func (g *GitHub) ReviewedCommits(ctx context.Context, repo, prID string) ([]stri
 	return out, nil
 }
 
+// reviewsMaxPages bounds the reading of one pull request's reviews, a hundred a
+// page.
+const reviewsMaxPages = 30
+
 // ListReviews lists every review on a pull request, oldest first as GitHub
-// lists them, with its state and the commit it was left at. One page of up to
-// 100 reviews is read; a pull request with more has its newest reviews cut, so
-// a caller reading the latest one sees an older one. A non-2xx answer is an
-// error, since unreadable reviews are not "no reviews".
+// lists them, with its state and the commit it was left at, every page. A list
+// that does not end within reviewsMaxPages is an error, never a cut one: the
+// newest reviews are the last. A non-2xx answer is an error too, since
+// unreadable reviews are not "no reviews".
 func (g *GitHub) ListReviews(ctx context.Context, repo, prID string) ([]Review, error) {
 	if repo == "" {
 		repo = g.repo
@@ -498,19 +502,24 @@ func (g *GitHub) ListReviews(ctx context.Context, repo, prID string) ([]Review, 
 	if repo == "" {
 		return nil, fmt.Errorf("github: no repo configured")
 	}
-	var raw []struct {
-		State    string `json:"state"`
-		CommitID string `json:"commit_id"`
+	out := []Review{}
+	for page := 1; page <= reviewsMaxPages; page++ {
+		var raw []struct {
+			State    string `json:"state"`
+			CommitID string `json:"commit_id"`
+		}
+		path := fmt.Sprintf("/repos/%s/pulls/%s/reviews?per_page=100&page=%d", repo, url.PathEscape(prID), page)
+		if err := g.do(ctx, "GET", path, nil, &raw); err != nil {
+			return nil, fmt.Errorf("github: list reviews: %w", err)
+		}
+		for _, r := range raw {
+			out = append(out, Review{State: strings.ToLower(r.State), CommitID: r.CommitID})
+		}
+		if len(raw) < 100 {
+			return out, nil
+		}
 	}
-	path := fmt.Sprintf("/repos/%s/pulls/%s/reviews?per_page=100", repo, url.PathEscape(prID))
-	if err := g.do(ctx, "GET", path, nil, &raw); err != nil {
-		return nil, fmt.Errorf("github: list reviews: %w", err)
-	}
-	out := make([]Review, 0, len(raw))
-	for _, r := range raw {
-		out = append(out, Review{State: strings.ToLower(r.State), CommitID: r.CommitID})
-	}
-	return out, nil
+	return nil, fmt.Errorf("github: list reviews: pull request %s has more reviews than %d pages hold", prID, reviewsMaxPages)
 }
 
 // CompareCommits reads the commits on head since base over one compare call,
