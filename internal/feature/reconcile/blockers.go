@@ -21,13 +21,14 @@ import (
 // first seen, then kind, then subject, so every pass chooses alike. Quota is
 // waiting, not something a pass can fix, and is never chosen; nor is a blocker
 // set aside (Phase 40 step 14d), which the stream goes on without, nor one on a
-// ref of reportOnly, which no pass on the ref can fix. The remedy is the
+// ref of reportOnly, which no pass on the ref can fix, nor one whose attempts,
+// limit of them, are spent and that nothing has refreshed. The remedy is the
 // objective's template's text for that kind.
-func unblockBrief(blockers []reconcile.Blocker, tmpl objective.Template, reportOnly map[string][]string) *coreloop.Unblock {
+func unblockBrief(blockers []reconcile.Blocker, tmpl objective.Template, reportOnly map[string][]string, limit int) *coreloop.Unblock {
 	var best *reconcile.Blocker
 	for i := range blockers {
 		b := &blockers[i]
-		if b.Kind == reconcile.BlockerDeferredQuota || b.SetAsideAt != nil {
+		if b.Kind == reconcile.BlockerDeferredQuota || b.SetAsideAt != nil || b.Attempts >= limit {
 			continue
 		}
 		if b.Kind == reconcile.BlockerUnmergeable && len(reportOnly[b.Subject]) > 0 {
@@ -763,6 +764,23 @@ func (s *Service) stopOnSetAside(ctx context.Context, st *reconcile.State, obj o
 		if b := &st.Blockers[i]; b.SetAsideAt != nil && b.LastSeen.Equal(at) && !hasRepairableRef(st, fp, *b) {
 			b.SetAsideAt = nil
 			s.stopOnBlocker(ctx, st, obj, *b)
+			return
+		}
+	}
+}
+
+// stopOnSpent stops a stream again on a blocker about the whole stream whose
+// attempts are spent, which runs only while another blocker is briefed: once a
+// pass raises it (its LastSeen is at) and none is left to brief (Phase 40 step
+// 14d). It adds no attempt and leaves the handover as it is.
+func (s *Service) stopOnSpent(ctx context.Context, st *reconcile.State, obj objective.Objective, tmpl objective.Template, fp reconcile.Fingerprint, at time.Time) {
+	limit, _ := blockerLimits(tmpl)
+	if unblockBrief(st.Blockers, tmpl, fp.ReportOnly, limit) != nil {
+		return
+	}
+	for _, b := range st.Blockers {
+		if b.Attempts >= limit && b.SetAsideAt == nil && !namesOneItem(b.Kind) && b.LastSeen.Equal(at) {
+			s.stopOnBlocker(ctx, st, obj, b)
 			return
 		}
 	}

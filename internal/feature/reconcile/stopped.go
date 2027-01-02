@@ -148,8 +148,10 @@ func (s *Service) lookAt(ctx context.Context, obj objective.Objective) error {
 			_, err := s.store.UpdateStoppedReconcileState(ctx, read, st, s.holder, now)
 			return err
 		}
-		// The stream goes on without the blocker it was stopped on. A kind
-		// about the whole stream is never set aside (namesOneItem).
+		// The stream runs again for the one taken up, which may be what failed
+		// the one it was stopped on. A kind about the whole stream is never set
+		// aside (namesOneItem): spent, it is left out of the brief, and
+		// stopOnSpent stops the stream on it again when nothing else is briefed.
 		b = &st.Blockers[i]
 		b.StoppedAt = nil
 		if b.SetAsideAt == nil && namesOneItem(b.Kind) {

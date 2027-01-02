@@ -86,11 +86,15 @@ func backlogRow(line string) (id, status string, ok bool) {
 	return id, strings.TrimSpace(cells[len(cells)-1]), backlogID.MatchString(id)
 }
 
+// completedStatus is a Status cell that says the whole entry is done: the word
+// alone, or followed by a note after punctuation. "Completed in part" is not.
+var completedStatus = regexp.MustCompile(`^Completed *($|[:;.—–])`)
+
 // completedEntries is the Engineering Backlog entries whose Status is Completed.
 func completedEntries(roadmap string) map[string]bool {
 	done := map[string]bool{}
 	for _, line := range strings.Split(roadmap, "\n") {
-		if id, status, ok := backlogRow(line); ok && status == "Completed" {
+		if id, status, ok := backlogRow(line); ok && completedStatus.MatchString(status) {
 			done[id] = true
 		}
 	}

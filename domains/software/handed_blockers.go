@@ -12,9 +12,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bsenel/karakuri/internal/core/environment"
@@ -243,6 +245,10 @@ func readTwinHandovers(store storage.StorageAdapter, twinID string) func(context
 	}
 }
 
+// loggedResolveErrors holds the reasons already logged: an environment is built
+// and sensed over and over, and each reason is worth one line.
+var loggedResolveErrors sync.Map
+
 type handedBlockersEnv struct {
 	id   environment.EnvironmentID
 	read func(context.Context) ([]reconcile.State, error)
@@ -331,7 +337,11 @@ func (e *handedBlockersEnv) Observe(ctx context.Context, _ environment.Observati
 	}
 	resolved, err := e.resolvedHandovers(ctx, handed, entries)
 	if err != nil {
-		state["handovers_resolved_error"] = err.Error()
+		reason := err.Error()
+		state["handovers_resolved_error"] = reason
+		if _, logged := loggedResolveErrors.LoadOrStore(reason, true); !logged {
+			slog.Warn("no handed-over blocker can be read as resolved", "reason", reason)
+		}
 	}
 	state["handovers_resolved"] = resolved
 	return environment.Observation{
