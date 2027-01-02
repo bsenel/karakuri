@@ -298,6 +298,9 @@ type StorageAdapter interface {
 	RecordModelCall(ctx context.Context, record coreagent.ModelCallRecord) error
 	// SumModelCalls returns one row per kind, sorted by kind.
 	SumModelCalls(ctx context.Context, filter coreagent.ModelCallFilter) ([]coreagent.ModelCallSum, error)
+	// SumIdleModelCalls totals, under the same filter, the calls of passes that
+	// ended with no action and nothing filed.
+	SumIdleModelCalls(ctx context.Context, filter coreagent.ModelCallFilter) (coreagent.ModelCallTotals, error)
 
 	// Blobs (VFS)
 	SaveBlob(ctx context.Context, sha string, content []byte, meta vfs.BlobMetadata) error

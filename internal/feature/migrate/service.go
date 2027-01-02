@@ -79,8 +79,33 @@ func Run(ctx context.Context, p Plan) (Report, error) {
 	if err := copyTable[schema.ToolEventModel](ctx, src, dst, p.BatchSize, "tool_events", report.Tables); err != nil {
 		return report, err
 	}
+	// A source that no server opened since model calls were recorded has no
+	// such table, and so nothing to copy.
+	if src.Migrator().HasTable(&schema.ModelCallModel{}) {
+		if err := copyTable[schema.ModelCallModel](ctx, src, dst, p.BatchSize, "model_calls", report.Tables); err != nil {
+			return report, err
+		}
+		if err := advanceModelCallIDs(ctx, dst); err != nil {
+			return report, err
+		}
+	}
 
 	return report, nil
+}
+
+// advanceModelCallIDs moves PostgreSQL's id sequence past the copied rows. Their
+// ids are copied as they are, which the sequence does not see, so the next
+// records would be refused as duplicates. SQLite needs nothing.
+func advanceModelCallIDs(ctx context.Context, dst *gorm.DB) error {
+	if dst.Name() != "postgres" {
+		return nil
+	}
+	err := dst.WithContext(ctx).Exec(`SELECT setval(pg_get_serial_sequence('model_calls', 'id'),
+		COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM model_calls`).Error
+	if err != nil {
+		return fmt.Errorf("model_calls: advance ids: %w", err)
+	}
+	return nil
 }
 
 // copyTable streams every row of a GORM model from src to dst in batches.

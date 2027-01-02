@@ -62,8 +62,9 @@ func (s *Service) Assemble(ctx context.Context, twinID string, since, until time
 		sum.WaitingProposals, blind = waitingFor(pulls, pullsErr, obj.ID, until)
 		if blind != nil {
 			sum.Blocks = append(sum.Blocks, *blind)
-			sort.SliceStable(sum.Blocks, func(i, j int) bool { return sum.Blocks[i].Kind < sum.Blocks[j].Kind })
 		}
+		sum.Blocks = append(sum.Blocks, waitingDrafts(pulls, obj.ID)...)
+		sortBlocks(sum.Blocks)
 		d.Objectives = append(d.Objectives, sum)
 		d.AutonomyChanges = append(d.AutonomyChanges, s.autonomyChanges(ctx, obj, since)...)
 		if x, ok := s.exhaustion(ctx, obj, since, until); ok {
@@ -287,13 +288,18 @@ func withBlockers(blocks []digest.Block, blockers []reconcile.Blocker, handovers
 		}
 		blocks = append(blocks, block)
 	}
+	sortBlocks(blocks)
+	return blocks
+}
+
+// sortBlocks orders a stream's blocks by kind, then subject.
+func sortBlocks(blocks []digest.Block) {
 	sort.SliceStable(blocks, func(i, j int) bool {
 		if blocks[i].Kind != blocks[j].Kind {
 			return blocks[i].Kind < blocks[j].Kind
 		}
 		return blocks[i].Subject < blocks[j].Subject
 	})
-	return blocks
 }
 
 // spentHandover is the handover that says the stream spent its attempts on
