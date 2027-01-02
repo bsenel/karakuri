@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useFetch } from '@/api/useApi';
+import { StatusPill } from '@/components/StatusPill';
 import type { Block, BlockKind, Digest, DigestObjective } from '@/api/types';
 
 interface TwinOption {
@@ -77,6 +78,7 @@ export function OversightPage() {
         </select>
       </div>
 
+      {twins.loading && <p className="muted" role="status">Loading twins…</p>}
       {!twinId && !twins.loading && !twins.error &&
         (noTwins ? (
           <p className="muted">
@@ -121,7 +123,11 @@ function Stream({ objective: o }: { objective: DigestObjective }) {
 
   return (
     <section className="card" aria-labelledby={headingId} style={{ marginBottom: 12 }}>
-      <h3 id={headingId}>{o.title}</h3>
+      {/* Beside the heading, not in it: the region is named by the title alone. */}
+      <div className="row">
+        <h3 id={headingId}>{o.title}</h3>
+        <StatusPill status={o.status} />
+      </div>
       {o.paused && <p className="small">Paused{o.paused_why ? `: ${o.paused_why}` : ''}</p>}
       <p className="small muted">
         <span>Senses: {o.senses}</span> · <span>Reconciles: {o.reconciles}</span> ·{' '}

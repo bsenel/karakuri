@@ -15,7 +15,7 @@ func TestObjectiveStandingSaysWhatHappened(t *testing.T) {
 		verb, format, want string
 	}{
 		{"standing", "pretty", "objective obj_1 is now standing; watch it with: krk objective reconcile-status obj_1\n"},
-		{"pause", "pretty", "objective obj_1 is paused, across a restart too; resume it with: krk objective resume obj_1\n"},
+		{"pause", "pretty", "objective obj_1 is paused, across a restart too; no --reason given, so none was recorded now (an objective already paused keeps its first); resume it with: krk objective resume obj_1\n"},
 		{"resume", "pretty", "objective obj_1 is back in rotation; watch it with: krk objective reconcile-status obj_1\n"},
 		{"standing", "json", ""},
 		{"pause", "quiet", ""},

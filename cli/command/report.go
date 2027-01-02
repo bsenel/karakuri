@@ -1,12 +1,14 @@
 package command
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/bsenel/karakuri/cli/client"
 	"github.com/spf13/cobra"
@@ -15,6 +17,23 @@ import (
 // windowFormat is how a --window value is written. The server parses a Go
 // duration, which has no day unit.
 const windowFormat = "in hours, minutes or seconds, e.g. 24h; there is no day unit, a week is 168h"
+
+// blankTwin says what to give for a blank --twin.
+const blankTwin = "give a twin ID, as shown by 'krk twin list'"
+
+// checkDigestWindow refuses a --window the server could only turn down, before the
+// request is sent.
+func checkDigestWindow(window string) error {
+	const give = "give hours, minutes or seconds, e.g. 24h; a week is --window 168h"
+	d, err := time.ParseDuration(window)
+	if err != nil {
+		return fmt.Errorf("--window %q is not a duration; %s", window, give)
+	}
+	if d <= 0 {
+		return fmt.Errorf("--window %q is not above zero; %s", window, give)
+	}
+	return nil
+}
 
 // refusedRead is the error for a report read the server turned down.
 func refusedRead(what string, data []byte, status int) error {
@@ -64,6 +83,10 @@ func reportCreateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Declare a digest schedule for a twin",
+		Long: `Declare a digest schedule for a twin.
+
+Exactly one of --every, --cron and --daily-at is required: it says when the
+digest is sent.`,
 		Example: `  # A weekday morning brief to Slack.
   krk report create --twin twin_1 --daily-at 08:00 --timezone Europe/Istanbul \
       --channel messaging --target '#eng-standup'
@@ -72,6 +95,35 @@ func reportCreateCmd() *cobra.Command {
   krk report create --twin twin_1 --cron "0 17 * * 5" \
       --channel email --target lead@example.com --window 168h`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := cmp.Or(
+				refuseBlank(c, "twin", blankTwin),
+				refuseBlank(c, "target", "give a channel or an address, e.g. --target '#eng-standup'"),
+				refuseBlank(c, "every", "give an interval such as --every 24h, or leave --every out"),
+				refuseBlank(c, "cron", `give five fields such as --cron "0 17 * * 5", or leave --cron out`),
+				refuseBlank(c, "daily-at", "give a time such as --daily-at 08:00, or leave --daily-at out"),
+			); err != nil {
+				return err
+			}
+			switch channel {
+			case "messaging", "email", "projectmgmt", "versioncontrol":
+			default:
+				return fmt.Errorf("invalid --channel %q: use messaging or email, e.g. --channel email (projectmgmt and versioncontrol are accepted but do not deliver yet)", channel)
+			}
+			schedules := 0
+			for _, given := range []string{every, cronExpr, dailyAt} {
+				if given != "" {
+					schedules++
+				}
+			}
+			if schedules != 1 {
+				return fmt.Errorf("give exactly one of --every, --cron and --daily-at, e.g. --daily-at 08:00")
+			}
+			// An empty window means since the last digest was sent.
+			if window != "" {
+				if err := checkDigestWindow(window); err != nil {
+					return err
+				}
+			}
 			cadence := map[string]any{}
 			for k, v := range map[string]string{
 				"every": every, "cron": cronExpr, "daily_at": dailyAt, "timezone": tz,
@@ -106,12 +158,12 @@ func reportCreateCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&twinID, "twin", "", "Twin to report on, by twin ID from 'krk twin list' (required)")
-	cmd.Flags().StringVar(&channel, "channel", "messaging", "Adapter slot: messaging|email|projectmgmt|versioncontrol")
+	cmd.Flags().StringVar(&channel, "channel", "messaging", "Adapter slot: messaging|email|projectmgmt|versioncontrol; projectmgmt and versioncontrol do not deliver yet")
 	cmd.Flags().StringVar(&instance, "instance", "", "Named adapter instance; empty uses the twin's binding")
 	cmd.Flags().StringVar(&target, "target", "", "Where to send it — a channel, an address (required)")
-	cmd.Flags().StringVar(&every, "every", "", "Send on this interval, e.g. 24h")
-	cmd.Flags().StringVar(&cronExpr, "cron", "", "Send on a five-field cron expression, in --timezone")
-	cmd.Flags().StringVar(&dailyAt, "daily-at", "", "Send daily at HH:MM in --timezone")
+	cmd.Flags().StringVar(&every, "every", "", "Send on this interval, e.g. 24h (one of three)")
+	cmd.Flags().StringVar(&cronExpr, "cron", "", "Five-field cron, in --timezone (one of three)")
+	cmd.Flags().StringVar(&dailyAt, "daily-at", "", "Send daily at HH:MM in --timezone (one of three)")
 	cmd.Flags().StringVar(&tz, "timezone", "", "IANA timezone for --cron and --daily-at (default UTC)")
 	cmd.Flags().StringSliceVar(&quiet, "quiet", nil, "Blackout windows as HH:MM-HH:MM; a digest due inside one waits for the opening")
 	cmd.Flags().StringVar(&window, "window", "", "How far back to look, "+windowFormat+". Empty means since the last one was sent, so a missed run catches up")
@@ -132,6 +184,9 @@ func reportListCmd() *cobra.Command {
   # Only the schedules of one twin.
   krk report list --twin twin_1`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := refuseBlank(c, "twin", "give a twin ID, as shown by 'krk twin list', or leave --twin out to list every digest schedule"); err != nil {
+				return err
+			}
 			path := "/reports"
 			if twinID != "" {
 				path += "?twin_id=" + url.QueryEscape(twinID)
@@ -166,11 +221,14 @@ tomorrow's would have looked like.`,
 
   # The same over the last week.
   krk report preview --twin twin_1 --window 168h`,
-		RunE: func(_ *cobra.Command, _ []string) error {
-			path := "/reports/preview?twin_id=" + url.QueryEscape(twinID)
-			if window != "" {
-				path += "&window=" + url.QueryEscape(window)
+		RunE: func(c *cobra.Command, _ []string) error {
+			if err := refuseBlank(c, "twin", blankTwin); err != nil {
+				return err
 			}
+			if err := checkDigestWindow(window); err != nil {
+				return err
+			}
+			path := "/reports/preview?twin_id=" + url.QueryEscape(twinID) + "&window=" + url.QueryEscape(window)
 			data, status, err := api.Get(path)
 			if err != nil {
 				return err
@@ -216,6 +274,9 @@ passes, senses, convergences, escalations and failures in the window. Under it:
   # The same over the last week.
   krk report oversight --twin twin_1 --window 168h`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := cmp.Or(refuseBlank(c, "twin", blankTwin), checkDigestWindow(window)); err != nil {
+				return err
+			}
 			data, status, err := api.Get("/reports/preview?twin_id=" + url.QueryEscape(twinID) +
 				"&window=" + url.QueryEscape(window))
 			if err != nil {

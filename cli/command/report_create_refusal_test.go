@@ -26,7 +26,7 @@ func TestReportCreateRefusalIsAnError(t *testing.T) {
 	}
 	t.Cleanup(func() { api = nil })
 
-	_, _, err := runKrkSplit("--api-url", apiURL, "report", "create", "--twin", "t_1", "--target", "#ops")
+	_, _, err := runKrkSplit("--api-url", apiURL, "report", "create", "--twin", "t_1", "--target", "#ops", "--every", "24h")
 	if err == nil {
 		t.Fatal("a 422 from POST /reports = nil error, want one")
 	}

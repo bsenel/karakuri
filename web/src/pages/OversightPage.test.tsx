@@ -159,6 +159,15 @@ describe('OversightPage', () => {
     expect(second).not.toHaveTextContent(/senses\W*12/i);
   });
 
+  it('shows each stream status beside a heading that stays the title', async () => {
+    renderPage();
+    await pickTwin('twin-1');
+
+    const region = await streamRegion('Deliver the roadmap');
+    expect(within(region).getByRole('heading', { name: 'Deliver the roadmap' })).toBeInTheDocument();
+    expect(within(region).getByText('blocked')).toHaveClass('pill');
+  });
+
   it('lists every refusal with its capability and reason, oldest first', async () => {
     renderPage();
     await pickTwin('twin-1');
@@ -401,6 +410,21 @@ describe('OversightPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('drops a failed report once no twin is picked', async () => {
+    get.mockImplementation((path: string) =>
+      path === '/twins' ? Promise.resolve(twins) : Promise.reject(new Error('API 500: boom')),
+    );
+
+    renderPage();
+    await pickTwin('twin-1');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the oversight report');
+
+    await pickTwin('');
+
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(screen.getByText(/pick a twin to see/i)).toBeInTheDocument();
+  });
+
   it('says there are no standing objectives when the twin has none', async () => {
     get.mockImplementation((path: string) =>
       Promise.resolve(path === '/twins' ? twins : { ...digest, objectives: undefined }),
@@ -430,6 +454,15 @@ describe('OversightPage', () => {
 
     expect(await screen.findByRole('option', { name: 'Ann' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('says the twins are loading until they arrive', () => {
+    get.mockImplementation(() => new Promise(() => {}));
+
+    renderPage();
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading twins…');
+    expect(screen.queryByText(/no twins yet/i)).not.toBeInTheDocument();
   });
 
   it('says how long the default window is', () => {

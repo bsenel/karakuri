@@ -2,13 +2,39 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '@/api/client';
 import { describe } from '@/api/useApi';
+import { StatusPill } from '@/components/StatusPill';
 import type { Objective, ObjectiveTemplate, Twin } from '@/api/types';
+
+// Reads one of the create form's choice lists. It fails on its own: a person
+// who may not list twins can still read and create objectives.
+async function readChoice<T>(
+  path: string,
+  keep: (items: T[]) => void,
+  report: (why: string | null) => void,
+) {
+  try {
+    keep((await api.get<T[]>(path)) ?? []);
+    report(null);
+  } catch (e) {
+    report(describe(e));
+  }
+}
+
+// The twin by name where it is known; otherwise the ID, which is still
+// something to search for.
+function TwinCell({ id, twins }: { id?: string; twins: Twin[] }) {
+  const twin = twins.find((t) => t.id === id);
+  if (twin) return <Link to={`/twins/${twin.id}`}>{twin.name}</Link>;
+  return <span className="mono small">{id ?? '—'}</span>;
+}
 
 export function ObjectivesPage() {
   const [items, setItems] = useState<Objective[]>([]);
   const [templates, setTemplates] = useState<ObjectiveTemplate[]>([]);
   const [twins, setTwins] = useState<Twin[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [templatesErr, setTemplatesErr] = useState<string | null>(null);
+  const [twinsErr, setTwinsErr] = useState<string | null>(null);
   // Whether the list has been read at least once. `err` alone cannot say:
   // a failed create sets it too, and the list is still known then.
   const [loaded, setLoaded] = useState(false);
@@ -32,15 +58,11 @@ export function ObjectivesPage() {
   const [maxIterRefused, setMaxIterRefused] = useState(false);
 
   const load = async () => {
+    const list = api.get<Objective[]>('/objectives');
+    void readChoice('/objectives/templates', setTemplates, setTemplatesErr);
+    void readChoice('/twins', setTwins, setTwinsErr);
     try {
-      const [obj, tpl, tw] = await Promise.all([
-        api.get<Objective[]>('/objectives'),
-        api.get<ObjectiveTemplate[]>('/objectives/templates'),
-        api.get<Twin[]>('/twins'),
-      ]);
-      setItems(obj ?? []);
-      setTemplates(tpl ?? []);
-      setTwins(tw ?? []);
+      setItems((await list) ?? []);
       setErr(null);
       setLoaded(true);
     } catch (e) {
@@ -158,6 +180,14 @@ export function ObjectivesPage() {
               {creating ? 'Creating…' : 'Create'}
             </button>
           </div>
+          {/* Held back until the list is read: if that failed too, its alert
+              and Retry are the thing to act on. */}
+          {loaded && templatesErr && (
+            <p className="muted small" role="status">Could not load templates: {templatesErr}</p>
+          )}
+          {loaded && twinsErr && (
+            <p className="muted small" role="status">Could not load twins: {twinsErr}</p>
+          )}
           {created && <p className="muted small" role="status">Created objective “{created}”.</p>}
         </form>
       </div>
@@ -178,7 +208,7 @@ export function ObjectivesPage() {
               <td><Link to={`/objectives/${o.id}`}>{o.title}</Link></td>
               <td>{o.domain}</td>
               <td><StatusPill status={o.status} /></td>
-              <td className="mono small">{o.twin_id ?? '—'}</td>
+              <td><TwinCell id={o.twin_id} twins={twins} /></td>
               <td className="muted small">{new Date(o.created_at).toLocaleString()}</td>
             </tr>
           ))}
@@ -197,12 +227,4 @@ export function ObjectivesPage() {
       </table>
     </>
   );
-}
-
-function StatusPill({ status }: { status: string }) {
-  const color =
-    status === 'completed' ? 'green' :
-    status === 'failed' || status === 'cancelled' ? 'red' :
-    status === 'active' ? 'amber' : '';
-  return <span className={`pill ${color}`}>{status}</span>;
 }

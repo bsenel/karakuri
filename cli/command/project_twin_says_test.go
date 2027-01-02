@@ -47,15 +47,16 @@ func runKrkStreams(t *testing.T, args ...string) (stdout, stderr string, err err
 // startProjectTwinServer answers the three calls add-twin and remove-twin make:
 // the project lookup, the twin's current scopes, and the new set, which it
 // answers with status.
-func startProjectTwinServer(t *testing.T, status int) string {
+func startProjectTwinServer(t *testing.T, status int, held ...string) string {
 	t.Helper()
+	current := `{"scopes":["` + strings.Join(append([]string{"team:t_eng"}, held...), `","`) + `"]}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/containers"):
 			_, _ = io.WriteString(w, `[{"id":"p_launch","kind":"project","name":"launch"}]`)
 		case r.Method == http.MethodGet:
-			_, _ = io.WriteString(w, `{"scopes":["team:t_eng"]}`)
+			_, _ = io.WriteString(w, current)
 		default:
 			w.WriteHeader(status)
 			_, _ = io.WriteString(w, `{"scopes":["team:t_eng","project:p_launch"]}`)
@@ -83,7 +84,11 @@ func TestProjectTwinSaysWhatIsShared(t *testing.T) {
 		{"add-twin", "json", ""},
 		{"add-twin", "quiet", ""},
 	} {
-		apiURL := startProjectTwinServer(t, http.StatusOK)
+		var held []string
+		if tc.verb == "remove-twin" {
+			held = []string{"project:p_launch"}
+		}
+		apiURL := startProjectTwinServer(t, http.StatusOK, held...)
 		stdout, stderr, err := runKrkStreams(t, "--api-url", apiURL, "--output", tc.format,
 			"project", tc.verb, "--project", "launch", "--twin", "tw_1")
 		if err != nil {

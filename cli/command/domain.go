@@ -91,6 +91,9 @@ func domainCapabilitiesCmd() *cobra.Command {
 		Example: `  krk domain capabilities
   krk domain capabilities --domain software`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := refuseBlank(c, "domain", "give a domain ID, as shown by 'krk domain list', or leave --domain out to list every capability"); err != nil {
+				return err
+			}
 			path := "/domains/capabilities"
 			if domain != "" {
 				path += "?domain=" + url.QueryEscape(domain)

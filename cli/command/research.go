@@ -1,6 +1,7 @@
 package command
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -36,6 +37,12 @@ an objective's artifacts.`,
 		RunE: func(c *cobra.Command, args []string) error {
 			if strings.TrimSpace(args[0]) == "" {
 				return fmt.Errorf(`the topic is empty; say what to research, e.g. krk research "rate limiting strategies for public APIs"`)
+			}
+			if err := cmp.Or(
+				refuseBlank(c, "twin", "give a twin ID, as shown by 'krk twin list', or leave --twin out"),
+				refuseBlank(c, "objective", "give an objective ID, as shown by 'krk objective list', or leave --objective out"),
+			); err != nil {
+				return err
 			}
 			switch depth {
 			case "", "quick", "standard", "deep":

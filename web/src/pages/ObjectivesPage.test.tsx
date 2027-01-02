@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // vi.mock is hoisted above the imports, so the stub has to be created inside
@@ -118,6 +119,78 @@ describe('ObjectivesPage', () => {
     );
     // The list itself loaded, so there is nothing to retry.
     expect(screen.queryByText('Retry')).not.toBeInTheDocument();
+  });
+
+  it('lists objectives and still creates when templates and twins cannot be read', async () => {
+    get.mockImplementation((path: string) =>
+      path === '/objectives'
+        ? Promise.resolve([{
+            id: 'o_1',
+            title: 'Ship the docs',
+            domain: 'software',
+            status: 'active',
+            created_at: '2026-11-21T00:00:00Z',
+            updated_at: '2026-11-21T00:00:00Z',
+          }])
+        : Promise.reject(new APIError(403, '{"message":"not granted"}')),
+    );
+    post.mockResolvedValue({ id: 'o_2' });
+
+    render(<MemoryRouter><ObjectivesPage /></MemoryRouter>);
+    expect(await screen.findByRole('link', { name: 'Ship the docs' })).toBeInTheDocument();
+    expect(await screen.findByText('Could not load templates: not granted')).toBeInTheDocument();
+    expect(screen.getByText('Could not load twins: not granted')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText('Retry')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Next' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(await screen.findByText('Created objective “Next”.')).toBeInTheDocument();
+  });
+
+  it('colours a converged objective as done and a blocked one as waiting', async () => {
+    const row = {
+      domain: 'software',
+      created_at: '2026-11-21T00:00:00Z',
+      updated_at: '2026-11-21T00:00:00Z',
+    };
+    get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/objectives'
+          ? [
+              { ...row, id: 'o_1', title: 'Keep the docs fresh', status: 'converged' },
+              { ...row, id: 'o_2', title: 'Triage issues', status: 'blocked' },
+            ]
+          : [],
+      ),
+    );
+
+    render(<MemoryRouter><ObjectivesPage /></MemoryRouter>);
+
+    expect(await screen.findByText('converged')).toHaveClass('pill', 'green');
+    expect(screen.getByText('blocked')).toHaveClass('pill', 'amber');
+  });
+
+  it('names a known twin with a link, and shows the ID of an unknown one', async () => {
+    const stamp = { created_at: '2026-11-21T00:00:00Z', updated_at: '2026-11-21T00:00:00Z' };
+    const row = { ...stamp, domain: 'software', status: 'active' };
+    get.mockImplementation((path: string) => {
+      if (path === '/objectives') {
+        return Promise.resolve([
+          { ...row, id: 'o_1', title: 'First', twin_id: 'tw_1' },
+          { ...row, id: 'o_2', title: 'Second', twin_id: 'tw_9' },
+        ]);
+      }
+      return Promise.resolve(
+        path === '/twins' ? [{ ...stamp, id: 'tw_1', name: 'Ann', kind: 'person', domain: 'software' }] : [],
+      );
+    });
+
+    render(<MemoryRouter><ObjectivesPage /></MemoryRouter>);
+
+    expect(await screen.findByRole('link', { name: 'Ann' })).toHaveAttribute('href', '/twins/tw_1');
+    expect(await screen.findByText('tw_9')).toBeInTheDocument();
+    expect(screen.queryByText('tw_1')).not.toBeInTheDocument();
   });
 
   it('names the objectives table for a screen reader', async () => {

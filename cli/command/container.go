@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/bsenel/karakuri/cli/client"
@@ -19,6 +20,12 @@ import (
 // organisations may each have a team called "eng" and a grant that matched on
 // the word would cover both. The ID is what a binding stores, so renaming an
 // organisation changes nothing about who can see what.
+
+// What to give for a blank --org, where it is required and where it is not.
+const (
+	orgToGive     = "name the organisation, as shown by 'krk org list'"
+	orgOrLeaveOut = orgToGive + ", or leave --org out"
+)
 
 func orgCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -84,10 +91,17 @@ func containerCreateCmd(kind, short string, needsOrg bool) *cobra.Command {
 			if strings.TrimSpace(name) == "" {
 				return fmt.Errorf("--name is empty; give the %s a name, e.g. `%s`", kind, strings.TrimSpace(containerExample(kind, "create --name %s")))
 			}
+			instead := orgOrLeaveOut
+			if needsOrg {
+				instead = orgToGive
+			}
+			if err := refuseBlank(c, "org", instead); err != nil {
+				return err
+			}
 			body := map[string]any{"kind": kind, "name": name}
 			if needsOrg {
 				if org == "" {
-					return fmt.Errorf("--org is required: two organisations may each have a %s of the same name; name the organisation, e.g. `krk %s create --name %s --org acme`\nRun 'krk org list' to see the organisations that exist", kind, kind, cmp.Or(name, "eng"))
+					return fmt.Errorf("--org is required: two organisations may each have a %s of the same name; name the organisation, e.g. `krk %s create --name %s --org acme`\nRun 'krk org list' to see the organisations that exist", kind, kind, shellWord(cmp.Or(name, "eng")))
 				}
 				parent, err := resolveContainer("org", org, "")
 				if err != nil {
@@ -131,6 +145,9 @@ func containerListCmd(kind, short string) *cobra.Command {
 		Short:   short,
 		Example: containerExample(kind, "list"),
 		RunE: func(c *cobra.Command, _ []string) error {
+			if err := refuseBlank(c, "org", orgOrLeaveOut); err != nil {
+				return err
+			}
 			q := url.Values{"kind": {kind}}
 			if org != "" {
 				parent, err := resolveContainer("org", org, "")
@@ -171,6 +188,9 @@ func containerRenameCmd(kind, short string) *cobra.Command {
 			if strings.TrimSpace(name) == "" {
 				return fmt.Errorf("--to is empty; give the %s its new name, e.g. `%s`", kind, strings.TrimSpace(containerExample(kind, "rename %s --to new-name")))
 			}
+			if err := refuseBlank(c, "org", orgOrLeaveOut); err != nil {
+				return err
+			}
 			id, err := resolveIn(kind, args[0], org)
 			if err != nil {
 				return err
@@ -203,6 +223,9 @@ func containerDeleteCmd(kind, short string) *cobra.Command {
 		Example: containerExample(kind, "delete %s"),
 		Args:    cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
+			if err := refuseBlank(c, "org", orgOrLeaveOut); err != nil {
+				return err
+			}
 			id, err := resolveIn(kind, args[0], org)
 			if err != nil {
 				return err
@@ -239,7 +262,7 @@ func containerDeleteCmd(kind, short string) *cobra.Command {
 func deleteNextStep(kind, name string, status int) string {
 	switch {
 	case status == http.StatusConflict && kind == "org":
-		return fmt.Sprintf("Delete or move what it holds first: `krk team list --org %s` shows its teams, and `krk org list` shows subsidiaries by their parent_id", name)
+		return fmt.Sprintf("Delete or move what it holds first: `krk team list --org %s` shows its teams, and `krk org list` shows subsidiaries by their parent_id", shellWord(name))
 	case status == http.StatusConflict && kind == "team":
 		return "Delete or move the teams inside it first; `krk team list` shows them by their parent_id"
 	}
@@ -305,6 +328,13 @@ func teamMoveCmd() *cobra.Command {
 		Example: "  krk team move eng --org acme --to-org globex",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
+			if err := refuseBlank(c, "org", orgOrLeaveOut); err != nil {
+				return err
+			}
+			// Before the team is looked up, so that no request is sent.
+			if err := refuseBlank(c, "to-org", orgToGive); err != nil {
+				return err
+			}
 			id, err := resolveIn("team", args[0], fromOrg)
 			if err != nil {
 				return err
@@ -318,7 +348,7 @@ func teamMoveCmd() *cobra.Command {
 				return err
 			}
 			if status >= http.StatusBadRequest {
-				return fmt.Errorf("move team %s to organisation %s: %s\nRun 'krk team list --org %s' to see the teams already there", args[0], toOrg, refusal(data, status), toOrg)
+				return fmt.Errorf("move team %s to organisation %s: %s\nRun 'krk team list --org %s' to see the teams already there", args[0], toOrg, refusal(data, status), shellWord(toOrg))
 			}
 			client.PrintOutput(data, output)
 			saySucceeded(c, status, "team %s is now in organisation %s", args[0], toOrg)
@@ -418,11 +448,18 @@ func setTwinContainers(c *cobra.Command, project, twin string, add bool) error {
 	// stderr says, by the names typed, what changed. Stdout is the same in
 	// every format.
 	if output == "pretty" {
-		state := "now"
-		if !add {
-			state = "no longer"
+		// IDs are unique across kinds and a project has no parent, so its ID
+		// is in the closure only when the twin was placed in it.
+		switch was := slices.Contains(current, projectID); {
+		case add && was:
+			fmt.Fprintf(c.ErrOrStderr(), "twin %s was already shared into project %s; nothing changed\n", twin, project)
+		case add:
+			fmt.Fprintf(c.ErrOrStderr(), "twin %s is now shared into project %s\n", twin, project)
+		case was:
+			fmt.Fprintf(c.ErrOrStderr(), "twin %s is no longer shared into project %s\n", twin, project)
+		default:
+			fmt.Fprintf(c.ErrOrStderr(), "twin %s was not shared into project %s; nothing changed\n", twin, project)
 		}
-		fmt.Fprintf(c.ErrOrStderr(), "twin %s is %s shared into project %s\n", twin, state, project)
 	}
 	return nil
 }
@@ -461,6 +498,10 @@ func twinContainerIDs(twin string) ([]string, error) {
 // resolveIn resolves a container by name, optionally inside a named
 // organisation.
 func resolveIn(kind, name, org string) (string, error) {
+	// Before the organisation is looked up, so that no request is sent.
+	if err := blankName(kind, name); err != nil {
+		return "", err
+	}
 	parent := ""
 	if org != "" {
 		id, err := resolveContainer("org", org, "")
@@ -479,8 +520,8 @@ func resolveIn(kind, name, org string) (string, error) {
 // one answer once you say which organisation — and picking one silently is how
 // a grant lands in the wrong tenant.
 func resolveContainer(kind, name, parentID string) (string, error) {
-	if name == "" {
-		return "", fmt.Errorf("no %s name given", kind)
+	if err := blankName(kind, name); err != nil {
+		return "", err
 	}
 	q := url.Values{"kind": {kind}, "name": {name}}
 	if parentID != "" {
@@ -491,7 +532,7 @@ func resolveContainer(kind, name, parentID string) (string, error) {
 		return "", err
 	}
 	if status >= http.StatusBadRequest {
-		return "", fmt.Errorf("look up %s %q: %s\nCheck the server's log, then run 'krk %s list' to see the names that exist", kind, name, refusal(data, status), kind)
+		return "", fmt.Errorf("look up %s %q: %s\nCheck the server's log, then run 'krk %s list' to see the names that exist", containerNoun(kind), name, refusal(data, status), kind)
 	}
 	var found []struct {
 		ID       string `json:"id"`
@@ -502,7 +543,7 @@ func resolveContainer(kind, name, parentID string) (string, error) {
 	}
 	switch len(found) {
 	case 0:
-		return "", fmt.Errorf("no %s called %q\nRun 'krk %s list' to see the names that exist", kind, name, kind)
+		return "", fmt.Errorf("no %s called %q\nRun 'krk %s list' to see the names that exist", containerNoun(kind), name, kind)
 	case 1:
 		return found[0].ID, nil
 	default:
@@ -510,8 +551,17 @@ func resolveContainer(kind, name, parentID string) (string, error) {
 		if kind == "team" {
 			hint = " — name the organisation with --org"
 		}
-		return "", fmt.Errorf("%d %ss are called %q%s\nRun 'krk %s list' to see them", len(found), kind, name, hint, kind)
+		return "", fmt.Errorf("%d %ss are called %q%s\nRun 'krk %s list' to see them", len(found), containerNoun(kind), name, hint, kind)
 	}
+}
+
+// blankName refuses a name that is empty or only spaces, as a script passes
+// when its variable is unset.
+func blankName(kind, name string) error {
+	if strings.TrimSpace(name) == "" {
+		return fmt.Errorf("the %s name is empty; give the name, as shown by 'krk %s list'", containerNoun(kind), kind)
+	}
+	return nil
 }
 
 // containerScope turns the container flags on `krk auth bindings add` into the
@@ -526,9 +576,9 @@ func containerScope(org, team, project string) (string, error) {
 	case org == "" && team == "" && project == "":
 		return "", nil
 	case project != "" && (org != "" || team != ""):
-		return "", fmt.Errorf("a project spans organisations, so it cannot be qualified by --org or --team; drop them and name the project alone, e.g. --project %s", project)
+		return "", fmt.Errorf("a project spans organisations, so it cannot be qualified by --org or --team; drop them and name the project alone, e.g. --project %s", shellWord(project))
 	case team != "" && org == "":
-		return "", fmt.Errorf("--team needs --org: two organisations may each have a team called %q; name the organisation, e.g. --team %s --org acme\nRun 'krk org list' to see the organisations that exist", team, team)
+		return "", fmt.Errorf("--team needs --org: two organisations may each have a team called %q; name the organisation, e.g. --team %s --org acme\nRun 'krk org list' to see the organisations that exist", team, shellWord(team))
 	}
 
 	if project != "" {

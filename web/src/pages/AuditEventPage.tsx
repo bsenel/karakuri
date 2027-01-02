@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useFetch } from '@/api/useApi';
 import { Actions } from '@/auth/permissions';
 import { RequirePermission } from '@/components/RequirePermission';
+import { approverLabel, isClosed } from './approverLabel';
 
 interface AuditEvent {
   id: string;
@@ -41,7 +42,15 @@ function AuditEvent() {
   const { id = '' } = useParams();
   const event = useFetch<AuditEvent>(`/audit/${encodeURIComponent(id)}`, [id]);
 
-  if (event.loading) return <p className="muted" role="status">Loading…</p>;
+  // Loading and failure keep a heading, so the page is never without one.
+  if (event.loading) {
+    return (
+      <>
+        <h1>Audit event</h1>
+        <p className="muted" role="status">Loading…</p>
+      </>
+    );
+  }
   if (event.error) {
     const actions = (
       <div className="row" style={{ marginTop: 12 }}>
@@ -52,22 +61,28 @@ function AuditEvent() {
     // 403 reads as 404 does, so the page does not reveal which IDs exist.
     if (event.errorStatus === 404 || event.errorStatus === 403) {
       return (
-        <div className="card" role="alert">
-          <h2>Not found</h2>
-          <p className="muted">
-            No audit event with this ID, or none you may read. The two answer alike on
-            purpose — an audit log that distinguished them would tell a prober which IDs
-            exist.
-          </p>
-          {actions}
-        </div>
+        <>
+          <h1>Audit event</h1>
+          <div className="card" role="alert">
+            <h2>Not found</h2>
+            <p className="muted">
+              No audit event with this ID, or none you may read. The two answer alike on
+              purpose — an audit log that distinguished them would tell a prober which IDs
+              exist.
+            </p>
+            {actions}
+          </div>
+        </>
       );
     }
     return (
-      <div className="card" role="alert">
-        <p>Could not load this audit event: {event.error}</p>
-        {actions}
-      </div>
+      <>
+        <h1>Audit event</h1>
+        <div className="card" role="alert">
+          <p>Could not load this audit event: {event.error}</p>
+          {actions}
+        </div>
+      </>
     );
   }
   const e = event.data;
@@ -80,8 +95,12 @@ function AuditEvent() {
     payload = e.payload_json;
   }
 
-  // The sweep closed a quota question: nothing was escalated or approved.
-  const lapsed = e.escalation_reason === 'quota_question_expired';
+  // Nothing was escalated or approved on a plan the sweep or a stop closed.
+  const closed = isClosed(e);
+  // Refusals, stops, promotions and the rest carry a reason but escalated nothing.
+  const reasonLabel = closed
+    ? 'Closed because'
+    : e.kind === 'escalation' ? 'Escalated because' : 'Reason';
 
   return (
     <>
@@ -96,9 +115,12 @@ function AuditEvent() {
       {/* A named region, as TwinsPage names its table, so a screen reader can jump to the details. */}
       <section className="card" aria-label="Audit event details">
         <dl>
-          <Field label="Objective">
-            <Link to={`/objectives/${e.objective_id}`}>{e.objective_id}</Link>
-          </Field>
+          {/* A refused API request is recorded against no objective. */}
+          {e.objective_id && (
+            <Field label="Objective">
+              <Link to={`/objectives/${e.objective_id}`}>{e.objective_id}</Link>
+            </Field>
+          )}
           {e.agent_id && <Field label="Agent">{e.agent_id}</Field>}
           {e.capability && <Field label="Capability">{e.capability}</Field>}
           {e.adapter && <Field label="Adapter">{e.adapter}</Field>}
@@ -116,9 +138,9 @@ function AuditEvent() {
             <Field label="Confidence">{e.confidence.toFixed(2)}</Field>
           )}
           {e.escalation_reason && (
-            <Field label={lapsed ? 'Closed because' : 'Escalated because'}>{e.escalation_reason}</Field>
+            <Field label={reasonLabel}>{e.escalation_reason}</Field>
           )}
-          {e.approver && <Field label={lapsed ? 'Closed by' : 'Approved by'}>{e.approver}</Field>}
+          {e.approver && <Field label={approverLabel(e, payload)}>{e.approver}</Field>}
         </dl>
       </section>
 
@@ -132,9 +154,13 @@ function AuditEvent() {
       )}
 
       <p style={{ marginTop: 16 }}>
-        <Link to={`/audit?objective=${encodeURIComponent(e.objective_id)}`}>
-          Everything else on this objective
-        </Link>
+        {e.objective_id ? (
+          <Link to={`/audit?objective=${encodeURIComponent(e.objective_id)}`}>
+            Everything else on this objective
+          </Link>
+        ) : (
+          <Link to="/audit">Back to the audit log</Link>
+        )}
       </p>
     </>
   );

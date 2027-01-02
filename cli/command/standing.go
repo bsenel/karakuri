@@ -310,7 +310,7 @@ func objectivePauseCmd() *cobra.Command {
 	var reason string
 	cmd := &cobra.Command{
 		Use:   "pause <id>",
-		Short: "Stop a standing objective",
+		Short: "Pause a standing objective until it is resumed",
 		Long: `Take a standing objective out of rotation. <id> is an objective ID
 shown by 'krk objective list'.
 
@@ -336,7 +336,13 @@ nobody can decide to restart.`,
 				return fmt.Errorf("pause objective %s: %s\n`krk objective reconcile-status %s` shows where its control loop stands", args[0], refusal(data, status), args[0])
 			}
 			client.PrintOutput(data, output)
-			saySucceeded(c, status, "objective %s is paused, across a restart too; resume it with: krk objective resume %s", args[0], args[0])
+			// A pause of an objective already paused changes nothing and still
+			// succeeds, so this cannot say the objective has no reason at all.
+			note := ""
+			if strings.TrimSpace(reason) == "" {
+				note = "no --reason given, so none was recorded now (an objective already paused keeps its first); "
+			}
+			saySucceeded(c, status, "objective %s is paused, across a restart too; %sresume it with: krk objective resume %s", args[0], note, args[0])
 			return nil
 		},
 	}

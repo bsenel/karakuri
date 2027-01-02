@@ -34,7 +34,7 @@ func TestResolveContainerMissingNamePointsAtList(t *testing.T) {
 		if err == nil {
 			t.Fatalf("resolveContainer(%s, widgets) = nil error, want one", kind)
 		}
-		for _, want := range []string{"no " + kind + ` called "widgets"`, "krk " + kind + " list"} {
+		for _, want := range []string{"no " + containerNoun(kind) + ` called "widgets"`, "krk " + kind + " list"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("resolveContainer(%s, widgets) error %q does not contain %q", kind, err, want)
 			}

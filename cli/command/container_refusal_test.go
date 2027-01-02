@@ -117,7 +117,7 @@ func TestFailedContainerReadIsAnError(t *testing.T) {
 		assertContainerRefused(t, apiURL, []string{kind, "list"},
 			"list "+containerNoun(kind)+"s: "+reason, "krk "+kind+" list")
 		assertContainerRefused(t, apiURL, []string{kind, "delete", "x"},
-			"look up "+kind+` "x": `+reason, "krk "+kind+" list")
+			"look up "+containerNoun(kind)+` "x": `+reason, "krk "+kind+" list")
 	}
 	onlyMembership = true
 	assertContainerRefused(t, apiURL, []string{"project", "add-twin", "--project", "launch", "--twin", "t_1"},

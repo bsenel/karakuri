@@ -69,7 +69,9 @@ export type ObjectiveStatus =
   | 'blocked'
   | 'completed'
   | 'failed'
-  | 'cancelled';
+  | 'cancelled'
+  // A one-shot run somebody stopped. It has ended, and it is not a failure.
+  | 'stopped';
 
 /** Empty means oneshot — every objective written before standing mode. */
 export type ObjectiveMode = '' | 'oneshot' | 'standing';
