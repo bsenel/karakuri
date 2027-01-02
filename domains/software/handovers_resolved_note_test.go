@@ -2,6 +2,8 @@ package software
 
 import (
 	"bytes"
+	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -44,4 +46,35 @@ func TestWhyNothingIsResolvedIsLoggedOnce(t *testing.T) {
 	if !strings.Contains(logs.String(), "built from is unknown") {
 		t.Errorf("log = %q, want the reason", logs.String())
 	}
+
+	// A forge error that differs on every read is still one cause: one line,
+	// with the reason. Another cause has its own line.
+	logs.Reset()
+	changing := &changingErrorForge{refForge: forge}
+	for range 3 {
+		observeBuilt(t, handedStates(), changing, builtCommit)
+	}
+	if got := strings.Count(logs.String(), "level=WARN"); got != 1 {
+		t.Errorf("%d warnings for one cause, want 1: %s", got, logs.String())
+	}
+	if !strings.Contains(logs.String(), "main's roadmap could not be read: request 1") {
+		t.Errorf("log = %q, want the reason", logs.String())
+	}
+	delete(forge.roadmaps, builtCommit)
+	observeBuilt(t, handedStates(), forge, builtCommit)
+	if got := strings.Count(logs.String(), "level=WARN"); got != 2 {
+		t.Errorf("%d warnings for two causes, want 2: %s", got, logs.String())
+	}
+}
+
+// changingErrorForge fails every file read with a different error, as a forge
+// that puts a request ID in its answer does.
+type changingErrorForge struct {
+	*refForge
+	reads int
+}
+
+func (f *changingErrorForge) FileAt(context.Context, string, string, string) (string, error) {
+	f.reads++
+	return "", fmt.Errorf("request %d failed", f.reads)
 }

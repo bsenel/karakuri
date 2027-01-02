@@ -117,21 +117,18 @@ func backlogFilings(ctx context.Context, vc versioncontrol.VersionControlAdapter
 	if vc == nil || !vc.Active() {
 		return nil, nil, errors.New("no version control adapter is bound to read the backlog pull requests from")
 	}
-	open, err := vc.ListPRs(ctx, "", time.Time{})
-	if err != nil {
-		return nil, nil, fmt.Errorf("open pull requests: %w", err)
-	}
-	merged, err := vc.ListMergedPRs(ctx, "", 0)
-	if err != nil {
-		return nil, nil, fmt.Errorf("merged pull requests: %w", err)
-	}
-	closed, err := vc.ListClosedPRs(ctx, "", 0)
-	if err != nil {
-		return nil, nil, fmt.Errorf("closed pull requests: %w", err)
+	// The whole history: an entry's first filing may be old.
+	var pulls []versioncontrol.PRSummary
+	for _, pattern := range backlogBranches {
+		from, err := vc.ListPRsFrom(ctx, "", strings.TrimSuffix(pattern, "*"))
+		if err != nil {
+			return nil, nil, fmt.Errorf("pull requests: %w", err)
+		}
+		pulls = append(pulls, from...)
 	}
 	filings := map[string]time.Time{}
 	var entries []filedEntry
-	for _, pr := range append(append(open, merged...), closed...) {
+	for _, pr := range pulls {
 		if !pr.OwnAuthor || branchStream(pr.HeadBranch) != engineeringBacklogTemplateID {
 			continue
 		}
@@ -181,8 +178,9 @@ func parseBacklogEntryLine(line string) (kind string, at time.Time, entry string
 // while the entry was still Planned takes a new filing or a person to resolve.
 // The roadmaps are read only when
 // a handed-over kind has a filing that names an entry. An unknown commit or a
-// roadmap that cannot be read resolves nothing and is an error.
-func (e *handedBlockersEnv) resolvedHandovers(ctx context.Context, handed []HandedBlocker, entries []filedEntry) (map[string]time.Time, error) {
+// roadmap that cannot be read resolves nothing and is an error, with its cause:
+// which of the three readings failed.
+func (e *handedBlockersEnv) resolvedHandovers(ctx context.Context, handed []HandedBlocker, entries []filedEntry) (map[string]time.Time, resolveCause, error) {
 	isHanded := map[string]bool{}
 	for _, h := range handed {
 		isHanded[h.Kind] = true
@@ -190,18 +188,18 @@ func (e *handedBlockersEnv) resolvedHandovers(ctx context.Context, handed []Hand
 	entries = slices.DeleteFunc(entries, func(f filedEntry) bool { return !isHanded[f.kind] })
 	resolved := map[string]time.Time{}
 	if len(entries) == 0 {
-		return resolved, nil
+		return resolved, "", nil
 	}
 	if e.builtFrom == "" {
-		return resolved, errors.New("the commit the running server was built from is unknown")
+		return resolved, causeUnknownCommit, errors.New("the commit the running server was built from is unknown")
 	}
 	onMain, err := readMainRoadmap(e.vc)(ctx)
 	if err != nil {
-		return resolved, fmt.Errorf("main's roadmap could not be read: %w", err)
+		return resolved, causeMainRoadmap, fmt.Errorf("main's roadmap could not be read: %w", err)
 	}
 	inBuild, err := e.vc.FileAt(ctx, "", e.builtFrom, "docs/roadmap.md")
 	if err != nil {
-		return resolved, fmt.Errorf("the roadmap at the running commit %s could not be read: %w", e.builtFrom, err)
+		return resolved, causeBuildRoadmap, fmt.Errorf("the roadmap at the running commit %s could not be read: %w", e.builtFrom, err)
 	}
 	done, built := completedEntries(onMain), completedEntries(inBuild)
 	type filing struct{ kind, entry string }
@@ -217,7 +215,7 @@ func (e *handedBlockersEnv) resolvedHandovers(ctx context.Context, handed []Hand
 			resolved[key.kind] = at
 		}
 	}
-	return resolved, nil
+	return resolved, "", nil
 }
 
 // readTwinHandovers reads the reconcile states of the twin's standing
@@ -245,8 +243,18 @@ func readTwinHandovers(store storage.StorageAdapter, twinID string) func(context
 	}
 }
 
-// loggedResolveErrors holds the reasons already logged: an environment is built
-// and sensed over and over, and each reason is worth one line.
+// resolveCause is which reading kept a handover from being read as resolved.
+type resolveCause string
+
+const (
+	causeUnknownCommit resolveCause = "unknown commit"
+	causeMainRoadmap   resolveCause = "main's roadmap"
+	causeBuildRoadmap  resolveCause = "the running commit's roadmap"
+)
+
+// loggedResolveErrors holds the causes already logged: an environment is built
+// and sensed over and over, and each cause is worth one line. Keyed on the
+// cause and not the error, whose text may differ on every read.
 var loggedResolveErrors sync.Map
 
 type handedBlockersEnv struct {
@@ -335,11 +343,11 @@ func (e *handedBlockersEnv) Observe(ctx context.Context, _ environment.Observati
 		"handed_blockers_lines": lines,
 		"has_work":              len(lines) > 0,
 	}
-	resolved, err := e.resolvedHandovers(ctx, handed, entries)
+	resolved, cause, err := e.resolvedHandovers(ctx, handed, entries)
 	if err != nil {
 		reason := err.Error()
 		state["handovers_resolved_error"] = reason
-		if _, logged := loggedResolveErrors.LoadOrStore(reason, true); !logged {
+		if _, logged := loggedResolveErrors.LoadOrStore(cause, true); !logged {
 			slog.Warn("no handed-over blocker can be read as resolved", "reason", reason)
 		}
 	}

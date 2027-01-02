@@ -128,6 +128,11 @@ type VersionControlAdapter interface {
 	CreatePR(ctx context.Context, pr PullRequest) (prURL string, err error)
 	ListPRs(ctx context.Context, repo string, since time.Time) ([]PRSummary, error)
 	GetCommits(ctx context.Context, repo string, since time.Time) ([]Commit, error)
+	// ListPRsFrom returns every pull request, in any state, whose head branch
+	// starts with branchPrefix, never a cut list. CheckState and FailingChecks
+	// are left empty. An adapter whose forge cannot returns an error wrapping
+	// ErrUnsupported.
+	ListPRsFrom(ctx context.Context, repo, branchPrefix string) ([]PRSummary, error)
 	// ListChecks returns the check runs the forge holds for ref, a branch or a
 	// commit SHA.
 	ListChecks(ctx context.Context, repo, ref string) ([]CheckRun, error)
