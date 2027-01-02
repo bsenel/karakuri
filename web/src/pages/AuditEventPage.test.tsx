@@ -95,6 +95,22 @@ describe('AuditEventPage', () => {
     expect(details).not.toHaveTextContent('Approved by');
   });
 
+  it('does not call a plan closed by a stop rejected', async () => {
+    get.mockResolvedValue({
+      ...auditEvent,
+      kind: 'rejection',
+      success: false,
+      escalation_reason: 'closed_by_stop',
+      approver: 'alice',
+    });
+
+    renderPage();
+    const details = await screen.findByRole('region', { name: 'Audit event details' });
+    expect(details).toHaveTextContent('Closed becauseclosed_by_stop');
+    expect(details).toHaveTextContent('Closed byalice');
+    expect(details).not.toHaveTextContent('Rejected by');
+  });
+
   it('does not call an unknown outcome failed', async () => {
     get.mockResolvedValue({ ...auditEvent, success: false, outcome_unknown: true });
 

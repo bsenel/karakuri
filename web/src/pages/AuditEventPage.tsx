@@ -96,8 +96,10 @@ function AuditEvent() {
 
   // The sweep closed a quota question: nothing was escalated or approved.
   const lapsed = e.escalation_reason === 'quota_question_expired';
+  // A stop closed the checkpoint: nobody judged the plan.
+  const closed = lapsed || e.escalation_reason === 'closed_by_stop';
   // Refusals, stops, promotions and the rest carry a reason but escalated nothing.
-  const reasonLabel = lapsed
+  const reasonLabel = closed
     ? 'Closed because'
     : e.kind === 'escalation' ? 'Escalated because' : 'Reason';
 
@@ -139,7 +141,7 @@ function AuditEvent() {
           {e.escalation_reason && (
             <Field label={reasonLabel}>{e.escalation_reason}</Field>
           )}
-          {e.approver && <Field label={lapsed ? 'Closed by' : approverLabel(e, payload)}>{e.approver}</Field>}
+          {e.approver && <Field label={closed ? 'Closed by' : approverLabel(e, payload)}>{e.approver}</Field>}
         </dl>
       </section>
 
