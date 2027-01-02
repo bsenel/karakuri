@@ -258,3 +258,32 @@ func TestAPersonsPauseIsNotLiftedByAResolvedSetAsideRef(t *testing.T) {
 
 	wantStillStopped(t, s.f, s.obj)
 }
+
+// A criterion is shared by every item, so one the stream was stopped on is not
+// set aside when another blocker starts it again.
+func TestACriterionAStreamWasStoppedOnIsNotSetAside(t *testing.T) {
+	s := stoppedOnCriterion(t)
+	at := s.evidence.Add(-24 * time.Hour)
+	st := s.f.state(t, s.obj.ID)
+	violation := reconcile.Blocker{
+		Kind: reconcile.BlockerPushedRefsViolation, Subject: "main", Count: 1,
+		FirstSeen: at, LastSeen: at, SetAsideAt: &at,
+		Attempts: twoAttempts, Tried: []reconcile.Attempt{{At: at}, {At: at}},
+	}
+	st.Blockers = append(st.Blockers, violation)
+	if err := s.f.store.SaveReconcileState(context.Background(), st); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	s.f.resolve(otherEnvOf(s.f), violation.Kind, s.evidence.Add(-time.Hour))
+
+	s.f.later(t)
+
+	after := s.f.state(t, s.obj.ID)
+	if after.Paused {
+		t.Fatalf("stream is still paused: %+v", after.Blockers)
+	}
+	b := blockerOn(t, after, s.kind, s.subject)
+	if b.SetAsideAt != nil || b.StoppedAt != nil || len(b.Tried) == 0 {
+		t.Errorf("blocker = %+v, want its attempts kept, no mark and not set aside", b)
+	}
+}

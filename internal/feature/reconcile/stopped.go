@@ -84,11 +84,13 @@ func (s *Service) lookAtStopped(ctx context.Context, now time.Time) {
 }
 
 // lookAt senses a stopped stream's environments under its lease and lifts the
-// pause when the blocker it was stopped on has cleared: an unmergeable_pr ref
-// that a fingerprint with nothing blind neither lists nor calls unchecked, or a
-// kind resolved at or after the blocker's evidence. The breaker's counters are left as they are,
-// and the next pass is still held by the quota, the quiet windows and the
-// budget.
+// pause when the blocker it was stopped on has cleared, or a set-aside one is
+// taken up. An unmergeable_pr ref has cleared when the template's work
+// environment, which lists the refs, saw and neither lists it nor calls it
+// unchecked; with none declared nobody can say so (AGENTS.md rule 10). Any kind
+// is taken up when resolved at or after its evidence. The breaker's counters are
+// left as they are, and the next pass is still held by the quota, the quiet
+// windows and the budget.
 func (s *Service) lookAt(ctx context.Context, obj objective.Objective) error {
 	now := s.now()
 	claimed, err := s.store.ClaimReconcileState(ctx, obj.ID, s.holder, now, now.Add(s.cfg.LeaseTTL))
@@ -114,26 +116,45 @@ func (s *Service) lookAt(ctx context.Context, obj objective.Objective) error {
 	i := stoppedAtIndex(st.Blockers)
 	b := &st.Blockers[i]
 	stopped := *b
-	sawAll := fp.SHA != "" && len(fp.Blind) == 0
-	handed := false
+	tmpl, _ := featureloop.FindTemplate(s.domReg, obj.TemplateID)
+	// A blind or unbuilt environment is not among these, whatever others see.
+	_, sawRefs := fp.Environments[tmpl.WorkEnvironment]
+	handed, cleared := false, false
 	cause := takenUpResolved
 	switch {
-	case b.Kind == reconcile.BlockerUnmergeable && sawAll && !slices.Contains(fp.Unmergeable, b.Subject) &&
+	case b.Kind == reconcile.BlockerUnmergeable && sawRefs && !slices.Contains(fp.Unmergeable, b.Subject) &&
 		!slices.Contains(fp.Unchecked, b.Subject):
-		cause = takenUpRefUnlisted
+		cause, cleared = takenUpRefUnlisted, true
 		st.Blockers = slices.Delete(st.Blockers, i, i+1)
 		// A clear, as a pass reading it would record: it may come back. Not
 		// after main's repair, which is what was expected to clear it.
 		if !stopped.FailedOnMain {
-			tmpl, _ := featureloop.FindTemplate(s.domReg, obj.TemplateID)
 			_, window := blockerLimits(tmpl)
 			handed = noteRecurrence(&st, []reconcile.Clear{{Kind: stopped.Kind, Subject: stopped.Subject, At: now}}, window, now)
 		}
 	case refreshResolved(&st, b, fp):
+		b.StoppedAt, cleared = nil, true
+	}
+	// No pass runs while the stream is stopped, so the look is what takes up
+	// the other set-aside blockers too.
+	var others []reconcile.Blocker
+	for j := range st.Blockers {
+		if o := &st.Blockers[j]; o.SetAsideAt != nil && refreshResolved(&st, o, fp) {
+			others = append(others, *o)
+		}
+	}
+	if !cleared {
+		if len(others) == 0 {
+			_, err := s.store.UpdateStoppedReconcileState(ctx, read, st, s.holder, now)
+			return err
+		}
+		// The stream goes on without the blocker it was stopped on. A kind
+		// about the whole stream is never set aside (namesOneItem).
+		b = &st.Blockers[i]
 		b.StoppedAt = nil
-	default:
-		_, err := s.store.UpdateStoppedReconcileState(ctx, read, st, s.holder, now)
-		return err
+		if b.SetAsideAt == nil && namesOneItem(b.Kind) {
+			b.SetAsideAt = &now
+		}
 	}
 	st.Paused, st.PausedReason, st.PausedAt = false, "", nil
 	st.Phase = reconcile.PhaseIdle
@@ -144,7 +165,12 @@ func (s *Service) lookAt(ctx context.Context, obj objective.Objective) error {
 	}
 	// The pause is lifted, so what has to follow it outlives a shutdown.
 	ctx = context.WithoutCancel(ctx)
-	s.auditTakenUp(ctx, obj, stopped, cause)
+	if cleared {
+		s.auditTakenUp(ctx, obj, stopped, cause)
+	}
+	for _, o := range others {
+		s.auditTakenUp(ctx, obj, o, takenUpResolved)
+	}
 	if handed {
 		s.wakeHandoverTakers(ctx, obj)
 	}
