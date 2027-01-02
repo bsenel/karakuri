@@ -39,6 +39,8 @@ type StreamProposal struct {
 	ReviewedHead bool
 	// WaitingSince and WaitingReason are set on a draft that waits for a person
 	// (EB-027): since its newest commit, and for what. Both are zero otherwise.
+	// A reason with a zero time is a draft whose waiting state could not be
+	// read.
 	WaitingSince  time.Time
 	WaitingReason string
 }
@@ -78,17 +80,22 @@ func waitingFor(prs []StreamProposal, readErr error, objectiveID objective.Objec
 }
 
 // waitingDrafts is one block per draft of the stream that waits for a person
-// (EB-027).
-func waitingDrafts(prs []StreamProposal, objectiveID objective.ObjectiveID) []digest.Block {
+// (EB-027). A draft whose state could not be read says so, dated at (AGENTS.md
+// rule 10).
+func waitingDrafts(prs []StreamProposal, objectiveID objective.ObjectiveID, at time.Time) []digest.Block {
 	var out []digest.Block
 	for _, p := range prs {
-		if p.ObjectiveID != string(objectiveID) || p.State != "open" || !p.Draft || p.WaitingSince.IsZero() {
+		if p.ObjectiveID != string(objectiveID) || p.State != "open" || !p.Draft || p.WaitingReason == "" {
 			continue
 		}
-		out = append(out, digest.Block{
+		block := digest.Block{
 			Kind: digest.BlockWaitingDraft, Subject: "#" + strconv.Itoa(p.Number),
 			Reason: p.WaitingReason, At: p.WaitingSince,
-		})
+		}
+		if p.WaitingSince.IsZero() {
+			block.Kind, block.At = digest.BlockRemoteUnreadable, at
+		}
+		out = append(out, block)
 	}
 	return out
 }
