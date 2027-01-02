@@ -82,6 +82,9 @@ func (s *GORMStorage) modelCalls(ctx context.Context, f coreagent.ModelCallFilte
 	if f.ObjectiveID != "" {
 		q = q.Where("objective_id = ?", f.ObjectiveID)
 	}
+	if f.LoopID != "" {
+		q = q.Where("loop_id = ?", f.LoopID)
+	}
 	if f.ObjectiveIDs != nil {
 		q = q.Where("objective_id IN ?", f.ObjectiveIDs)
 	}

@@ -55,6 +55,8 @@ type ModelCallFilter struct {
 	Until time.Time
 	// ObjectiveID keeps one objective's calls. Empty keeps all.
 	ObjectiveID string
+	// LoopID keeps one loop's calls. Empty keeps all.
+	LoopID string
 	// ObjectiveIDs is what the caller may see. Nil does not narrow, so records
 	// without an objective are counted; an empty set matches nothing.
 	ObjectiveIDs []string

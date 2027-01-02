@@ -419,6 +419,13 @@ type StorageAdapter interface {
 	// reports whether a row was written.
 	PostponeReconcileState(ctx context.Context, objectiveID objective.ObjectiveID, holder string, now, until time.Time, reconcileAt *time.Time) (bool, error)
 
+	// SetReconcileStateHeld stores what a stream that runs no pass because of
+	// a hold is shown as: the idle phase and blockers. It writes only those
+	// columns, and only while the objective is not paused, holds no loop and
+	// has no live lease, whoever holds it: a live lease is a running pass. It
+	// reports whether a row was written.
+	SetReconcileStateHeld(ctx context.Context, objectiveID objective.ObjectiveID, now time.Time, blockers []reconcile.Blocker) (bool, error)
+
 	// UpdateStoppedReconcileState writes what a look at a stream paused on a
 	// blocker changes: the pause, the phase, the due times, the blockers, the
 	// handovers and the last run. It writes only while the row is still paused
