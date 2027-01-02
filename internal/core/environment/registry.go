@@ -20,6 +20,10 @@ type BuildContext struct {
 	TenantID        string
 	AdapterBindings map[string]string // slot name → instance name
 
+	// TemplateID names the template the objective was created from. Empty
+	// when there is none.
+	TemplateID string
+
 	// Telemetry lets a pack observe this deployment's own behaviour — how
 	// often it escalates, what it spends, which objectives keep failing.
 	//
