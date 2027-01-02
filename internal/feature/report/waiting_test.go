@@ -175,6 +175,45 @@ func TestDigestShowsADraftThatWaits(t *testing.T) {
 	}
 }
 
+// A draft whose waiting state could not be read has a reason and no time
+// (EB-027). The view shows that reason on its stream, dated at the end of the
+// window, beside what the other streams have waiting (AGENTS.md rule 10).
+func TestDigestShowsADraftWhoseStateCannotBeRead(t *testing.T) {
+	const unread = "the waiting state could not be read: more than one page of check runs"
+	since := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+	reader := &fakePulls{prs: []StreamProposal{
+		{ObjectiveID: "obj-a", Number: 239, Title: "wip", State: "open", Draft: true, Review: "none",
+			WaitingReason: unread},
+		{ObjectiveID: "obj-b", Number: 240, Title: "ready", State: "open", Review: "none"},
+		{ObjectiveID: "obj-b", Number: 241, Title: "held", State: "open", Draft: true, Review: "none",
+			WaitingSince: since, WaitingReason: "the web label"},
+	}}
+	svc, store, until := newServiceWithPulls(t, reader)
+	seedTwin(t, store, "twin-1", "CTO twin")
+	seedStanding(t, store, "twin-1", "obj-a", "stream a")
+	seedStanding(t, store, "twin-1", "obj-b", "stream b")
+
+	d := assembleDay(t, svc, until)
+	sa, sb := summaryOf(t, d, "obj-a"), summaryOf(t, d, "obj-b")
+
+	var got []digest.Block
+	for _, b := range sa.Blocks {
+		if b.Subject == "#239" {
+			got = append(got, b)
+		}
+	}
+	if len(got) != 1 || got[0].Reason != unread || !got[0].At.Equal(until) {
+		t.Errorf("stream a blocks of #239 = %+v, want one that says %q at %s", got, unread, until)
+	}
+	if n := waitingNumbers(sb.WaitingProposals); !equalInts(n, []int{240}) {
+		t.Errorf("stream b waiting = %v, want 240", n)
+	}
+	want := digest.Block{Kind: digest.BlockWaitingDraft, Subject: "#241", Reason: "the web label", At: since}
+	if b, ok := blockOf(sb.Blocks, digest.BlockWaitingDraft); !ok || b != want {
+		t.Errorf("stream b blocks = %+v, want %+v", sb.Blocks, want)
+	}
+}
+
 // Blind, not quiet (AGENTS.md rule 10, ADR 026): pull requests that could not
 // be read are a block on the stream, not an empty list that reads as nothing
 // waiting.

@@ -5,11 +5,13 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/bsenel/karakuri/internal/core/objective"
 	"github.com/bsenel/karakuri/internal/core/twin"
+	featurereport "github.com/bsenel/karakuri/internal/feature/report"
 	platformdb "github.com/bsenel/karakuri/internal/platform/db"
 	"github.com/bsenel/karakuri/internal/platform/storage"
 	"github.com/bsenel/karakuri/internal/platform/tools"
@@ -30,9 +32,14 @@ type forge struct {
 	checksErr, compareErr error
 	// missing are the heads the repository does not have: comparing one fails.
 	missing []string
+	// uncheckable are the heads whose checks cannot be listed.
+	uncheckable []string
 }
 
-func (f forge) ListChecks(context.Context, string, string) ([]versioncontrol.CheckRun, error) {
+func (f forge) ListChecks(_ context.Context, _, head string) ([]versioncontrol.CheckRun, error) {
+	if slices.Contains(f.uncheckable, head) {
+		return nil, errors.New("more than one page of check runs")
+	}
 	return f.checks, f.checksErr
 }
 func (f forge) CompareCommits(_ context.Context, _, _, head string) ([]versioncontrol.Commit, error) {
@@ -183,20 +190,59 @@ func TestStreamPullRequestsSurviveAForksDraftNamedLikeAStreams(t *testing.T) {
 	}
 }
 
-// Blind, not quiet: a draft whose wait cannot be read is an error, as an
-// unreadable review is.
-func TestStreamPullRequestsErrorWhenAWaitingDraftCannotBeRead(t *testing.T) {
+// Blind, not quiet (AGENTS.md rule 10): a draft whose wait cannot be read is
+// listed and says so, with the error, and hides no other proposal. It has no
+// time to have waited since, and its reason keeps it from reading as "not
+// waiting".
+func TestStreamPullRequestsSayWhichDraftCannotBeRead(t *testing.T) {
 	store := seedStreams(t)
-	for name, broken := range map[string]func(*forge){
-		"unreadable checks":  func(f *forge) { f.checksErr = errors.New("403") },
-		"unreadable commits": func(f *forge) { f.compareErr = errors.New("502") },
+	pushed := time.Now().Add(-48 * time.Hour).UTC()
+	for name, tc := range map[string]struct {
+		broken func(*forge)
+		cause  string
+	}{
+		"unreadable checks": {
+			func(f *forge) { f.uncheckable = []string{"u1"} }, "more than one page of check runs",
+		},
+		"unreadable commits": {func(f *forge) { f.missing = []string{"u1"} }, "404"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := waitingForge(time.Now().Add(-48 * time.Hour))
-			broken(&f)
+			f := waitingForge(pushed)
+			// The unreadable draft comes first, so that stopping at it shows.
+			f.prs = append(f.prs,
+				versioncontrol.PRSummary{
+					ID: "10", Number: 10, Title: "delivery", HeadBranch: "karakuri/phase-40-step-14-x",
+					BaseBranch: "main", HeadSHA: "h2", Draft: true, Body: "- [ ] the CLI help\n",
+				},
+				versioncontrol.PRSummary{
+					ID: "13", Number: 13, Title: "ready", HeadBranch: "karakuri/eb-007",
+					BaseBranch: "main", HeadSHA: "e1",
+				})
+			f.checks = append(f.checks, versioncontrol.CheckRun{
+				ID: 2, Name: "build", HeadSHA: "h2", Status: "completed", Conclusion: "success",
+			})
+			tc.broken(&f)
 			got, err := streamPullRequests{store: store, tools: registryWith(f)}.StreamProposals(context.Background(), "twin-1")
-			if err == nil {
-				t.Fatalf("got %+v and no error, want an error", got)
+			if err != nil {
+				t.Fatalf("StreamProposals: %v, want every proposal listed", err)
+			}
+			byNumber := map[int]featurereport.StreamProposal{}
+			for _, p := range got {
+				byNumber[p.Number] = p
+			}
+			if len(got) != 3 || len(byNumber) != 3 {
+				t.Fatalf("got %+v, want #10, #11 and #13", got)
+			}
+			if p := byNumber[10]; !p.WaitingSince.Equal(pushed) || p.WaitingReason != "the CLI help" {
+				t.Errorf("#10 = %+v, want it waiting since %s for the CLI help", p, pushed)
+			}
+			if p := byNumber[13]; p.Draft || !p.WaitingSince.IsZero() || p.WaitingReason != "" {
+				t.Errorf("#13 = %+v, want the ready proposal as it is", p)
+			}
+			p := byNumber[11]
+			if !p.Draft || p.ObjectiveID != "obj-ux" || !p.WaitingSince.IsZero() ||
+				!strings.Contains(p.WaitingReason, "could not be read") || !strings.Contains(p.WaitingReason, tc.cause) {
+				t.Errorf("#11 = %+v, want a draft with no waiting time whose reason says it could not be read: %s", p, tc.cause)
 			}
 		})
 	}
