@@ -116,18 +116,37 @@ describe('AuditEventPage', () => {
     expect(details).toHaveTextContent(`${label}alice`);
   });
 
+  const revisionNotApproved = {
+    ...auditEvent,
+    kind: 'rejection',
+    escalation_reason: 'modify_loop_exceeded',
+    approver: 'alice',
+  };
+
   it('does not say that one modification too many was a rejection by that person', async () => {
-    get.mockResolvedValue({
-      ...auditEvent,
-      kind: 'rejection',
-      escalation_reason: 'modify_loop_exceeded',
-      approver: 'alice',
-    });
+    get.mockResolvedValue({ ...revisionNotApproved, payload_json: '{"choice":"modify"}' });
 
     renderPage();
     const details = await screen.findByRole('region', { name: 'Audit event details' });
     expect(details).toHaveTextContent('Modified byalice');
     expect(details).not.toHaveTextContent('Rejected by');
+  });
+
+  it('says who rejected a revised plan', async () => {
+    get.mockResolvedValue({ ...revisionNotApproved, payload_json: '{"choice":"reject"}' });
+
+    renderPage();
+    const details = await screen.findByRole('region', { name: 'Audit event details' });
+    expect(details).toHaveTextContent('Rejected byalice');
+    expect(details).not.toHaveTextContent('Modified by');
+  });
+
+  it('does not guess what was decided from an unreadable payload', async () => {
+    get.mockResolvedValue({ ...revisionNotApproved, payload_json: '{' });
+
+    renderPage();
+    const details = await screen.findByRole('region', { name: 'Audit event details' });
+    expect(details).toHaveTextContent('Decided byalice');
   });
 
   it('says that a row escalated when it records an escalation', async () => {

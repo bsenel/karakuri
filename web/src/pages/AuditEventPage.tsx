@@ -139,7 +139,7 @@ function AuditEvent() {
           {e.escalation_reason && (
             <Field label={reasonLabel}>{e.escalation_reason}</Field>
           )}
-          {e.approver && <Field label={lapsed ? 'Closed by' : approverLabel(e)}>{e.approver}</Field>}
+          {e.approver && <Field label={lapsed ? 'Closed by' : approverLabel(e, payload)}>{e.approver}</Field>}
         </dl>
       </section>
 
@@ -166,10 +166,15 @@ function AuditEvent() {
 }
 
 // Who the row names, in the words of what they did.
-function approverLabel(e: AuditEvent): string {
-  // The run ends as a rejection when one modification too many arrives; the
-  // person it names asked for a change, and did not reject.
-  if (e.escalation_reason === 'modify_loop_exceeded') return 'Modified by';
+function approverLabel(e: AuditEvent, payload: unknown): string {
+  // The run ends when the revised plan is not approved, whether the person
+  // rejected it or asked for one change too many; the payload says which.
+  if (e.escalation_reason === 'modify_loop_exceeded') {
+    // The payload may be absent, unreadable text or not an object.
+    const choice = (payload as { choice?: unknown } | null)?.choice;
+    if (choice === 'reject') return 'Rejected by';
+    return choice === 'modify' ? 'Modified by' : 'Decided by';
+  }
   switch (e.kind) {
     case 'approval': return 'Approved by';
     case 'rejection': return 'Rejected by';
