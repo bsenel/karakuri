@@ -323,8 +323,8 @@ func authBindingsCmd() *cobra.Command {
 			return nil
 		},
 	}
-	add.Flags().StringVar(&principal, "principal", "", "Principal ID")
-	add.Flags().StringVar(&role, "role", "", "Role name")
+	add.Flags().StringVar(&principal, "principal", "", "Principal ID, from krk auth users list (required)")
+	add.Flags().StringVar(&role, "role", "", "Role name, from krk auth roles list (required)")
 	add.Flags().StringVar(&scope, "scope", "", "Resource scope, e.g. twin:abc (default: everything)")
 	add.Flags().StringVar(&org, "org", "", "Grant over an organisation and everything inside it")
 	add.Flags().StringVar(&team, "team", "", "Grant over a team; needs --org")
