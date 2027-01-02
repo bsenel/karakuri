@@ -27,6 +27,7 @@ const blockLabels: Partial<Record<BlockKind, string>> = {
   deferred_quota: 'Waiting for quota',
   pushed_refs_violation: 'Pushed to a ref it never named',
   no_progress: 'No progress',
+  waiting_draft: 'Waiting draft',
 };
 
 const reviewLabels: Record<string, string> = {
