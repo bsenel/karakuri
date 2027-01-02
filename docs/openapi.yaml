@@ -2377,7 +2377,10 @@ paths:
         older than that overstates the share. So does a plan whose audit row
         failed to be written: its pass looks idle though it acted. Measuring an
         at_start baseline writes no plan row, so a pass whose only action was
-        that measurement counts as idle.
+        that measurement counts as idle. A pass that gave up watching its loop,
+        or whose loop was paused, counts as escalated and so is not idle, which
+        makes the share too low. Coding agent runs of unknown usage are missing
+        from the denominator, which pushes the share up.
       x-karakuri-permission: cost:read
       parameters:
       - name: since
