@@ -82,7 +82,7 @@ export function ModifyCheckpointDialog({ checkpoint, onClose, onSubmit }: Modify
         <h2 id="modify-checkpoint-title">Modify checkpoint</h2>
         <p className="muted small">
           The agent will re-plan using your feedback as critique, then re-enter the bounds check.
-          A second escalation auto-rejects.
+          If it escalates again, anything but approve ends the loop.
         </p>
 
         {actions.length > 0 && (

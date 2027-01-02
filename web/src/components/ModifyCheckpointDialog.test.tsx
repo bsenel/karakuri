@@ -27,6 +27,14 @@ describe('ModifyCheckpointDialog', () => {
     expect(dialog).toHaveAttribute('aria-modal', 'true');
   });
 
+  it('says what a second escalation does, as krk checkpoint resolve --help does', () => {
+    render(<ModifyCheckpointDialog checkpoint={checkpoint()} onClose={vi.fn()} onSubmit={vi.fn()} />);
+
+    const dialog = screen.getByRole('dialog', { name: 'Modify checkpoint' });
+    expect(dialog).toHaveTextContent('If it escalates again, anything but approve ends the loop.');
+    expect(dialog).not.toHaveTextContent('auto-rejects');
+  });
+
   it('names every field, not only the ones a placeholder describes', () => {
     render(<ModifyCheckpointDialog checkpoint={checkpoint()} onClose={vi.fn()} onSubmit={vi.fn()} />);
 
