@@ -113,6 +113,10 @@ type Fingerprint struct {
 	// "unmergeable_unchecked" names them. Unknown is not repaired. It is not
 	// stored either.
 	Unchecked []string `json:"-"`
+	// WaitingDrafts maps each draft that waits for a person to what it waits
+	// for, as the snapshot states "waiting_drafts" and
+	// "waiting_draft_reasons" name them (EB-027). It is not stored.
+	WaitingDrafts map[string]string `json:"-"`
 	// TakenAt is when the snapshots were read.
 	TakenAt time.Time `json:"taken_at"`
 }

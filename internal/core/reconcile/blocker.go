@@ -17,6 +17,9 @@ const (
 	BlockerDeferredQuota       BlockerKind = "deferred_quota"
 	BlockerPushedRefsViolation BlockerKind = "pushed_refs_violation"
 	BlockerNoProgress          BlockerKind = "no_progress"
+	// BlockerWaitingDraft is a draft pull request that waits for a person
+	// (EB-027). It is only reported.
+	BlockerWaitingDraft BlockerKind = "waiting_draft"
 )
 
 // Blocker is one thing a stream is stuck on. Its identity is (Kind, Subject),
@@ -50,9 +53,12 @@ type Blocker struct {
 	// blocker is what main's repair is expected to bring, so it is no
 	// evidence that the blocker came back. It is dropped when the ref's own
 	// failure spends the declared attempts.
-	FailedOnMain bool      `json:"failed_on_main,omitempty"`
-	FirstSeen    time.Time `json:"first_seen"`
-	LastSeen     time.Time `json:"last_seen"`
+	FailedOnMain bool `json:"failed_on_main,omitempty"`
+	// WaitsFor is the one line on what a waiting_draft blocker's draft waits
+	// for.
+	WaitsFor  string    `json:"waits_for,omitempty"`
+	FirstSeen time.Time `json:"first_seen"`
+	LastSeen  time.Time `json:"last_seen"`
 	// StoppedAt is when the stream was paused on this blocker (Phase 40 step
 	// 14d). Nil when the stream was not stopped on it, so the cause of a pause
 	// is read from this field and never from PausedReason. A stream stopped
