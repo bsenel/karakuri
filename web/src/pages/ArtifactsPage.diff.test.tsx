@@ -65,6 +65,22 @@ describe('ArtifactsPage diff', () => {
     expect(screen.queryByText('+new line')).not.toBeInTheDocument();
   });
 
+  it('lets the keyboard reach the diff, under a name', async () => {
+    get.mockImplementation((path: string) =>
+      Promise.resolve(path === '/artifacts' ? [] : { diff: '+new line' }),
+    );
+
+    render(<ArtifactsPage />);
+    await screen.findByText(/No artifacts yet/);
+    fill('SHA A', 'aaa');
+    fill('SHA B', 'bbb');
+    fireEvent.click(screen.getByRole('button', { name: 'Diff' }));
+
+    const result = await screen.findByRole('region', { name: 'Diff result' });
+    expect(result).toHaveTextContent('+new line');
+    expect(result).toHaveAttribute('tabindex', '0');
+  });
+
   it('ignores an answer that arrives for an older pair', async () => {
     let answer!: (v: { diff: string }) => void;
     get.mockImplementation((path: string) =>
