@@ -99,9 +99,11 @@ func (e *cliEnv) judgeDiff(ctx context.Context, a environment.Action) (result en
 	repo := asString(a.Params, "repo")
 	forge := &gitEnv{id: EnvGit, vc: e.vc}
 
-	pr, delta, trust, refusal := forge.reviewedPR(ctx, repo, branch, headSHA)
+	pr, delta, trust, refusal, moved := forge.reviewedPR(ctx, repo, branch, headSHA)
 	if refusal != "" {
-		return statedOperator(fail(refusal, trust, delta)), nil
+		res := fail(refusal, trust, delta)
+		res.HeadMoved = moved
+		return statedOperator(res), nil
 	}
 	// From here on a failure can carry the branch's output, the forge's text or
 	// the agent's words.
@@ -198,9 +200,11 @@ func (e *cliEnv) judgeDiff(ctx context.Context, a environment.Action) (result en
 		return refuse("the worktree changed while the agent ran: " + err.Error())
 	}
 	// The agent's run is long enough for a push to arrive during it.
-	current, _, _, refusal := forge.reviewedPR(ctx, repo, branch, headSHA)
+	current, _, _, refusal, moved := forge.reviewedPR(ctx, repo, branch, headSHA)
 	if refusal != "" {
-		return refuse(refusal)
+		res, _ := refuse(refusal)
+		res.HeadMoved = moved
+		return res, nil
 	}
 	unknown, err := sendWrite(ctx, func() error { return forge.publishReview(ctx, repo, current, body) })
 	if err != nil {

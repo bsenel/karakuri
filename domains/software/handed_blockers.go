@@ -12,8 +12,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bsenel/karakuri/internal/core/environment"
@@ -80,7 +83,8 @@ func (h HandedBlocker) filed() bool {
 
 // backlogEntryMarker starts the one line a backlog pull request's description
 // carries per kind it files: "Karakuri-Backlog-Entry: kind=<kind>
-// evidence=<RFC 3339 time>". The observation hands the pass the exact line.
+// evidence=<RFC 3339 time>", and optionally " entry=EB-NNN", the ID of the
+// entry it files. The observation hands the pass the line.
 const backlogEntryMarker = "Karakuri-Backlog-Entry:"
 
 func backlogEntryLine(kind string, evidence time.Time) string {
@@ -89,64 +93,129 @@ func backlogEntryLine(kind string, evidence time.Time) string {
 
 // NewHandedBlockersEnvironment observes the handovers on the reconcile states
 // read returns, and reads from vc which of them the backlog stream already
-// filed.
-func NewHandedBlockersEnvironment(id environment.EnvironmentID, read func(context.Context) ([]reconcile.State, error), vc versioncontrol.VersionControlAdapter) environment.Environment {
-	return &handedBlockersEnv{id: id, read: read, vc: vc}
+// filed. builtFrom is the commit the running server was built from, "" when
+// unknown.
+func NewHandedBlockersEnvironment(id environment.EnvironmentID, read func(context.Context) ([]reconcile.State, error), vc versioncontrol.VersionControlAdapter, builtFrom string) environment.Environment {
+	return &handedBlockersEnv{id: id, read: read, vc: vc, builtFrom: builtFrom}
+}
+
+// filedEntry is one marker line that names the backlog entry it filed.
+type filedEntry struct {
+	kind, entry string
+	at          time.Time
 }
 
 // backlogFilings reads, from the description of each of the engineering
 // backlog stream's own pull requests, the newest evidence time its marker
-// line covers per kind. A pull request counts when its branch is the stream's
-// and an own author opened it, whether open, merged, or closed unmerged by the
+// line covers per kind, and every line that names an entry. A pull request
+// counts when its branch is the stream's and an own author opened it, whether
+// open, merged, or closed unmerged by the
 // owner (an answer too, until new evidence comes): a stranger's pull request,
 // whatever its branch, never retires a handover. A list the forge cannot read
 // is an error, never "nothing filed".
-func backlogFilings(ctx context.Context, vc versioncontrol.VersionControlAdapter) (map[string]time.Time, error) {
+func backlogFilings(ctx context.Context, vc versioncontrol.VersionControlAdapter) (map[string]time.Time, []filedEntry, error) {
 	if vc == nil || !vc.Active() {
-		return nil, errors.New("no version control adapter is bound to read the backlog pull requests from")
+		return nil, nil, errors.New("no version control adapter is bound to read the backlog pull requests from")
 	}
-	open, err := vc.ListPRs(ctx, "", time.Time{})
-	if err != nil {
-		return nil, fmt.Errorf("open pull requests: %w", err)
-	}
-	merged, err := vc.ListMergedPRs(ctx, "", 0)
-	if err != nil {
-		return nil, fmt.Errorf("merged pull requests: %w", err)
-	}
-	closed, err := vc.ListClosedPRs(ctx, "", 0)
-	if err != nil {
-		return nil, fmt.Errorf("closed pull requests: %w", err)
+	// The whole history: an entry's first filing may be old.
+	var pulls []versioncontrol.PRSummary
+	for _, pattern := range backlogBranches {
+		from, err := vc.ListPRsFrom(ctx, "", strings.TrimSuffix(pattern, "*"))
+		if err != nil {
+			return nil, nil, fmt.Errorf("pull requests: %w", err)
+		}
+		pulls = append(pulls, from...)
 	}
 	filings := map[string]time.Time{}
-	for _, pr := range append(append(open, merged...), closed...) {
+	var entries []filedEntry
+	for _, pr := range pulls {
 		if !pr.OwnAuthor || branchStream(pr.HeadBranch) != engineeringBacklogTemplateID {
 			continue
 		}
 		for _, line := range strings.Split(pr.Body, "\n") {
-			kind, at, ok := parseBacklogEntryLine(strings.TrimSpace(line))
-			if ok && at.After(filings[kind]) {
+			kind, at, entry, ok := parseBacklogEntryLine(strings.TrimSpace(line))
+			if !ok {
+				continue
+			}
+			if at.After(filings[kind]) {
 				filings[kind] = at
+			}
+			if entry != "" {
+				entries = append(entries, filedEntry{kind: kind, entry: entry, at: at})
 			}
 		}
 	}
-	return filings, nil
+	return filings, entries, nil
 }
 
-// parseBacklogEntryLine reads one marker line; any other line is not one.
-func parseBacklogEntryLine(line string) (string, time.Time, bool) {
+// parseBacklogEntryLine reads one marker line; any other line is not one. The
+// entry is "" when the line names none, or names no backlog ID.
+func parseBacklogEntryLine(line string) (kind string, at time.Time, entry string, ok bool) {
 	rest, ok := strings.CutPrefix(line, backlogEntryMarker+" kind=")
 	if !ok {
-		return "", time.Time{}, false
+		return "", time.Time{}, "", false
 	}
 	kind, evidence, ok := strings.Cut(rest, " evidence=")
 	if !ok || kind == "" {
-		return "", time.Time{}, false
+		return "", time.Time{}, "", false
 	}
+	evidence, entry, _ = strings.Cut(evidence, " entry=")
 	at, err := time.Parse(time.RFC3339, evidence)
 	if err != nil {
-		return "", time.Time{}, false
+		return "", time.Time{}, "", false
 	}
-	return kind, at.UTC(), true
+	if !backlogID.MatchString(entry) {
+		entry = ""
+	}
+	return kind, at.UTC(), entry, true
+}
+
+// resolvedHandovers is, per handed-over kind, the evidence time covered by the
+// newest of its backlog entries that are Completed both on main and in the
+// roadmap of the commit the running server was built from. An entry covers only
+// what it was first filed with, the earliest of its marker lines: evidence added
+// to it later, when the blocker came back, is no new fix. So evidence added
+// while the entry was still Planned takes a new filing or a person to resolve.
+// The roadmaps are read only when
+// a handed-over kind has a filing that names an entry. An unknown commit or a
+// roadmap that cannot be read resolves nothing and is an error, with its cause:
+// which of the three readings failed.
+func (e *handedBlockersEnv) resolvedHandovers(ctx context.Context, handed []HandedBlocker, entries []filedEntry) (map[string]time.Time, resolveCause, error) {
+	isHanded := map[string]bool{}
+	for _, h := range handed {
+		isHanded[h.Kind] = true
+	}
+	entries = slices.DeleteFunc(entries, func(f filedEntry) bool { return !isHanded[f.kind] })
+	resolved := map[string]time.Time{}
+	if len(entries) == 0 {
+		return resolved, "", nil
+	}
+	if e.builtFrom == "" {
+		return resolved, causeUnknownCommit, errors.New("the commit the running server was built from is unknown")
+	}
+	onMain, err := readMainRoadmap(e.vc)(ctx)
+	if err != nil {
+		return resolved, causeMainRoadmap, fmt.Errorf("main's roadmap could not be read: %w", err)
+	}
+	inBuild, err := e.vc.FileAt(ctx, "", e.builtFrom, "docs/roadmap.md")
+	if err != nil {
+		return resolved, causeBuildRoadmap, fmt.Errorf("the roadmap at the running commit %s could not be read: %w", e.builtFrom, err)
+	}
+	done, built := completedEntries(onMain), completedEntries(inBuild)
+	type filing struct{ kind, entry string }
+	first := map[filing]time.Time{}
+	for _, f := range entries {
+		key := filing{f.kind, f.entry}
+		if at, ok := first[key]; !ok || f.at.Before(at) {
+			first[key] = f.at
+		}
+	}
+	for key, at := range first {
+		if done[key.entry] && built[key.entry] && at.After(resolved[key.kind]) {
+			resolved[key.kind] = at
+		}
+	}
+	return resolved, "", nil
 }
 
 // readTwinHandovers reads the reconcile states of the twin's standing
@@ -174,10 +243,27 @@ func readTwinHandovers(store storage.StorageAdapter, twinID string) func(context
 	}
 }
 
+// resolveCause is which reading kept a handover from being read as resolved.
+type resolveCause string
+
+const (
+	causeUnknownCommit resolveCause = "unknown commit"
+	causeMainRoadmap   resolveCause = "main's roadmap"
+	causeBuildRoadmap  resolveCause = "the running commit's roadmap"
+)
+
+// loggedResolveErrors holds the causes already logged: an environment is built
+// and sensed over and over, and each cause is worth one line. Keyed on the
+// cause and not the error, whose text may differ on every read.
+var loggedResolveErrors sync.Map
+
 type handedBlockersEnv struct {
 	id   environment.EnvironmentID
 	read func(context.Context) ([]reconcile.State, error)
 	vc   versioncontrol.VersionControlAdapter
+	// builtFrom is the commit the running server was built from, "" when
+	// unknown.
+	builtFrom string
 	// listEvents and getEvent read the audit rows the evidence is taken from,
 	// both nil for an environment that is handed none: it says nothing about
 	// audit rows. They are those two reads and not the store: the store can
@@ -196,11 +282,17 @@ func (e *handedBlockersEnv) Domain() string                { return "software" }
 // lines that tell the backlog pass what to file, and has_work when there is
 // any: a kind with no entry filed, or with evidence newer than its entry. The
 // forge is read only when something is handed over. States or pull requests
-// or audit rows that cannot be read are an error, never "nothing to file". The
-// diagnoses are the deployment's own agents' reasoning, and of the pull
-// requests only a handed kind and a time are kept, so the observation is the
-// operator's unless an audit row it carries may hold outside text (EB-020).
-// The rows stay out of the version, or the stream's own would wake it.
+// or audit rows that cannot be read are an error, never "nothing to file".
+//
+// handovers_resolved says which kinds' entries are Completed on main and in the
+// running build (Phase 40 step 14d); when that cannot be told,
+// handovers_resolved_error says why. Neither moves the version.
+//
+// The diagnoses are the deployment's own agents' reasoning, and of the pull
+// requests only a handed kind, a time and an entry ID are kept, so the
+// observation is the operator's unless an audit row it carries may hold outside
+// text (EB-020). The rows stay out of the version, or the stream's own would
+// wake it.
 func (e *handedBlockersEnv) Observe(ctx context.Context, _ environment.ObservationQuery) (environment.Observation, error) {
 	if e.read == nil {
 		return environment.Observation{}, errors.New("no source for the reconcile states is bound")
@@ -210,8 +302,10 @@ func (e *handedBlockersEnv) Observe(ctx context.Context, _ environment.Observati
 		return environment.Observation{}, fmt.Errorf("the handed-over blockers could not be read: %w", err)
 	}
 	handed := handedBlockers(states)
+	var entries []filedEntry
 	if len(handed) > 0 {
-		filings, err := backlogFilings(ctx, e.vc)
+		var filings map[string]time.Time
+		filings, entries, err = backlogFilings(ctx, e.vc)
 		if err != nil {
 			return environment.Observation{}, fmt.Errorf("the backlog entries filed for the handed-over blockers could not be read: %w", err)
 		}
@@ -244,13 +338,23 @@ func (e *handedBlockersEnv) Observe(ctx context.Context, _ environment.Observati
 	}
 	lines := handedBlockerLines(handed, evidence)
 	sum := sha256.Sum256(raw)
+	state := map[string]any{
+		"handed_blockers":       handed,
+		"handed_blockers_lines": lines,
+		"has_work":              len(lines) > 0,
+	}
+	resolved, cause, err := e.resolvedHandovers(ctx, handed, entries)
+	if err != nil {
+		reason := err.Error()
+		state["handovers_resolved_error"] = reason
+		if _, logged := loggedResolveErrors.LoadOrStore(cause, true); !logged {
+			slog.Warn("no handed-over blocker can be read as resolved", "reason", reason)
+		}
+	}
+	state["handovers_resolved"] = resolved
 	return environment.Observation{
-		EnvID: e.id,
-		State: map[string]any{
-			"handed_blockers":       handed,
-			"handed_blockers_lines": lines,
-			"has_work":              len(lines) > 0,
-		},
+		EnvID:     e.id,
+		State:     state,
 		Trust:     trust,
 		Version:   hex.EncodeToString(sum[:])[:16],
 		Timestamp: time.Now().UTC(),
@@ -343,10 +447,10 @@ func sortedKeys(set map[string]bool) []string {
 }
 
 // handedBlockerLines are what the planner reads: for each kind, file one
-// Engineering Backlog entry, or add to the one already filed, with all the
-// evidence, propose the change to the brief, the template or the code that
-// would stop the blocker, and put the marker line in the pull request's
-// description. Only a kind with no entry, or with evidence newer than its
+// Engineering Backlog entry, or add to the one already filed while main's
+// roadmap does not read it Completed, with all the evidence, propose the change
+// to the brief, the template or the code that would stop the blocker, and put
+// the marker line in the pull request's description. Only a kind with no entry, or with evidence newer than its
 // entry, has a line: a filed kind is the owner's turn.
 func handedBlockerLines(handed []HandedBlocker, evidence map[string]string) []string {
 	lines := make([]string, 0, len(handed))
@@ -356,7 +460,7 @@ func handedBlockerLines(handed []HandedBlocker, evidence map[string]string) []st
 		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "Blocker kind %s, handed over by %s, about %s: file one Engineering Backlog entry for it, "+
-			"or add this evidence to the entry already filed for the kind, and propose the change to the stream brief, the template or the code that removes it.",
+			"or add this evidence to the entry already filed for the kind (file a new one when that entry is Completed in docs/roadmap.md on main), and propose the change to the stream brief, the template or the code that removes it.",
 			h.Kind, strings.Join(h.Streams, ", "), strings.Join(h.Subjects, ", "))
 		if h.Diagnosis != "" {
 			fmt.Fprintf(&b, " Diagnosis: %s.", h.Diagnosis)
@@ -373,9 +477,10 @@ func handedBlockerLines(handed []HandedBlocker, evidence map[string]string) []st
 		}
 		b.WriteString(evidence[h.Kind])
 		if h.FiledThrough != nil {
-			fmt.Fprintf(&b, " The entry filed for it covers the evidence up to %s: add what came since to that entry.", h.FiledThrough.Format(time.RFC3339))
+			fmt.Fprintf(&b, " The entry filed for it covers the evidence up to %s: add what came since to that entry, or file a new one when it is Completed in docs/roadmap.md on main.", h.FiledThrough.Format(time.RFC3339))
 		}
-		fmt.Fprintf(&b, " Put this exact line in the pull request's description: %s", backlogEntryLine(h.Kind, h.EvidenceAt))
+		fmt.Fprintf(&b, " Put this line in the pull request's description, with EB-NNN replaced by the ID of the entry you file or add to: %s entry=EB-NNN",
+			backlogEntryLine(h.Kind, h.EvidenceAt))
 		lines = append(lines, b.String())
 	}
 	return lines

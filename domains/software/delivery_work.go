@@ -43,7 +43,10 @@ type DeliveryWork struct {
 	// ReportOnlyUnknown is those of Unmergeable for which it is not known
 	// whether main fails too, sorted: unknown is not passing.
 	ReportOnlyUnknown []string
-	Reasons           []string
+	// Unchecked is the delivery stream's open pull requests off Unmergeable
+	// that the forge did not call mergeable and green, by branch, sorted.
+	Unchecked []string
+	Reasons   []string
 }
 
 var (
@@ -62,19 +65,40 @@ func plannedItems(roadmap string) []string {
 			items = append(items, "phase "+m[1])
 			continue
 		}
-		if !strings.HasPrefix(line, "|") {
-			continue
-		}
-		cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
-		if len(cells) < 2 {
-			continue
-		}
-		id := strings.TrimSpace(cells[0])
-		if backlogID.MatchString(id) && strings.TrimSpace(cells[len(cells)-1]) == "Planned" {
+		if id, status, ok := backlogRow(line); ok && status == "Planned" {
 			items = append(items, id)
 		}
 	}
 	return items
+}
+
+// backlogRow reads one Engineering Backlog table row's ID and Status; any other
+// line is not one.
+func backlogRow(line string) (id, status string, ok bool) {
+	if !strings.HasPrefix(line, "|") {
+		return "", "", false
+	}
+	cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+	if len(cells) < 2 {
+		return "", "", false
+	}
+	id = strings.TrimSpace(cells[0])
+	return id, strings.TrimSpace(cells[len(cells)-1]), backlogID.MatchString(id)
+}
+
+// completedStatus is a Status cell that says the whole entry is done: the word
+// alone, or followed by a note after punctuation. "Completed in part" is not.
+var completedStatus = regexp.MustCompile(`^Completed *($|[:;.—–])`)
+
+// completedEntries is the Engineering Backlog entries whose Status is Completed.
+func completedEntries(roadmap string) map[string]bool {
+	done := map[string]bool{}
+	for _, line := range strings.Split(roadmap, "\n") {
+		if id, status, ok := backlogRow(line); ok && completedStatus.MatchString(status) {
+			done[id] = true
+		}
+	}
+	return done
 }
 
 // ComputeDeliveryWork reads main's roadmap text, the open pull requests and the
@@ -148,6 +172,13 @@ func ComputeDeliveryWork(roadmap string, roadmapErr error, prs []versioncontrol.
 			}
 		}
 	}
+	unchecked, _ := state["unmergeable_prs_unchecked"].([]string)
+	for _, branch := range unchecked {
+		if branchStream(branch) == roadmapDeliveryTemplateID {
+			w.Unchecked = append(w.Unchecked, branch)
+		}
+	}
+	sort.Strings(w.Unchecked)
 	sort.Strings(w.Unmergeable)
 	sort.Strings(w.ReportOnly)
 	sort.Strings(w.ReportOnlyUnknown)
@@ -194,7 +225,7 @@ func (e *deliveryWorkEnv) Observe(ctx context.Context, _ environment.Observation
 	return environment.Observation{
 		EnvID: e.id, State: map[string]any{"has_work": work.HasWork, "reasons": work.Reasons, "unmergeable_prs": work.Unmergeable, "unmergeable_pr_numbers": work.UnmergeablePRs,
 			"unmergeable_report_only": work.ReportOnly, "unmergeable_report_only_checks": work.ReportOnlyChecks,
-			"unmergeable_report_only_unknown": work.ReportOnlyUnknown},
+			"unmergeable_report_only_unknown": work.ReportOnlyUnknown, "unmergeable_unchecked": work.Unchecked},
 		Version: hex.EncodeToString(sum[:])[:16], Timestamp: time.Now().UTC(), Trust: environment.TrustOperator,
 	}, nil
 }

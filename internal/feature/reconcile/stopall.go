@@ -107,7 +107,9 @@ func (s *Service) StopAll(ctx context.Context, principal, reason string, mayStop
 			// Forgotten since the listing: no longer standing.
 			continue
 		}
-		if err == nil && st.Paused {
+		// One stopped on a blocker would start again by itself, so it is
+		// paused like a running one.
+		if err == nil && st.Paused && !stoppedOnBlocker(st) {
 			continue
 		}
 		covered[id] = true

@@ -12,6 +12,7 @@ import (
 	"github.com/bsenel/karakuri/internal/core/objective"
 	"github.com/bsenel/karakuri/internal/platform/storage"
 	"github.com/bsenel/karakuri/internal/platform/tools"
+	"github.com/bsenel/karakuri/internal/version"
 )
 
 type Pack struct {
@@ -179,11 +180,11 @@ func (p *Pack) handedBlockersFactory() environment.Factory {
 				return &blindTenantEnv{id: EnvHandedBlockers, err: err}, nil
 			}
 			if p.store == nil {
-				return NewHandedBlockersEnvironment(EnvHandedBlockers, nil, vc), nil
+				return NewHandedBlockersEnvironment(EnvHandedBlockers, nil, vc, version.Revision()), nil
 			}
 			env := &handedBlockersEnv{
 				id: EnvHandedBlockers, read: readTwinHandovers(p.store, ctx.TwinID), vc: vc,
-				redact: p.redact,
+				builtFrom: version.Revision(), redact: p.redact,
 			}
 			if ctx.TemplateID == engineeringBacklogTemplateID {
 				env.listEvents, env.getEvent = p.store.ListToolEvents, p.store.GetToolEvent

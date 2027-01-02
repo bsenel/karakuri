@@ -136,6 +136,10 @@ type ActionResult struct {
 	// unknown outcome never counts as success.
 	OutcomeUnknown bool
 
+	// HeadMoved is set when a write was refused only because the commit it was
+	// made for is no longer the head of what it writes to (EB-029).
+	HeadMoved bool
+
 	// AgentRuns is one entry for each coding agent run the action started
 	// (Phase 54 step 1b). The environment reports them; the loop records them.
 	AgentRuns []CodingAgentRun

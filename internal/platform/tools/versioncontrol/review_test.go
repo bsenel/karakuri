@@ -233,6 +233,47 @@ func TestReviewedCommitsNon2xxIsAnError(t *testing.T) {
 	}
 }
 
+// EB-029: a pull request with more than one page of reviews still has its
+// newest one read.
+func TestListReviewsReadsEveryPage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n, commit := 100, "old"
+		if r.URL.Query().Get("page") == "2" {
+			n, commit = 1, "newest"
+		}
+		page := make([]map[string]any, n)
+		for i := range page {
+			page[i] = map[string]any{"state": "COMMENTED", "commit_id": commit}
+		}
+		_ = json.NewEncoder(w).Encode(page)
+	}))
+	defer srv.Close()
+	g := NewGitHub("t", "acme/api")
+	g.client = &http.Client{Transport: toServer{srv}}
+
+	got, err := g.ListReviews(context.Background(), "", "9")
+	if err != nil {
+		t.Fatalf("ListReviews: %v", err)
+	}
+	if len(got) != 101 || got[len(got)-1].CommitID != "newest" {
+		t.Errorf("got %d reviews, want 101 ending with the one on page two", len(got))
+	}
+}
+
+// A listing that never ends is an error, not a cut list.
+func TestListReviewsPastTheLimitIsAnError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(make([]map[string]any, 100))
+	}))
+	defer srv.Close()
+	g := NewGitHub("t", "acme/api")
+	g.client = &http.Client{Transport: toServer{srv}}
+
+	if got, err := g.ListReviews(context.Background(), "", "9"); err == nil {
+		t.Errorf("got %d reviews and no error", len(got))
+	}
+}
+
 // AGENTS.md rule 10: an adapter without a backend says so.
 func TestNoOpReviewedCommitsIsUnsupported(t *testing.T) {
 	got, err := NewNoOp().ReviewedCommits(context.Background(), "acme/api", "1")

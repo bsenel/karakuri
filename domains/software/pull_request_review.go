@@ -20,6 +20,9 @@ import (
 const (
 	pullRequestReviewTemplateID = "software.objective.pull_request_review"
 	pullRequestReviewAgentID    = "software.agent.pr_reviewer"
+	// reviewsPerPass is how many reviews one pass may post before what still
+	// waits is the next pass's work and not a failure (EB-029).
+	reviewsPerPass = 3
 )
 
 // reviewShellCommands are the only commands the reviewer's shell may run:
@@ -119,6 +122,11 @@ func pullRequestReviewTemplate() objective.Template {
 		},
 		Constraints:  []objective.Constraint{noMerge, unreviewed, reviewLimitsConstraint()},
 		ActionLimits: reviewActionLimits(),
+		PassAllowance: &objective.PassAllowance{
+			Verifier:     CapPRsReviewed,
+			Capabilities: []capability.CapabilityID{CapJudgeDiff, CapPostReview},
+			Limit:        reviewsPerPass,
+		},
 	}
 }
 

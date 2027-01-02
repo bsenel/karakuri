@@ -366,7 +366,9 @@ func (s *Service) reconcileNow(
 	}
 
 	releaseFromMain(st, fp)
-	brief := unblockBrief(st.Blockers, tmpl, fp.ReportOnly)
+	s.takeUpResolved(ctx, st, obj, fp)
+	limit, window := blockerLimits(tmpl)
+	brief := unblockBrief(st.Blockers, tmpl, fp.ReportOnly, limit)
 	if brief != nil {
 		brief.Recalled = s.recalledRemedies(ctx, def.ID, brief.Kind)
 		// An unmergeable_pr blocker's subject is the ref; the pass posts
@@ -461,6 +463,10 @@ func (s *Service) reconcileNow(
 		// outside them (Phase 40 step 7). That is the bounds working, not
 		// the stream failing, so it is named and not filed as an error.
 		outcome.Ending = string(coreloop.RunRefusedByBounds)
+	case s.spentPassAllowance(ctx, tmpl, outcome, final):
+		// Items still wait only because one pass may not reach them all
+		// (EB-029): named, so the breaker does not count it.
+		outcome.Ending = endingPassAllowanceSpent
 	case inconclusivePass(final):
 		// Checked before failure: the loop ends failed when it cannot
 		// complete, and one that could not settle a required criterion has not
@@ -483,7 +489,6 @@ func (s *Service) reconcileNow(
 	answered := fp
 	answered.Unmergeable = s.answeredRefs(ctx, obj, fp.Unmergeable)
 	cleared := s.noteBlockers(st, outcome, final, &answered)
-	limit, window := blockerLimits(tmpl)
 	handed := noteRecurrence(st, cleared, window, outcome.EndedAt)
 	if attempted := s.noteAttempt(ctx, st, outcome, final, brief); attempted != nil {
 		b := *attempted
@@ -508,6 +513,9 @@ func (s *Service) reconcileNow(
 	}
 	if !escalated && outcome.Deferred == "" && !st.Paused {
 		s.stopOnSetAside(ctx, st, obj, tmpl, answered, outcome.EndedAt)
+	}
+	if !escalated && outcome.Deferred == "" && !st.Paused {
+		s.stopOnSpent(ctx, st, obj, tmpl, answered, outcome.EndedAt)
 	}
 	s.keepConfirmedRemedy(ctx, st, def.ID, brief, final.Remedy)
 	err = s.finish(ctx, st, obj, cadence, outcome, &fp)
@@ -625,6 +633,7 @@ func (s *Service) finishStopped(
 	outcome.EndedAt = s.now()
 	st.Paused = true
 	st.PausedReason = reason
+	dropStoppedMarks(st)
 	// The pause stored these before it cancelled the pass; this copy of the
 	// state predates them.
 	pausedAt := s.now()
@@ -949,6 +958,11 @@ func (s *Service) finish(
 		st.LastTrigger = outcome.Trigger
 	}
 
+	// A pass that a bounds violation or a person stopped keeps the phase that
+	// paused it, whatever the pass itself ended with.
+	phase := st.Phase
+	spent := outcome.Ending == endingPassAllowanceSpent
+
 	switch {
 	// Failure is tested before the sense-only case, and the order matters: a
 	// loop that could not be *started* never gets a loop ID, so asking "was
@@ -995,6 +1009,15 @@ func (s *Service) finish(
 		st.LastError = ""
 		st.LastReconciledAt = &now
 
+	case spent:
+		// Progress (EB-029): the failures and flat scores before it are no
+		// longer in a row. It met nothing, so it is no clean run.
+		st.ConsecutiveFailures = 0
+		st.ScoreStreak = 0
+		st.LastError = ""
+		st.LastReconciledAt = &now
+		st.Phase = reconcile.PhaseIdle
+
 	case outcome.Ending != "":
 		// A loop its bounds refused (Phase 40 step 7) ended by name: the
 		// breaker does not count it, and it is not a clean run either, so
@@ -1039,7 +1062,9 @@ func (s *Service) finish(
 			st.LastConvergedAt = &now
 			st.ScoreStreak = 0
 			s.applyCleanRun(ctx, st, obj, decl, outcome.LoopID, outcome.ReadThirdParty)
-			_ = s.store.UpdateObjectiveStatus(ctx, obj.ID, objective.StatusConverged)
+			if !st.Paused {
+				_ = s.store.UpdateObjectiveStatus(ctx, obj.ID, objective.StatusConverged)
+			}
 			s.publish(ctx, event.TypeConverged, obj, map[string]any{
 				"criteria_met": outcome.CriteriaMet,
 				"fingerprint":  st.Converged.SHA,
@@ -1049,6 +1074,10 @@ func (s *Service) finish(
 		} else {
 			st.ScoreStreak = 0
 		}
+	}
+
+	if st.Paused {
+		st.Phase = phase
 	}
 
 	if err := s.store.SaveReconcileOutcome(ctx, outcome); err != nil {
@@ -1078,6 +1107,11 @@ func (s *Service) finish(
 		retryAt = outcome.DeferredUntil
 	}
 	s.reschedule(st, cadence, retryAt)
+	// What the pass never reached is waiting now (EB-029). The next pass still
+	// meets the floor, the quiet hours, the budget and the quota hold.
+	if spent && !st.Paused {
+		st.NextReconcileAt, st.NextDueAt = &now, &now
+	}
 	// A pass the quota held is next reconciled at the reset, not at the
 	// cadence's slot that reschedule just computed, and is due then even when
 	// that slot is later. With no time from the provider there is none to set.
@@ -1132,6 +1166,7 @@ func (s *Service) trip(ctx context.Context, st *reconcile.State, obj objective.O
 	pausedAt := s.now()
 	st.Paused = true
 	st.PausedReason = summary
+	dropStoppedMarks(st)
 	st.PausedBy, st.PausedAt = "", &pausedAt
 	st.Phase = reconcile.PhasePaused
 	st.NextDueAt = nil
@@ -1160,6 +1195,7 @@ func (s *Service) block(ctx context.Context, st *reconcile.State, obj objective.
 	if st.PausedReason == "" {
 		st.PausedReason = "an action went outside its declared bounds"
 	}
+	dropStoppedMarks(st)
 	st.PausedBy, st.PausedAt = "", &pausedAt
 	st.Phase = reconcile.PhasePaused
 	st.NextDueAt = nil

@@ -125,6 +125,9 @@ type ToolEvent struct {
 	// OutcomeUnknown is set when the call was cut and its write may or may not
 	// have happened (Phase 55).
 	OutcomeUnknown bool `json:"outcome_unknown,omitempty"`
+	// HeadMoved is set when the call was refused only because the head it was
+	// made for had moved (EB-029).
+	HeadMoved bool `json:"head_moved,omitempty"`
 	// What produced the decision this row records (Phase 31). Provider and
 	// Model are those of the call that drafted the plan, both empty when no
 	// model did; TemplateID is the template the objective was created from;
@@ -188,6 +191,12 @@ const (
 	// spent being set aside so that its stream goes on with other work. The
 	// payload names the kind, subject, attempts and diagnosis.
 	ToolEventSetAside = "set_aside"
+	// ToolEventTakenUp (Phase 40 step 14d) records a set-aside blocker being
+	// taken up again, or a stream stopped on a blocker being started again. The
+	// payload names the kind, subject and cause: "resolved" when what was filed
+	// for its kind is resolved, "ref_unlisted" when a stopped stream's ref is no
+	// longer listed as unmergeable.
+	ToolEventTakenUp = "taken_up"
 	// ToolEventBaseline (Phase 41 step 7) records an at_start baseline being
 	// measured once and frozen, or that measurement being inconclusive. One row
 	// per criterion for the life of the objective, because a baseline that
@@ -250,6 +259,11 @@ type ToolEventFilter struct {
 	// a filter that widens to everything when its input is empty is exactly
 	// how a listing leaks across tenants.
 	ObjectiveIDs []string
+
+	// Capabilities narrows to a set of capability IDs. Nil means unfiltered,
+	// non-nil and empty matches nothing, as ObjectiveIDs does.
+	Capabilities  []string
+	SucceededOnly bool // only rows of a successful action; false = ignore
 
 	AgentID         string
 	Kind            string
@@ -404,6 +418,14 @@ type StorageAdapter interface {
 	// holder has its lease, so a pause that landed meanwhile is kept. It
 	// reports whether a row was written.
 	PostponeReconcileState(ctx context.Context, objectiveID objective.ObjectiveID, holder string, now, until time.Time, reconcileAt *time.Time) (bool, error)
+
+	// UpdateStoppedReconcileState writes what a look at a stream paused on a
+	// blocker changes: the pause, the phase, the due times, the blockers, the
+	// handovers and the last run. It writes only while the row is still paused
+	// by no person with the blockers as read, and no other holder has its
+	// lease, so a pause that landed meanwhile is kept. It reports whether a
+	// row was written.
+	UpdateStoppedReconcileState(ctx context.Context, read []reconcile.Blocker, next reconcile.State, holder string, now time.Time) (bool, error)
 
 	// ClaimReconcileState takes the lease on one objective, returning false
 	// when somebody else holds a live one.

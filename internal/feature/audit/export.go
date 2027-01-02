@@ -133,6 +133,7 @@ type ExportRow struct {
 	Approver          string          `json:"approver"`
 	BoundsViolation   bool            `json:"bounds_violation"`
 	OutcomeUnknown    bool            `json:"outcome_unknown"`
+	HeadMoved         bool            `json:"head_moved"`
 	Provider          string          `json:"provider"`
 	Model             string          `json:"model"`
 	AnsweredModel     string          `json:"answered_model"`
@@ -416,6 +417,7 @@ func exportRow(ev storage.ToolEvent) ExportRow {
 		Confidence: ev.Confidence, EscalationReason: ev.EscalationReason, Approver: ev.Approver,
 		BoundsViolation: ev.BoundsViolation, Provider: ev.Provider, Model: ev.Model,
 		OutcomeUnknown: ev.OutcomeUnknown,
+		HeadMoved:      ev.HeadMoved,
 		AnsweredModel:  ev.AnsweredModel,
 		TemplateID:     ev.TemplateID, AutonomyRung: ev.AutonomyRung,
 		Payload: canonicalJSON(ev.PayloadJSON),

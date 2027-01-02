@@ -79,8 +79,9 @@ func (g *GitHub) ListPRs(ctx context.Context, repo string, since time.Time) ([]P
 	if repo == "" {
 		return nil, fmt.Errorf("github: no repo configured")
 	}
-	var raw []ghPull
-	if err := g.do(ctx, "GET", fmt.Sprintf("/repos/%s/pulls?state=open&per_page=50", repo), nil, &raw); err != nil {
+	// Every page: a pull request past the first one must not read as gone.
+	raw, err := g.allPulls(ctx, repo, "open")
+	if err != nil {
 		return nil, err
 	}
 	out := make([]PRSummary, 0, len(raw))
@@ -91,6 +92,49 @@ func (g *GitHub) ListPRs(ctx context.Context, repo string, since time.Time) ([]P
 		out = append(out, g.summary(ctx, repo, r))
 	}
 	return out, nil
+}
+
+// ListPRsFrom reads the whole history, every page, and no check run: one
+// request per pull request ever opened would be too many.
+func (g *GitHub) ListPRsFrom(ctx context.Context, repo, branchPrefix string) ([]PRSummary, error) {
+	if repo == "" {
+		repo = g.repo
+	}
+	if repo == "" {
+		return nil, fmt.Errorf("github: no repo configured")
+	}
+	raw, err := g.allPulls(ctx, repo, "all")
+	if err != nil {
+		return nil, fmt.Errorf("github: pull requests from %s: %w", branchPrefix, err)
+	}
+	var out []PRSummary
+	for _, r := range raw {
+		if strings.HasPrefix(r.Head.Ref, branchPrefix) {
+			out = append(out, g.listed(r))
+		}
+	}
+	return out, nil
+}
+
+// pullsMaxPages bounds a read of the pull requests, a hundred a page.
+const pullsMaxPages = 100
+
+// allPulls reads every page of the pull requests in state, newest first. They
+// are sorted by creation, so a comment moves none between pages.
+func (g *GitHub) allPulls(ctx context.Context, repo, state string) ([]ghPull, error) {
+	var out []ghPull
+	for page := 1; page <= pullsMaxPages; page++ {
+		var raw []ghPull
+		path := fmt.Sprintf("/repos/%s/pulls?state=%s&sort=created&direction=desc&per_page=100&page=%d", repo, state, page)
+		if err := g.do(ctx, "GET", path, nil, &raw); err != nil {
+			return nil, err
+		}
+		out = append(out, raw...)
+		if len(raw) < 100 {
+			return out, nil
+		}
+	}
+	return nil, fmt.Errorf("github: more than %d pages of %s pull requests", pullsMaxPages, state)
 }
 
 // ghPull is a pull request as GitHub's pulls endpoint lists it.
@@ -131,7 +175,14 @@ func (r ghPull) fromFork() bool {
 // summary maps one listed pull request to a PRSummary, with the combined
 // check state of its head.
 func (g *GitHub) summary(ctx context.Context, repo string, r ghPull) PRSummary {
-	s := PRSummary{
+	s := g.listed(r)
+	s.CheckState, s.FailingChecks = g.checkState(ctx, repo, r.Head.SHA)
+	return s
+}
+
+// listed is what the list itself says of a pull request: no check state.
+func (g *GitHub) listed(r ghPull) PRSummary {
+	return PRSummary{
 		ID: fmt.Sprintf("%d", r.Number), Title: r.Title, URL: r.HTMLURL,
 		Number: r.Number, NodeID: r.NodeID, Body: r.Body, Draft: r.Draft,
 		BaseBranch: r.Base.Ref,
@@ -140,8 +191,6 @@ func (g *GitHub) summary(ctx context.Context, repo string, r ghPull) PRSummary {
 		HeadBranch: r.Head.Ref, HeadSHA: r.Head.SHA, FromFork: r.fromFork(),
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
-	s.CheckState, s.FailingChecks = g.checkState(ctx, repo, r.Head.SHA)
-	return s
 }
 
 // checkState reads the combined CI verdict for one commit.
@@ -437,11 +486,15 @@ func (g *GitHub) ReviewedCommits(ctx context.Context, repo, prID string) ([]stri
 	return out, nil
 }
 
+// reviewsMaxPages bounds the reading of one pull request's reviews, a hundred a
+// page.
+const reviewsMaxPages = 30
+
 // ListReviews lists every review on a pull request, oldest first as GitHub
-// lists them, with its state and the commit it was left at. One page of up to
-// 100 reviews is read; a pull request with more has its newest reviews cut, so
-// a caller reading the latest one sees an older one. A non-2xx answer is an
-// error, since unreadable reviews are not "no reviews".
+// lists them, with its state and the commit it was left at, every page. A list
+// that does not end within reviewsMaxPages is an error, never a cut one: the
+// newest reviews are the last. A non-2xx answer is an error too, since
+// unreadable reviews are not "no reviews".
 func (g *GitHub) ListReviews(ctx context.Context, repo, prID string) ([]Review, error) {
 	if repo == "" {
 		repo = g.repo
@@ -449,19 +502,24 @@ func (g *GitHub) ListReviews(ctx context.Context, repo, prID string) ([]Review, 
 	if repo == "" {
 		return nil, fmt.Errorf("github: no repo configured")
 	}
-	var raw []struct {
-		State    string `json:"state"`
-		CommitID string `json:"commit_id"`
+	out := []Review{}
+	for page := 1; page <= reviewsMaxPages; page++ {
+		var raw []struct {
+			State    string `json:"state"`
+			CommitID string `json:"commit_id"`
+		}
+		path := fmt.Sprintf("/repos/%s/pulls/%s/reviews?per_page=100&page=%d", repo, url.PathEscape(prID), page)
+		if err := g.do(ctx, "GET", path, nil, &raw); err != nil {
+			return nil, fmt.Errorf("github: list reviews: %w", err)
+		}
+		for _, r := range raw {
+			out = append(out, Review{State: strings.ToLower(r.State), CommitID: r.CommitID})
+		}
+		if len(raw) < 100 {
+			return out, nil
+		}
 	}
-	path := fmt.Sprintf("/repos/%s/pulls/%s/reviews?per_page=100", repo, url.PathEscape(prID))
-	if err := g.do(ctx, "GET", path, nil, &raw); err != nil {
-		return nil, fmt.Errorf("github: list reviews: %w", err)
-	}
-	out := make([]Review, 0, len(raw))
-	for _, r := range raw {
-		out = append(out, Review{State: strings.ToLower(r.State), CommitID: r.CommitID})
-	}
-	return out, nil
+	return nil, fmt.Errorf("github: list reviews: pull request %s has more reviews than %d pages hold", prID, reviewsMaxPages)
 }
 
 // CompareCommits reads the commits on head since base over one compare call,

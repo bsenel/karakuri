@@ -28,6 +28,10 @@ func (emptyForge) ListPRs(context.Context, string, time.Time) ([]versioncontrol.
 	return nil, nil
 }
 
+func (emptyForge) ListPRsFrom(context.Context, string, string) ([]versioncontrol.PRSummary, error) {
+	return nil, nil
+}
+
 func (emptyForge) ListMergedPRs(context.Context, string, int) ([]versioncontrol.PRSummary, error) {
 	return nil, nil
 }

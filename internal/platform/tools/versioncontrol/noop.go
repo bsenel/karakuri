@@ -28,6 +28,10 @@ func (n *NoOp) GetCommits(_ context.Context, _ string, _ time.Time) ([]Commit, e
 	return nil, nil
 }
 
+func (n *NoOp) ListPRsFrom(_ context.Context, _, _ string) ([]PRSummary, error) {
+	return nil, fmt.Errorf("noop: pull requests from a branch: %w", ErrUnsupported)
+}
+
 func (n *NoOp) ListChecks(_ context.Context, _, _ string) ([]CheckRun, error) {
 	return nil, fmt.Errorf("noop: checks: %w", ErrUnsupported)
 }
