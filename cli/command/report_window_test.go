@@ -39,4 +39,17 @@ func TestReportRefusesABadWindowBeforeAnyRequest(t *testing.T) {
 	if srv.requests != 1 {
 		t.Errorf("empty --window sent %d requests, want 1", srv.requests)
 	}
+
+	// preview and oversight read a fixed window, so an empty one is refused.
+	for _, base := range [][]string{preview, oversight} {
+		srv, apiURL := startLoopStopServer(t, http.StatusOK, `{}`)
+		args := append([]string{"--api-url", apiURL}, base...)
+		_, _, err := runKrkSplit(append(args, "--window", "")...)
+		if err == nil || !strings.Contains(err.Error(), `--window "" is not a duration`) {
+			t.Errorf("%s empty --window: error %v", base[1], err)
+		}
+		if srv.requests != 0 {
+			t.Errorf("%s empty --window sent %d requests, want none", base[1], srv.requests)
+		}
+	}
 }

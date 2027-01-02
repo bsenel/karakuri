@@ -107,7 +107,7 @@ digest is sent.`,
 			switch channel {
 			case "messaging", "email", "projectmgmt", "versioncontrol":
 			default:
-				return fmt.Errorf("invalid --channel %q: use messaging, email, projectmgmt or versioncontrol, e.g. --channel email", channel)
+				return fmt.Errorf("invalid --channel %q: use messaging or email, e.g. --channel email (projectmgmt and versioncontrol are accepted but do not deliver yet)", channel)
 			}
 			schedules := 0
 			for _, given := range []string{every, cronExpr, dailyAt} {
@@ -158,7 +158,7 @@ digest is sent.`,
 		},
 	}
 	cmd.Flags().StringVar(&twinID, "twin", "", "Twin to report on, by twin ID from 'krk twin list' (required)")
-	cmd.Flags().StringVar(&channel, "channel", "messaging", "Adapter slot: messaging|email|projectmgmt|versioncontrol")
+	cmd.Flags().StringVar(&channel, "channel", "messaging", "Adapter slot: messaging|email|projectmgmt|versioncontrol; projectmgmt and versioncontrol do not deliver yet")
 	cmd.Flags().StringVar(&instance, "instance", "", "Named adapter instance; empty uses the twin's binding")
 	cmd.Flags().StringVar(&target, "target", "", "Where to send it — a channel, an address (required)")
 	cmd.Flags().StringVar(&every, "every", "", "Send on this interval, e.g. 24h (one of three)")
