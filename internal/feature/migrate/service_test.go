@@ -58,3 +58,48 @@ func TestRunCopiesModelCalls(t *testing.T) {
 		t.Errorf("tokens: input %v, output %v; want %d and unknown", r.InputTokens, r.OutputTokens, input)
 	}
 }
+
+// A source that no server opened since model calls were recorded has no table
+// for them; the rest of it still migrates.
+func TestRunAcceptsASourceWithoutModelCalls(t *testing.T) {
+	ctx := context.Background()
+	from := filepath.Join(t.TempDir(), "from.db")
+	to := filepath.Join(t.TempDir(), "to.db")
+
+	src, err := platformdb.Open("sqlite", from)
+	if err != nil {
+		t.Fatalf("open source: %v", err)
+	}
+	if err := platformdb.RunMigrations(src, from); err != nil {
+		t.Fatalf("migrate source: %v", err)
+	}
+	if err := src.Create(&schema.TwinModel{ID: "twin"}).Error; err != nil {
+		t.Fatalf("create twin: %v", err)
+	}
+	if err := src.Create(&schema.ToolEventModel{ID: "event"}).Error; err != nil {
+		t.Fatalf("create tool event: %v", err)
+	}
+	if err := src.Migrator().DropTable(&schema.ModelCallModel{}); err != nil {
+		t.Fatalf("drop model_calls: %v", err)
+	}
+
+	report, err := migrate.Run(ctx, migrate.Plan{FromDriver: "sqlite", FromDSN: from, ToDriver: "sqlite", ToDSN: to})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	dst, err := platformdb.Open("sqlite", to)
+	if err != nil {
+		t.Fatalf("open target: %v", err)
+	}
+	var twins, events int64
+	if err := dst.Model(&schema.TwinModel{}).Count(&twins).Error; err != nil {
+		t.Fatalf("count twins: %v", err)
+	}
+	if err := dst.Model(&schema.ToolEventModel{}).Count(&events).Error; err != nil {
+		t.Fatalf("count tool events: %v", err)
+	}
+	if twins != 1 || events != 1 || report.Tables["twins"] != 1 || report.Tables["tool_events"] != 1 {
+		t.Errorf("copied twins %d, tool events %d, reported %v; want one of each", twins, events, report.Tables)
+	}
+}

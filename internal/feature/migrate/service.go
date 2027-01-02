@@ -79,11 +79,15 @@ func Run(ctx context.Context, p Plan) (Report, error) {
 	if err := copyTable[schema.ToolEventModel](ctx, src, dst, p.BatchSize, "tool_events", report.Tables); err != nil {
 		return report, err
 	}
-	if err := copyTable[schema.ModelCallModel](ctx, src, dst, p.BatchSize, "model_calls", report.Tables); err != nil {
-		return report, err
-	}
-	if err := advanceModelCallIDs(ctx, dst); err != nil {
-		return report, err
+	// A source that no server opened since model calls were recorded has no
+	// such table, and so nothing to copy.
+	if src.Migrator().HasTable(&schema.ModelCallModel{}) {
+		if err := copyTable[schema.ModelCallModel](ctx, src, dst, p.BatchSize, "model_calls", report.Tables); err != nil {
+			return report, err
+		}
+		if err := advanceModelCallIDs(ctx, dst); err != nil {
+			return report, err
+		}
 	}
 
 	return report, nil
