@@ -2363,6 +2363,24 @@ paths:
         run was given. The bytes of the system prompt the CLI adds are not
         known, so they are not in system_bytes. A run the gateway times out on
         leaves no record, so the coding agent's share can read too low.
+
+        idle_share is given per token type. Its numerator is the calls of loops
+        whose pass ended with no action and nothing filed: no plan of the loop
+        reached an action and no pass of it escalated or raised a checkpoint.
+        Its denominator is all calls summed here, coding agent runs included.
+        A running loop and a one-shot loop are in the denominator only. A pass
+        the bounds refused, or that failed before acting, counts as idle. A
+        blocker hand-over is not read. share is a fraction from 0 to 1, or null
+        with a reason: among others, when the window holds coding agent runs
+        and none of them reported the type. A pruned audit log
+        (audit.retention.days) loses the record of old actions, so a window
+        older than that overstates the share. So does a plan whose audit row
+        failed to be written: its pass looks idle though it acted. Measuring an
+        at_start baseline writes no plan row, so a pass whose only action was
+        that measurement counts as idle. A pass that gave up watching its loop,
+        or whose loop was paused, counts as escalated and so is not idle, which
+        makes the share too low. Coding agent runs of unknown usage are missing
+        from the denominator, which pushes the share up.
       x-karakuri-permission: cost:read
       parameters:
       - name: since
@@ -7317,9 +7335,23 @@ components:
         twin_id:
           type: string
       type: object
+    ModelCallIdleShare:
+      additionalProperties: false
+      properties:
+        cache_read_tokens:
+          $ref: '#/components/schemas/ModelCallTokenShare'
+        cache_write_tokens:
+          $ref: '#/components/schemas/ModelCallTokenShare'
+        input_tokens:
+          $ref: '#/components/schemas/ModelCallTokenShare'
+        output_tokens:
+          $ref: '#/components/schemas/ModelCallTokenShare'
+      type: object
     ModelCallReport:
       additionalProperties: false
       properties:
+        idle_share:
+          $ref: '#/components/schemas/ModelCallIdleShare'
         kinds:
           items:
             $ref: '#/components/schemas/ModelCallSum'
@@ -7348,6 +7380,22 @@ components:
         system_bytes:
           type: integer
         user_bytes:
+          type: integer
+      type: object
+    ModelCallTokenShare:
+      additionalProperties: false
+      properties:
+        idle_tokens:
+          nullable: true
+          type: integer
+        reason:
+          type: string
+        share:
+          nullable: true
+          type: number
+        unknown_calls:
+          type: integer
+        unknown_coding_agent_runs:
           type: integer
       type: object
     ModelCallTokenSum:
