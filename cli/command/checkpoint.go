@@ -82,6 +82,9 @@ const decisionHelp = `Decisions:
   reject   the loop ends without running the plan
   modify   the plan is revised with your changes; if it escalates again,
            anything but approve ends the loop
+  already_delivered
+           the work is done already: the loop ends as done, without running
+           the plan; only where the checkpoint's options list it
 A checkpoint for a spent LLM budget offers only approve (one more
 iteration) and reject (stop).`
 
