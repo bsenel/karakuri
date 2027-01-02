@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	coreagent "github.com/bsenel/karakuri/internal/core/agent"
 	"github.com/bsenel/karakuri/internal/core/checkpoint"
 	"github.com/bsenel/karakuri/internal/core/container"
 	"github.com/bsenel/karakuri/internal/core/digest"
@@ -299,6 +300,11 @@ type Worktree struct {
 
 // StorageAdapter is the single database abstraction for all Karakuri persistence.
 type StorageAdapter interface {
+	// Model calls (Phase 54 step 1a)
+	RecordModelCall(ctx context.Context, record coreagent.ModelCallRecord) error
+	// SumModelCalls returns one row per kind, sorted by kind.
+	SumModelCalls(ctx context.Context, filter coreagent.ModelCallFilter) ([]coreagent.ModelCallSum, error)
+
 	// Blobs (VFS)
 	SaveBlob(ctx context.Context, sha string, content []byte, meta vfs.BlobMetadata) error
 	GetBlob(ctx context.Context, sha string) ([]byte, vfs.BlobMetadata, error)

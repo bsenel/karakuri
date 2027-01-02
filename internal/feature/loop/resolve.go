@@ -40,21 +40,35 @@ func FindTemplate(domReg *domain.Registry, id string) (objective.Template, bool)
 //
 // An objective's constraints are copied from its template only at creation,
 // while the template's action limits are read at run time (FindTemplate in the
-// supervisor), so an objective created before its template gained a constraint
-// is held to limits its planner would otherwise never be told about. The
-// result is a copy with a new Constraints slice, so appending never writes
-// into the caller's backing array; it is shown to the agent, never saved.
+// supervisor), so a template that gains or rewords a rule would leave a running
+// objective planning under rules other than those it is held to. A constraint
+// marked FromTemplate is such a copy and is shown as the template now declares
+// it, in the same position. The mark is what tells a copy from the objective's
+// own text under the same ID, which is kept; so is a copy whose ID the
+// template no longer declares.
+//
+// The mark is cleared on everything shown. The result is a copy with its own
+// Constraints slice, so nothing is written into the caller's backing array; it
+// is shown to the agent, never saved.
 func withTemplateConstraints(domReg *domain.Registry, obj objective.Objective) objective.Objective {
 	tmpl, ok := FindTemplate(domReg, obj.TemplateID)
 	if !ok {
 		return obj
 	}
+	current := make(map[string]objective.Constraint, len(tmpl.Constraints))
+	for _, c := range tmpl.Constraints {
+		current[c.ID] = c
+	}
 	held := make(map[string]bool, len(obj.Constraints))
+	constraints := make([]objective.Constraint, 0, len(obj.Constraints)+len(tmpl.Constraints))
 	for _, c := range obj.Constraints {
 		held[c.ID] = true
+		if declared, ok := current[c.ID]; ok && c.FromTemplate {
+			c = declared
+		}
+		c.FromTemplate = false
+		constraints = append(constraints, c)
 	}
-	constraints := make([]objective.Constraint, 0, len(obj.Constraints)+len(tmpl.Constraints))
-	constraints = append(constraints, obj.Constraints...)
 	for _, c := range tmpl.Constraints {
 		if held[c.ID] {
 			continue
@@ -182,6 +196,7 @@ func BuildEnvironments(
 		TenantID:        tenant,
 		TwinID:          obj.TwinID,
 		AdapterBindings: adapterBindings,
+		TemplateID:      obj.TemplateID,
 		// Nil unless bootstrap wired it, which is the ordinary case for every
 		// pack except karakuri's.
 		Telemetry: envReg.Telemetry(),

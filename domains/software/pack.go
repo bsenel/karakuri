@@ -165,6 +165,10 @@ func (p *Pack) EnvironmentFactories() []environment.Factory {
 // store's reconcile states of the twin it is built for, and to the twin's
 // forge, where the backlog stream's pull requests say which kinds are filed.
 // Without a store it is blind: an error, never "nothing handed over".
+//
+// Only the backlog stream's objective is given the audit reads: a row may make
+// the observation third party, which sends every plan with actions to a person,
+// and no other stream files the entry the rows are evidence for (EB-020).
 func (p *Pack) handedBlockersFactory() environment.Factory {
 	return environment.Factory{
 		EnvID:       EnvHandedBlockers,
@@ -178,7 +182,14 @@ func (p *Pack) handedBlockersFactory() environment.Factory {
 			if p.store == nil {
 				return NewHandedBlockersEnvironment(EnvHandedBlockers, nil, vc, version.Revision()), nil
 			}
-			return NewHandedBlockersEnvironment(EnvHandedBlockers, readTwinHandovers(p.store, ctx.TwinID), vc, version.Revision()), nil
+			env := &handedBlockersEnv{
+				id: EnvHandedBlockers, read: readTwinHandovers(p.store, ctx.TwinID), vc: vc,
+				builtFrom: version.Revision(), redact: p.redact,
+			}
+			if ctx.TemplateID == engineeringBacklogTemplateID {
+				env.listEvents, env.getEvent = p.store.ListToolEvents, p.store.GetToolEvent
+			}
+			return env, nil
 		},
 	}
 }
