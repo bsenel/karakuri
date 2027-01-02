@@ -25,7 +25,7 @@ const endingPassAllowanceSpent = "pass_allowance_spent"
 // The declared verifier's criterion is the only required one not met, and the
 // pass's audit rows hold at least one successful action of the listed
 // capabilities, none that failed except for a moved head, and, with the moved
-// ones, as many as the allowance admits: what waits is what it never reached,
+// ones, as many distinct items as the allowance admits: what waits is what it never reached,
 // a new head included. At least one of the successes must also be new to the
 // stream (movedQueue). When the verifier never ran, it also takes a moved head
 // as proof that something waits, and no other unsuccessful action of any
@@ -71,7 +71,23 @@ func (s *Service) spentPassAllowance(ctx context.Context, tmpl objective.Templat
 	if neverRan && (moved == 0 || otherFailed) {
 		return false
 	}
-	return len(done) > 0 && len(done)+moved >= a.Limit && s.movedQueue(ctx, outcome, a.Capabilities, done)
+	return len(done) > 0 && distinctItems(done)+moved >= a.Limit && s.movedQueue(ctx, outcome, a.Capabilities, done)
+}
+
+// distinctItems counts what done acted on, so one item acted on several times at
+// one commit uses the allowance once. A row that names nothing cannot be told
+// apart and counts as its own.
+func distinctItems(done []string) int {
+	unnamed := 0
+	named := map[string]bool{}
+	for _, on := range done {
+		if on == "" {
+			unnamed++
+			continue
+		}
+		named[on] = true
+	}
+	return unnamed + len(named)
 }
 
 // movedQueue reports whether any of done, what a pass's successful actions
@@ -81,9 +97,14 @@ func (s *Service) spentPassAllowance(ctx context.Context, tmpl objective.Templat
 // nothing cannot be told apart and counts as new. Rows that cannot be read
 // prove nothing.
 func (s *Service) movedQueue(ctx context.Context, outcome reconcile.Outcome, listed []capability.CapabilityID, done []string) bool {
+	capabilities := make([]string, len(listed))
+	for i, id := range listed {
+		capabilities[i] = string(id)
+	}
 	before := outcome.StartedAt
 	earlier, err := s.store.ListToolEvents(ctx, storage.ToolEventFilter{
 		ObjectiveID: string(outcome.ObjectiveID), CreatedAtBefore: &before,
+		Capabilities: capabilities, SucceededOnly: true,
 	})
 	if err != nil {
 		slog.Warn("reconcile: reading what earlier passes did failed", "objective", outcome.ObjectiveID, "error", err)
@@ -91,9 +112,7 @@ func (s *Service) movedQueue(ctx context.Context, outcome reconcile.Outcome, lis
 	}
 	seen := map[string]bool{}
 	for _, e := range earlier {
-		if e.Success && slices.Contains(listed, capability.CapabilityID(e.Capability)) {
-			seen[actedOn(e)] = true
-		}
+		seen[actedOn(e)] = true
 	}
 	return slices.ContainsFunc(done, func(on string) bool { return on == "" || !seen[on] })
 }

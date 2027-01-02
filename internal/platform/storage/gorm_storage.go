@@ -655,6 +655,15 @@ func whereToolEvents(q *gorm.DB, f ToolEventFilter) (_ *gorm.DB, matchesNothing 
 		}
 		q = q.Where("objective_id IN ?", f.ObjectiveIDs)
 	}
+	if f.Capabilities != nil {
+		if len(f.Capabilities) == 0 {
+			return q, true
+		}
+		q = q.Where("capability IN ?", f.Capabilities)
+	}
+	if f.SucceededOnly {
+		q = q.Where("success = ?", true)
+	}
 	if f.AgentID != "" {
 		q = q.Where("agent_id = ?", f.AgentID)
 	}

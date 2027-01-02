@@ -254,6 +254,11 @@ type ToolEventFilter struct {
 	// how a listing leaks across tenants.
 	ObjectiveIDs []string
 
+	// Capabilities narrows to a set of capability IDs. Nil means unfiltered,
+	// non-nil and empty matches nothing, as ObjectiveIDs does.
+	Capabilities  []string
+	SucceededOnly bool // only rows of a successful action; false = ignore
+
 	AgentID         string
 	Kind            string
 	Provider        string
