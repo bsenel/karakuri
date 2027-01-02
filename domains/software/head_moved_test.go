@@ -67,10 +67,23 @@ func TestJudgeDiffSaysNoMovedHeadForAnotherRefusal(t *testing.T) {
 	})
 }
 
+// staleHead is a full commit SHA that no test pull request heads.
+const staleHead = "0123456789abcdef0123456789abcdef01234567"
+
 func TestPostReviewSaysTheHeadMoved(t *testing.T) {
 	forge := &fakeForge{prs: []versioncontrol.PRSummary{draftPR("body")}}
-	res := actPostReview(t, forge, map[string]any{"branch": streamBranch, "body": reviewBody, "head_sha": "0ld5ha"})
+	res := actPostReview(t, forge, map[string]any{"branch": streamBranch, "body": reviewBody, "head_sha": staleHead})
 	wantHeadMoved(t, res, true)
+}
+
+// Only a full commit SHA names a head that can have moved: a shortened or
+// mistyped one is a plan's mistake (EB-029).
+func TestPostReviewSaysNoMovedHeadForAMalformedSHA(t *testing.T) {
+	for _, sha := range []string{"0ld5ha", staleHead[:7], staleHead[:39], staleHead + "0", "g" + staleHead[1:]} {
+		forge := &fakeForge{prs: []versioncontrol.PRSummary{draftPR("body")}}
+		res := actPostReview(t, forge, map[string]any{"branch": streamBranch, "body": reviewBody, "head_sha": sha})
+		wantHeadMoved(t, res, false)
+	}
 }
 
 func TestPostReviewSaysNoMovedHeadForAnotherRefusal(t *testing.T) {

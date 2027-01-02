@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/bsenel/karakuri/internal/core/capability"
@@ -19,6 +20,7 @@ const CapPostReview capability.CapabilityID = "software.act.post_review"
 var (
 	reviewRan    = regexp.MustCompile(`(?i)what was run`)
 	reviewNotRan = regexp.MustCompile(`(?i)what was not run`)
+	commitSHA    = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
 )
 
 // postReview posts params.body, or a body composed from runs in params.workdir,
@@ -93,7 +95,7 @@ func (e *gitEnv) postReview(ctx context.Context, a environment.Action) environme
 // reviewedPR is the open pull request on branch, which headSHA, when given,
 // must be the head of. A refusal that is not empty says why there is none to
 // review, and trust is then the refusal's. moved reports that the only reason
-// is that headSHA is no longer the head (EB-029).
+// is that headSHA, a full commit SHA, is no longer the head (EB-029).
 func (e *gitEnv) reviewedPR(ctx context.Context, repo, branch, headSHA string) (pr versioncontrol.PRSummary, delta map[string]any, trust environment.Trust, refusal string, moved bool) {
 	pr, found, err := e.branchPR(ctx, repo, branch, time.Time{})
 	if err != nil {
@@ -104,8 +106,9 @@ func (e *gitEnv) reviewedPR(ctx context.Context, repo, branch, headSHA string) (
 	}
 	trust = prTrust([]versioncontrol.PRSummary{pr})
 	delta = prRef(pr)
-	moved = headSHA != "" && headSHA != pr.HeadSHA
-	if moved {
+	if headSHA != "" && headSHA != pr.HeadSHA {
+		// A shortened or mistyped SHA never named a head that could move.
+		moved = commitSHA.MatchString(headSHA) && !strings.EqualFold(headSHA, pr.HeadSHA)
 		// The current head is the forge's text, so the result carries its trust.
 		refusal = fmt.Sprintf("the review is for head %s, but pull request %s is now at %s: review the current head",
 			headSHA, pr.ID, pr.HeadSHA)

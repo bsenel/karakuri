@@ -2,11 +2,13 @@ package reconcile
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"slices"
 	"time"
 
 	"github.com/bsenel/karakuri/internal/core/capability"
+	"github.com/bsenel/karakuri/internal/core/environment"
 	coreloop "github.com/bsenel/karakuri/internal/core/loop"
 	"github.com/bsenel/karakuri/internal/core/objective"
 	"github.com/bsenel/karakuri/internal/core/reconcile"
@@ -24,7 +26,8 @@ const endingPassAllowanceSpent = "pass_allowance_spent"
 // pass's audit rows hold at least one successful action of the listed
 // capabilities, none that failed except for a moved head, and, with the moved
 // ones, as many as the allowance admits: what waits is what it never reached,
-// a new head included. When the verifier never ran, it also takes a moved head
+// a new head included. At least one of the successes must also be new to the
+// stream (movedQueue). When the verifier never ran, it also takes a moved head
 // as proof that something waits, and no other unsuccessful action of any
 // capability. Audit rows that cannot be read prove nothing, and the pass counts
 // as any other.
@@ -46,7 +49,8 @@ func (s *Service) spentPassAllowance(ctx context.Context, tmpl objective.Templat
 		slog.Warn("reconcile: reading what a pass did failed", "objective", outcome.ObjectiveID, "error", err)
 		return false
 	}
-	done, moved, otherFailed := 0, 0, false
+	var done []string
+	moved, otherFailed := 0, false
 	for _, e := range events {
 		if e.Kind != storage.ToolEventExecute && e.Kind != storage.ToolEventRefusal {
 			continue
@@ -54,7 +58,7 @@ func (s *Service) spentPassAllowance(ctx context.Context, tmpl objective.Templat
 		listed := slices.Contains(a.Capabilities, capability.CapabilityID(e.Capability))
 		switch {
 		case listed && e.Success:
-			done++
+			done = append(done, actedOn(e))
 		case listed && e.HeadMoved:
 			moved++
 		case listed:
@@ -67,7 +71,49 @@ func (s *Service) spentPassAllowance(ctx context.Context, tmpl objective.Templat
 	if neverRan && (moved == 0 || otherFailed) {
 		return false
 	}
-	return done > 0 && done+moved >= a.Limit
+	return len(done) > 0 && len(done)+moved >= a.Limit && s.movedQueue(ctx, outcome, a.Capabilities, done)
+}
+
+// movedQueue reports whether any of done, what a pass's successful actions
+// acted on, was not acted on by an earlier successful one of the stream. An
+// action that succeeds and leaves its item waiting would otherwise read as a
+// full pass every time, and nothing would stop the stream. A row that names
+// nothing cannot be told apart and counts as new. Rows that cannot be read
+// prove nothing.
+func (s *Service) movedQueue(ctx context.Context, outcome reconcile.Outcome, listed []capability.CapabilityID, done []string) bool {
+	before := outcome.StartedAt
+	earlier, err := s.store.ListToolEvents(ctx, storage.ToolEventFilter{
+		ObjectiveID: string(outcome.ObjectiveID), CreatedAtBefore: &before,
+	})
+	if err != nil {
+		slog.Warn("reconcile: reading what earlier passes did failed", "objective", outcome.ObjectiveID, "error", err)
+		return false
+	}
+	seen := map[string]bool{}
+	for _, e := range earlier {
+		if e.Success && slices.Contains(listed, capability.CapabilityID(e.Capability)) {
+			seen[actedOn(e)] = true
+		}
+	}
+	return slices.ContainsFunc(done, func(on string) bool { return on == "" || !seen[on] })
+}
+
+// actedOn is what the action of an audit row acted on: the state delta of its
+// result, which names the item and the commit it was at, so a new commit on an
+// item is a new thing to act on. Empty when the row holds none.
+func actedOn(e storage.ToolEvent) string {
+	var p struct {
+		Result environment.ActionResult `json:"result"`
+	}
+	if json.Unmarshal([]byte(e.PayloadJSON), &p) != nil || len(p.Result.StateDelta) == 0 {
+		return ""
+	}
+	// Map keys are encoded sorted, so equal deltas give equal text.
+	raw, err := json.Marshal(p.Result.StateDelta)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
 }
 
 // onlyWaitingOn reports whether verifier's criterion is not met, or was never

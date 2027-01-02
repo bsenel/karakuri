@@ -5770,6 +5770,8 @@ components:
                 type: string
               escalation_reason:
                 type: string
+              head_moved:
+                type: boolean
               id:
                 type: string
               kind:
@@ -5853,6 +5855,8 @@ components:
                     type: string
                   escalation_reason:
                     type: string
+                  head_moved:
+                    type: boolean
                   id:
                     type: string
                   kind:
@@ -5934,6 +5938,8 @@ components:
                     type: string
                   escalation_reason:
                     type: string
+                  head_moved:
+                    type: boolean
                   id:
                     type: string
                   kind:
@@ -6008,6 +6014,8 @@ components:
                     type: string
                   escalation_reason:
                     type: string
+                  head_moved:
+                    type: boolean
                   id:
                     type: string
                   kind:

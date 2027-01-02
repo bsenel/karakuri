@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -39,9 +40,15 @@ type queue struct {
 	// capabilities; ok never exceeds what waits.
 	ok, failed int
 	// other is a second required criterion, reported not met when set.
-	other string
-	rows  int
-	t     *testing.T
+	other  string
+	rows   int
+	passes int
+	// actedOn names what the i-th successful action of a pass acted on, as
+	// the state delta of its audit row. Nil records none. With stuck set the
+	// pass posts and leaves every item waiting.
+	actedOn func(pass, i int) (item, head string)
+	stuck   bool
+	t       *testing.T
 }
 
 func newQueue(t *testing.T, declared bool, cfg Config) *queue {
@@ -78,15 +85,30 @@ func newQueue(t *testing.T, declared bool, cfg Config) *queue {
 // settles the criterion from what is left.
 func (q *queue) work() {
 	done := min(q.ok, q.waiting)
-	q.waiting -= done
+	if !q.stuck {
+		q.waiting -= done
+	}
+	q.passes++
 	for i := 0; i < done+q.failed; i++ {
 		q.rows++
 		act := queueAct
 		if i%2 == 1 {
 			act = queueActOther
 		}
+		payload := ""
+		if q.actedOn != nil && i < done {
+			item, head := q.actedOn(q.passes, i)
+			raw, err := json.Marshal(map[string]any{"result": environment.ActionResult{
+				Success: true, StateDelta: map[string]any{"item": item, "head": head},
+			}})
+			if err != nil {
+				q.t.Errorf("marshal payload: %v", err)
+			}
+			payload = string(raw)
+		}
 		if err := q.f.store.SaveToolEvent(context.Background(), storage.ToolEvent{
-			ID: fmt.Sprintf("row-%d", q.rows), ObjectiveID: string(q.obj.ID),
+			PayloadJSON: payload,
+			ID:          fmt.Sprintf("row-%d", q.rows), ObjectiveID: string(q.obj.ID),
 			Capability: string(act), Kind: storage.ToolEventExecute,
 			Success: i < done, CreatedAt: q.f.clock,
 		}); err != nil {
@@ -251,6 +273,76 @@ func TestAFullPassIsNoAttemptOnAnExistingBlocker(t *testing.T) {
 		if b.Count > 1 {
 			t.Errorf("blocker %s/%s was raised again: count %d", b.Kind, b.Subject, b.Count)
 		}
+	}
+}
+
+// ── a pass is full only when it moved the queue ───────────────────────────
+
+// A post that succeeds and leaves its item waiting is progress once: the same
+// item at the same head again moved nothing, and the attempts run out.
+func TestReviewsThatLeaveTheirItemsWaitingStillStopTheStream(t *testing.T) {
+	cases := []struct {
+		name string
+		// sets is how many different sets of items the passes go through
+		// before they repeat one.
+		sets int
+	}{
+		{"the same items every pass", 1},
+		{"two sets in turn", 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			q := newQueue(t, true, Config{})
+			q.stuck = true
+			q.actedOn = func(pass, i int) (string, string) {
+				return fmt.Sprintf("item-%d-%d", pass%tc.sets, i), "h1"
+			}
+			q.first()
+			for range tc.sets + objective.DefaultBlockerAttempts {
+				q.f.again(t, q.obj.ID)
+			}
+			if st := q.state(); !st.Paused {
+				t.Fatalf("not paused after %d passes: %+v", q.passes, st.Blockers)
+			}
+			if n := q.attempts(); n != objective.DefaultBlockerAttempts {
+				t.Errorf("failed attempts = %d, want %d", n, objective.DefaultBlockerAttempts)
+			}
+		})
+	}
+}
+
+func TestPassesThatPostSomethingNewRunOneAfterAnother(t *testing.T) {
+	cases := []struct {
+		name    string
+		actedOn func(pass, i int) (string, string)
+	}{
+		{"seven wait, three a pass", func(pass, i int) (string, string) {
+			return fmt.Sprintf("item-%d", (pass-1)*queueLimit+i), "h1"
+		}},
+		{"a new head on an item posted the pass before", func(pass, i int) (string, string) {
+			return fmt.Sprintf("item-%d", i), fmt.Sprintf("h%d", pass)
+		}},
+		{"one item stays beside two new ones", func(pass, i int) (string, string) {
+			if i == 0 {
+				return "stays", "h1"
+			}
+			return fmt.Sprintf("item-%d-%d", pass, i), "h1"
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			q := newQueue(t, true, Config{})
+			q.actedOn = tc.actedOn
+			q.first()
+			wantNoFailedPass(t, q)
+			q.tick()
+			wantNoFailedPass(t, q)
+			q.tick()
+			wantNoFailedPass(t, q)
+			if got := q.f.loops.count(); got != 3 {
+				t.Errorf("the loop ran %d times, want 3", got)
+			}
+		})
 	}
 }
 
