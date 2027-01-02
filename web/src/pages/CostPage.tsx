@@ -152,6 +152,15 @@ function Cost() {
         <span className="small muted">{totalText}</span>
       </div>
 
+      {/* Otherwise the picker offers only "everything you can see", as though
+          there were no containers to narrow by. */}
+      {containers.error && (
+        <div className="row">
+          <p className="error" role="alert">Could not load containers: {containers.error}</p>
+          <button onClick={containers.reload}>Retry</button>
+        </div>
+      )}
+
       <div className="card">
         <h3>Per day</h3>
         <ChartState

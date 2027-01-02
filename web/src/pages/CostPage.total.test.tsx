@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from'@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // vi.mock is hoisted above the imports, so the stub has to be created inside
@@ -50,5 +50,23 @@ describe('CostPage total', () => {
     render(<CostPage />);
     expect(await screen.findByText('3.00 · 12 units')).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Spend per model' })).toBeInTheDocument();
+  });
+
+  it('says the containers could not be loaded, and retries them', async () => {
+    let fail = true;
+    get.mockImplementation((path: string) => {
+      if (path !== '/containers') return Promise.resolve([]);
+      return fail
+        ? Promise.reject(new Error('tenancy down'))
+        : Promise.resolve([{ id: 'p1', kind: 'project', name: 'Alpha' }]);
+    });
+
+    render(<CostPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load containers:');
+
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('option', { name: 'project: Alpha' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
