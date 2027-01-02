@@ -91,9 +91,10 @@ func (r streamPullRequests) StreamProposals(ctx context.Context, twinID string) 
 }
 
 // markReadyRefusal is the error of the newest mark_ready audit row of the
-// objective for branch written since its newest commit, when that call failed,
-// and otherwise otherwise (EB-027). A log that cannot be read keeps the draft
-// listed and says so (AGENTS.md rule 10).
+// objective for branch written since its newest commit, when that call failed
+// for something other than the checklist, and otherwise otherwise (EB-027). A
+// log that cannot be read keeps the draft listed and says so (AGENTS.md rule
+// 10).
 func (r streamPullRequests) markReadyRefusal(ctx context.Context, objectiveID, branch string, since time.Time, otherwise string) string {
 	const unread = "every item is ticked, and mark_ready's refusal could not be read: "
 	// Newest first. The filter cannot name a capability, so that is matched here.
@@ -112,7 +113,13 @@ func (r streamPullRequests) markReadyRefusal(ctx context.Context, objectiveID, b
 			Params struct {
 				Branch string `json:"branch"`
 			} `json:"params"`
-			Result struct{ Error string } `json:"result"`
+			Result struct {
+				Error      string
+				StateDelta struct {
+					Items    *int     `json:"checklist_items"`
+					Unticked []string `json:"unticked"`
+				}
+			} `json:"result"`
 		}
 		if err := json.Unmarshal([]byte(row.PayloadJSON), &call); err != nil {
 			return domainsw.WaitingLine(unread + err.Error())
@@ -120,7 +127,11 @@ func (r streamPullRequests) markReadyRefusal(ctx context.Context, objectiveID, b
 		if call.Params.Branch != branch {
 			continue
 		}
-		if row.Success || call.Result.Error == "" {
+		// This is read only for a complete checklist, so a refusal for what the
+		// body lacked has been answered since.
+		delta := call.Result.StateDelta
+		answered := len(delta.Unticked) > 0 || (delta.Items != nil && *delta.Items == 0)
+		if row.Success || call.Result.Error == "" || answered {
 			return otherwise
 		}
 		return domainsw.WaitingLine(call.Result.Error)

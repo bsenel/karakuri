@@ -27,17 +27,19 @@ const waitingDraftAfter = 36 * time.Hour
 const waitingItemRunes = 200
 
 // WaitingDraft reports whether pr is a draft that waits for a person, since when
-// (its newest commit) and for what. It does when it is not stacked on another of
-// the open pull requests, its head has a green check and none failing, pending
-// or not run, and its newest commit is waitingDraftAfter old at now. The forge
-// is asked nothing about a pull request that is ready or stacked, and a read
-// that fails is an error, never "not waiting".
+// (its newest commit) and for what. It does when its head is in this repository,
+// it is not stacked on another of the open pull requests, its head has a green
+// check and none failing, pending or not run, and its newest commit is
+// waitingDraftAfter old at now. A pull request from a fork is no stream's draft,
+// and its branch name is the fork's own, so it neither waits nor stacks another.
+// The forge is asked nothing about a pull request that is ready, from a fork or
+// stacked, and a read that fails is an error, never "not waiting".
 func WaitingDraft(ctx context.Context, vc versioncontrol.VersionControlAdapter, repo string, pr versioncontrol.PRSummary,
 	open []versioncontrol.PRSummary, now time.Time) (since time.Time, reason string, waiting bool, err error) {
 	stacked := slices.ContainsFunc(open, func(o versioncontrol.PRSummary) bool {
-		return o.ID != pr.ID && o.HeadBranch == pr.BaseBranch
+		return o.ID != pr.ID && !o.FromFork && o.HeadBranch == pr.BaseBranch
 	})
-	if !pr.Draft || stacked {
+	if !pr.Draft || pr.FromFork || stacked {
 		return time.Time{}, "", false, nil
 	}
 	checks, err := vc.ListChecks(ctx, repo, pr.HeadSHA)
@@ -47,7 +49,7 @@ func WaitingDraft(ctx context.Context, vc versioncontrol.VersionControlAdapter, 
 	if ciGreenState(atHead(checks, pr.HeadSHA)) != objective.CriterionMet {
 		return time.Time{}, "", false, nil
 	}
-	commits, err := vc.CompareCommits(ctx, repo, pr.BaseBranch, pr.HeadBranch)
+	commits, err := vc.CompareCommits(ctx, repo, pr.BaseBranch, pr.HeadSHA)
 	if err != nil {
 		return time.Time{}, "", false, fmt.Errorf("list commits of #%s: %w", pr.ID, err)
 	}

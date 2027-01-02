@@ -16,10 +16,13 @@ type draftForge struct {
 	commits      []versioncontrol.Commit
 	compareErr   error
 	compareReads int
+	// comparedHead is the head of the last compare read.
+	comparedHead string
 }
 
-func (f *draftForge) CompareCommits(context.Context, string, string, string) ([]versioncontrol.Commit, error) {
+func (f *draftForge) CompareCommits(_ context.Context, _, _, head string) ([]versioncontrol.Commit, error) {
 	f.compareReads++
+	f.comparedHead = head
 	if f.compareErr != nil {
 		return nil, f.compareErr
 	}
@@ -119,6 +122,17 @@ func TestWaitingDraft(t *testing.T) {
 			body: openItemBody, age: old,
 			checks: []versioncontrol.CheckRun{check("build", "c1", "completed", "success")},
 		},
+		// A fork's branch names are its own: its main is not this main.
+		"an open pull request from a fork's main": {
+			body: openItemBody, checks: green, age: old,
+			others:  []versioncontrol.PRSummary{{ID: "9", HeadBranch: "main", BaseBranch: "main", FromFork: true}},
+			waiting: true, reason: "the CLI help",
+		},
+		// No stream opens a pull request from a fork, whatever it names the branch.
+		"a fork's draft with a stream's branch name": {
+			body: openItemBody, checks: green, age: old, unread: true,
+			change: func(pr *versioncontrol.PRSummary) { pr.FromFork = true },
+		},
 		"stacked on an open pull request": {
 			body: openItemBody, checks: green, age: old, unread: true,
 			change: func(pr *versioncontrol.PRSummary) { pr.BaseBranch = "karakuri/earlier-group" },
@@ -189,6 +203,22 @@ func TestWaitingDraftIsClearedByANewCommit(t *testing.T) {
 	f.commits = append(f.commits, versioncontrol.Commit{SHA: "c2", Date: draftNow.Add(-time.Hour)})
 	if waiting() {
 		t.Fatal("waiting = true after a commit an hour old, want false")
+	}
+}
+
+// The age is that of the commit whose checks were read, not of whatever the
+// branch name holds by then.
+func TestWaitingDraftComparesTheHeadItRead(t *testing.T) {
+	pr := waitingDraftPR(openItemBody)
+	f := &draftForge{
+		fakeForge: &fakeForge{checks: []versioncontrol.CheckRun{run(1, "build", "success")}},
+		commits:   draftCommits(48 * time.Hour),
+	}
+	if _, _, _, err := WaitingDraft(context.Background(), f, "", pr, []versioncontrol.PRSummary{pr}, draftNow); err != nil {
+		t.Fatalf("WaitingDraft: %v", err)
+	}
+	if f.comparedHead != pr.HeadSHA {
+		t.Errorf("compared head %q, want the head SHA %q", f.comparedHead, pr.HeadSHA)
 	}
 }
 

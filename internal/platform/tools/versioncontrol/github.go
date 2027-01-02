@@ -104,16 +104,28 @@ type ghPull struct {
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
 	MergedAt  *time.Time `json:"merged_at"`
-	Head      struct {
-		Ref string `json:"ref"`
-		SHA string `json:"sha"`
-	} `json:"head"`
-	Base struct {
-		Ref string `json:"ref"`
-	} `json:"base"`
-	User struct {
+	Head      ghRef      `json:"head"`
+	Base      ghRef      `json:"base"`
+	User      struct {
 		Login string `json:"login"`
 	} `json:"user"`
+}
+
+// ghRef is one end of a pull request. Repo is null when its repository is gone,
+// as a deleted fork is.
+type ghRef struct {
+	Ref  string `json:"ref"`
+	SHA  string `json:"sha"`
+	Repo *struct {
+		FullName string `json:"full_name"`
+	} `json:"repo"`
+}
+
+// fromFork reports whether the head is in another repository than the base, by
+// the two names in the API's own answer. A repository it does not name counts
+// as another one.
+func (r ghPull) fromFork() bool {
+	return r.Head.Repo == nil || r.Base.Repo == nil || !strings.EqualFold(r.Head.Repo.FullName, r.Base.Repo.FullName)
 }
 
 // summary maps one listed pull request to a PRSummary, with the combined
@@ -125,7 +137,7 @@ func (g *GitHub) summary(ctx context.Context, repo string, r ghPull) PRSummary {
 		BaseBranch: r.Base.Ref,
 		Author:     r.User.Login,
 		OwnAuthor:  g.ownAuthors[strings.ToLower(r.User.Login)],
-		HeadBranch: r.Head.Ref, HeadSHA: r.Head.SHA,
+		HeadBranch: r.Head.Ref, HeadSHA: r.Head.SHA, FromFork: r.fromFork(),
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 	s.CheckState, s.FailingChecks = g.checkState(ctx, repo, r.Head.SHA)

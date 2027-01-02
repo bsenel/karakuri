@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -27,12 +28,17 @@ type forge struct {
 	checks                []versioncontrol.CheckRun
 	commits               []versioncontrol.Commit
 	checksErr, compareErr error
+	// missing are the heads the repository does not have: comparing one fails.
+	missing []string
 }
 
 func (f forge) ListChecks(context.Context, string, string) ([]versioncontrol.CheckRun, error) {
 	return f.checks, f.checksErr
 }
-func (f forge) CompareCommits(context.Context, string, string, string) ([]versioncontrol.Commit, error) {
+func (f forge) CompareCommits(_ context.Context, _, _, head string) ([]versioncontrol.Commit, error) {
+	if slices.Contains(f.missing, head) {
+		return nil, errors.New("404")
+	}
 	return f.commits, f.compareErr
 }
 func (f forge) Active() bool { return f.active }
@@ -148,6 +154,32 @@ func TestStreamPullRequestsCarryAWaitingDraft(t *testing.T) {
 	if !got[0].WaitingSince.Equal(pushed) || got[0].WaitingReason != "the web label" {
 		t.Errorf("waiting since %s for %q, want since %s for %q",
 			got[0].WaitingSince, got[0].WaitingReason, pushed, "the web label")
+	}
+}
+
+// A fork's branch is not in this repository, so its draft is not compared and
+// cannot make the other streams' pull requests unreadable.
+func TestStreamPullRequestsSurviveAForksDraftNamedLikeAStreams(t *testing.T) {
+	f := waitingForge(time.Now().Add(-48 * time.Hour))
+	f.prs = append(f.prs, versioncontrol.PRSummary{
+		ID: "12", Number: 12, Title: "a stranger's", HeadBranch: "karakuri/ux-fork", BaseBranch: "main",
+		HeadSHA: "f1", Draft: true, FromFork: true,
+	})
+	// The fork's head is green too, so that only its being a fork's stops the read.
+	f.checks = append(f.checks, versioncontrol.CheckRun{
+		ID: 2, Name: "build", HeadSHA: "f1", Status: "completed", Conclusion: "success",
+	})
+	f.missing = []string{"karakuri/ux-fork", "f1"}
+	got, err := streamPullRequests{store: seedStreams(t), tools: registryWith(f)}.StreamProposals(context.Background(), "twin-1")
+	if err != nil {
+		t.Fatalf("StreamProposals: %v", err)
+	}
+	waiting := map[int]bool{}
+	for _, p := range got {
+		waiting[p.Number] = !p.WaitingSince.IsZero()
+	}
+	if !waiting[11] || waiting[12] {
+		t.Errorf("waiting = %v, want #11 listed and waiting and the fork's #12 not waiting", waiting)
 	}
 }
 

@@ -37,13 +37,19 @@ func (r rowsAt) SaveToolEvent(ctx context.Context, e storage.ToolEvent) error {
 // act step does. An empty failure is a success.
 func markedReady(t *testing.T, store storage.StorageAdapter, objectiveID, branch string, at time.Time, failure string) {
 	t.Helper()
+	markedReadyWith(t, store, objectiveID, branch, at, failure, nil)
+}
+
+// markedReadyWith is markedReady with what the action reported beside its error.
+func markedReadyWith(t *testing.T, store storage.StorageAdapter, objectiveID, branch string, at time.Time, failure string, delta map[string]any) {
+	t.Helper()
 	g := gateway.New(rowsAt{store, at}, karakuriquota.Deps{}, nil)
 	_, err := g.Call(context.Background(), gateway.Call{
 		Caller: gateway.CallerLoop, TwinID: "twin-1", ObjectiveID: objectiveID,
 		Capability: domainsw.CapMarkReady, Unrouted: true,
 		Params: map[string]any{"branch": branch},
 	}, func(context.Context) (environment.ActionResult, error) {
-		return environment.ActionResult{Success: failure == "", Error: failure}, nil
+		return environment.ActionResult{Success: failure == "", Error: failure, StateDelta: delta}, nil
 	})
 	if err != nil {
 		t.Fatalf("record mark_ready: %v", err)
@@ -123,6 +129,28 @@ func TestStreamPullRequestsGiveTheRefusalOfMarkReady(t *testing.T) {
 			for _, r := range tc.rows {
 				markedReady(t, store, r.objective, r.branch, r.at, r.failure)
 			}
+			if got := waitingDraft(t, store, pushed, "- [x] the web label\n").WaitingReason; got != tc.want {
+				t.Errorf("reason = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A refusal for what the body lacked is out of date once every item is ticked,
+// with no new commit. One that got past the checklist still stands.
+func TestStreamPullRequestsDropARefusalTheBodyHasAnswered(t *testing.T) {
+	pushed := time.Now().UTC().Add(-48 * time.Hour)
+	for name, tc := range map[string]struct {
+		delta map[string]any
+		want  string
+	}{
+		"unticked items":     {map[string]any{"checklist_items": 1, "unticked": []string{"the web label"}}, tickedText},
+		"no checklist":       {map[string]any{"checklist_items": 0, "unticked": []string(nil)}, tickedText},
+		"past the checklist": {map[string]any{"checklist_items": 1, "unticked": []string(nil)}, refusal},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := seedStreams(t)
+			markedReadyWith(t, store, "obj-ux", "karakuri/ux-copy", pushed.Add(time.Hour), refusal, tc.delta)
 			if got := waitingDraft(t, store, pushed, "- [x] the web label\n").WaitingReason; got != tc.want {
 				t.Errorf("reason = %q, want %q", got, tc.want)
 			}
