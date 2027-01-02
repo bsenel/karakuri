@@ -139,6 +139,30 @@ type ActionResult struct {
 	// HeadMoved is set when a write was refused only because the commit it was
 	// made for is no longer the head of what it writes to (EB-029).
 	HeadMoved bool
+
+	// AgentRuns is one entry for each coding agent run the action started
+	// (Phase 54 step 1b). The environment reports them; the loop records them.
+	AgentRuns []CodingAgentRun
+}
+
+// CodingAgentRun is what one coding agent run was asked and what it reported
+// using.
+type CodingAgentRun struct {
+	Adapter string
+	// Model is the requested model, empty when none was.
+	Model       string
+	PromptBytes int
+	Failed      bool
+	Usage       TokenUsage
+}
+
+// TokenUsage is the token counts a run reported. A nil count is one that was
+// not reported, which is not the same as zero.
+type TokenUsage struct {
+	InputTokens      *int
+	CacheReadTokens  *int
+	CacheWriteTokens *int
+	OutputTokens     *int
 }
 
 // BoundsViolation is what an action did outside its declared bounds. Refs

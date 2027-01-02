@@ -10,7 +10,7 @@ import (
 	"github.com/bsenel/karakuri/internal/platform/storage"
 )
 
-// ModelCallHandler serves the sums of the server's model call records
+// ModelCallHandler serves the sums of the model call records
 // (Phase 54 step 1a).
 type ModelCallHandler struct {
 	Store  storage.StorageAdapter

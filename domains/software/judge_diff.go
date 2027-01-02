@@ -64,7 +64,7 @@ var judgeSteeringParams = []string{"allowed_tools", "karakuri_tools", "prompt", 
 
 // judgeDiff returns an error only for a provider's quota refusal, beside the
 // failed result, so that the loop can tell it from a failure of the work.
-func (e *cliEnv) judgeDiff(ctx context.Context, a environment.Action) (environment.ActionResult, error) {
+func (e *cliEnv) judgeDiff(ctx context.Context, a environment.Action) (result environment.ActionResult, actErr error) {
 	fail := func(msg string, trust environment.Trust, delta map[string]any) environment.ActionResult {
 		return environment.ActionResult{Success: false, Trust: trust, StateDelta: delta,
 			Error: fmt.Sprintf("%s: %s", CapJudgeDiff, msg)}
@@ -130,14 +130,17 @@ func (e *cliEnv) judgeDiff(ctx context.Context, a environment.Action) (environme
 	defer removeDiff()
 
 	diffPath := filepath.Join(workdir, judgeDiffFile)
-	out, err := e.cli.Delegate(ctx, cliagent.DelegateInput{
+	in := cliagent.DelegateInput{
 		Prompt:          judgePrompt(diffPath, pr, files, runs, ciPassed),
 		WorktreePath:    workdir,
 		TimeoutSeconds:  min(e.delegationTimeoutSeconds(), judgeTimeoutSeconds),
 		Model:           e.model,
 		AllowedTools:    []string{judgeReadRule(workdir)},
 		DisallowedTools: slices.Clone(judgeDeniedTools),
-	})
+	}
+	out, err := e.cli.Delegate(ctx, in)
+	run := codingAgentRun(e.cli.Name(), in, out, err)
+	defer func() { result.AgentRuns = []environment.CodingAgentRun{run} }()
 	if err != nil {
 		if cut, groupExited := cliagent.RunCut(err); cut {
 			delta["cut"] = true
