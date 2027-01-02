@@ -3,12 +3,14 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '@/api/client';
 import { describe } from '@/api/useApi';
 import type { AuditEvent } from '@/api/types';
+import { approverLabel } from './approverLabel';
 
 // The kinds `krk audit --kind` documents, in its order.
 const KINDS = [
   'execute', 'escalation', 'approval', 'modification', 'rejection', 'authz_denied',
-  'promotion', 'demotion', 'stop', 'baseline', 'target', 'measurement',
-  'run_end', 'plan', 'refusal', 'supersession', 'already_delivered',
+  'promotion', 'demotion', 'clean_run_withheld', 'stop', 'baseline', 'target',
+  'measurement', 'run_end', 'plan', 'refusal', 'supersession', 'quota_deferral',
+  'already_delivered', 'delegation_credential_issued', 'set_aside', 'taken_up',
 ];
 
 // The server ignores a since it cannot parse and answers with unfiltered rows,
@@ -237,7 +239,7 @@ function AuditEventRow({ ev, expanded, onToggle }: RowProps) {
         <span className="muted small">{new Date(ev.created_at).toLocaleString()}</span>
         {ev.escalation_reason && <span className="small">{ev.escalation_reason}</span>}
         <span className="grow" />
-        {ev.approver && <span className="small">approver: <strong>{ev.approver}</strong></span>}
+        {ev.approver && <span className="small">{approverLabel(ev, payload)} <strong>{ev.approver}</strong></span>}
         <span className="mono small muted">{ev.id}</span>
       </div>
       {/* A refused API request has an agent and a capability but no objective. */}

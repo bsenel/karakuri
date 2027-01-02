@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useFetch } from '@/api/useApi';
 import { Actions } from '@/auth/permissions';
 import { RequirePermission } from '@/components/RequirePermission';
+import { approverLabel, isClosed } from './approverLabel';
 
 interface AuditEvent {
   id: string;
@@ -94,10 +95,8 @@ function AuditEvent() {
     payload = e.payload_json;
   }
 
-  // The sweep closed a quota question: nothing was escalated or approved.
-  const lapsed = e.escalation_reason === 'quota_question_expired';
-  // A stop closed the checkpoint: nobody judged the plan.
-  const closed = lapsed || e.escalation_reason === 'closed_by_stop';
+  // Nothing was escalated or approved on a plan the sweep or a stop closed.
+  const closed = isClosed(e);
   // Refusals, stops, promotions and the rest carry a reason but escalated nothing.
   const reasonLabel = closed
     ? 'Closed because'
@@ -141,7 +140,7 @@ function AuditEvent() {
           {e.escalation_reason && (
             <Field label={reasonLabel}>{e.escalation_reason}</Field>
           )}
-          {e.approver && <Field label={closed ? 'Closed by' : approverLabel(e, payload)}>{e.approver}</Field>}
+          {e.approver && <Field label={approverLabel(e, payload)}>{e.approver}</Field>}
         </dl>
       </section>
 
@@ -165,25 +164,6 @@ function AuditEvent() {
       </p>
     </>
   );
-}
-
-// Who the row names, in the words of what they did.
-function approverLabel(e: AuditEvent, payload: unknown): string {
-  // The run ends when the revised plan is not approved, whether the person
-  // rejected it or asked for one change too many; the payload says which.
-  if (e.escalation_reason === 'modify_loop_exceeded') {
-    // The payload may be absent, unreadable text or not an object.
-    const choice = (payload as { choice?: unknown } | null)?.choice;
-    if (choice === 'reject') return 'Rejected by';
-    return choice === 'modify' ? 'Modified by' : 'Decided by';
-  }
-  switch (e.kind) {
-    case 'approval': return 'Approved by';
-    case 'rejection': return 'Rejected by';
-    case 'modification': return 'Modified by';
-    // A stop names who stopped, already_delivered who answered.
-    default: return 'Decided by';
-  }
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

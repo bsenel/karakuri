@@ -163,8 +163,9 @@ describe('AuditPage', () => {
     const options = Array.from(screen.getByRole('combobox').querySelectorAll('option'));
     expect(options.map((o) => o.textContent)).toEqual([
       'all', 'execute', 'escalation', 'approval', 'modification', 'rejection', 'authz_denied',
-      'promotion', 'demotion', 'stop', 'baseline', 'target', 'measurement',
-      'run_end', 'plan', 'refusal', 'supersession', 'already_delivered',
+      'promotion', 'demotion', 'clean_run_withheld', 'stop', 'baseline', 'target',
+      'measurement', 'run_end', 'plan', 'refusal', 'supersession', 'quota_deferral',
+      'already_delivered', 'delegation_credential_issued', 'set_aside', 'taken_up',
     ]);
   });
 
@@ -276,5 +277,23 @@ describe('AuditPage', () => {
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+  });
+
+  it.each([
+    ['approval', '', '', 'Approved by alice'],
+    ['rejection', '', '', 'Rejected by alice'],
+    ['rejection', 'closed_by_stop', '', 'Closed by alice'],
+    ['rejection', 'modify_loop_exceeded', '{"choice":"reject"}', 'Rejected by alice'],
+    ['rejection', 'modify_loop_exceeded', 'not json', 'Decided by alice'],
+  ])('words the approver of a %s row with reason "%s" and payload %s', async (kind, reason, payload, words) => {
+    get.mockResolvedValue([{
+      id: 'ev-1', kind, escalation_reason: reason, approver: 'alice',
+      created_at: '2026-10-01T10:00:00Z', payload_json: payload,
+    }]);
+
+    renderPage();
+    const row = await screen.findByRole('button', { name: /ev-1/ });
+    expect(row).toHaveTextContent(words);
+    expect(row).not.toHaveTextContent('approver:');
   });
 });
