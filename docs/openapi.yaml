@@ -295,7 +295,7 @@ paths:
       - name: kind
         in: query
         required: false
-        description: Filter by event kind. A pass the provider quota held writes one quota_deferral row.
+        description: Filter by event kind. A pass the provider quota held writes one quota_deferral row. A blocker its stream sets aside writes one set_aside row, and one taken up again writes one taken_up row.
         schema:
           type: string
       - name: provider
@@ -2969,7 +2969,7 @@ paths:
       tags:
       - loops
       summary: Stop a loop, and pause its standing objective
-      description: 'Ends a running loop, including one waiting at a checkpoint: no further action of it starts, its stored state reads stopped with the principal and the reason, and a later decision on that checkpoint authorises nothing. A stop is not a failure and not a rollback. Stopping a loop that has already ended changes nothing and answers found: ended. A missing reason is filled in as "stopped by <principal>". When the loop belongs to a standing objective that is not paused (what watch_mode declares), the objective is paused with the same reason first, which cancels a pass in flight, so no later tick or trigger starts a new pass; resume it through POST /objectives/{id}/resume.'
+      description: 'Ends a running loop, including one waiting at a checkpoint: no further action of it starts, its stored state reads stopped with the principal and the reason, and a later decision on that checkpoint authorises nothing. A stop is not a failure and not a rollback. Stopping a loop that has already ended changes nothing and answers found: ended. A missing reason is filled in as "stopped by <principal>". When the loop belongs to a standing objective that is not paused, or is paused only on a blocker it would start again from by itself (what watch_mode declares), the objective is paused with the same reason first, which cancels a pass in flight, so no later tick or trigger starts a new pass; resume it through POST /objectives/{id}/resume.'
       x-karakuri-permission: loop:stop
       parameters:
       - name: id
@@ -5225,7 +5225,7 @@ paths:
       tags:
       - loops
       summary: Stop every running loop and pause every standing objective the caller may stop
-      description: 'Pauses each standing objective as POST /objectives/{id}/pause does, which cancels a pass in flight, and stops each running loop as POST /loops/{id}/stop does. The route needs authentication but no single permission: each run is checked on its own, objective:pause on each objective and loop:stop on each loop, against the same resources those routes check. A run the caller may not stop is listed in not_reached with its reason, so a caller whose scope is narrower than the deployment is never told everything was stopped when it was not. The loop of a standing objective is reported once, as its objective. An objective already paused, or a loop that has already ended, is not listed, so a second call answers with empty lists. Objectives stay paused and loops stay stopped; resume an objective through POST /objectives/{id}/resume. A missing reason is filled in as "stopped by <principal>".'
+      description: 'Pauses each standing objective as POST /objectives/{id}/pause does, which cancels a pass in flight, and stops each running loop as POST /loops/{id}/stop does. The route needs authentication but no single permission: each run is checked on its own, objective:pause on each objective and loop:stop on each loop, against the same resources those routes check. A run the caller may not stop is listed in not_reached with its reason, so a caller whose scope is narrower than the deployment is never told everything was stopped when it was not. The loop of a standing objective is reported once, as its objective. A stream stopped on a blocker, which would start again by itself, is paused and listed like a running one. An objective otherwise already paused, or a loop that has already ended, is not listed, so a second call answers with empty lists. Objectives stay paused and loops stay stopped; resume an objective through POST /objectives/{id}/resume. A missing reason is filled in as "stopped by <principal>".'
       requestBody:
         required: false
         content:
@@ -8032,7 +8032,12 @@ components:
                 format: date-time
                 type: string
               set_aside_at:
-                description: When the blocker was set aside, its attempts spent and handed over, and the stream went on with other work (Phase 40 step 14d). Absent when it is not set aside.
+                description: When the blocker was set aside, its attempts spent and handed over, and the stream went on with other work (Phase 40 step 14d). Absent when it is not set aside, which includes one taken up again once what was filed for its kind is resolved.
+                format: date-time
+                nullable: true
+                type: string
+              stopped_at:
+                description: When the stream was paused on this blocker (Phase 40 step 14d). Absent when the stream was not stopped on it.
                 format: date-time
                 nullable: true
                 type: string

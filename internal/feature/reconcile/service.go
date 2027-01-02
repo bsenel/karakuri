@@ -320,6 +320,9 @@ func (s *Service) Start(ctx context.Context) {
 // deterministically instead of waiting on wall time.
 func (s *Service) Tick(ctx context.Context) {
 	now := s.now()
+	// Deferred, so it runs after the due passes and a stream a look starts
+	// again waits for the next tick.
+	defer s.lookAtStopped(ctx, now)
 	if s.sweeper != nil {
 		if n, err := s.sweeper.ExpireDue(ctx, now); err != nil {
 			slog.Warn("checkpoint expiry sweep failed", "err", err)
@@ -819,10 +822,12 @@ func (s *Service) pause(ctx context.Context, id objective.ObjectiveID, principal
 	}
 	// A pause of an objective already paused changes nothing, so it keeps the
 	// first pause's reason and writes no row: the export counts only presses
-	// that stopped something.
-	if st.Paused {
+	// that stopped something. A stream stopped on a blocker is the exception:
+	// it would start again by itself, so the person's pause is recorded.
+	if st.Paused && !stoppedOnBlocker(st) {
 		return false, nil
 	}
+	dropStoppedMarks(&st)
 	pausedAt := s.now()
 	st.Paused = true
 	st.PausedReason = reason
@@ -965,6 +970,7 @@ func (s *Service) Resume(ctx context.Context, id objective.ObjectiveID, principa
 	st.ScoreStreak = 0
 	st.LastError = ""
 	st.NextDueAt = &now
+	dropStoppedMarks(&st)
 	obj, objErr := s.store.GetObjective(ctx, id)
 	if objErr == nil {
 		tmpl, _ := featureloop.FindTemplate(s.domReg, obj.TemplateID)

@@ -72,6 +72,10 @@ func (v *recordingVC) ListPRs(context.Context, string, time.Time) ([]versioncont
 	return nil, nil
 }
 
+func (v *recordingVC) ListPRsFrom(context.Context, string, string) ([]versioncontrol.PRSummary, error) {
+	return nil, versioncontrol.ErrUnsupported
+}
+
 func (v *recordingVC) GetCommits(context.Context, string, time.Time) ([]versioncontrol.Commit, error) {
 	return nil, nil
 }

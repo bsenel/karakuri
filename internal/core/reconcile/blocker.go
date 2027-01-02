@@ -37,13 +37,14 @@ type Blocker struct {
 	// step 14d). Nil when it is not set aside. Only a blocker whose subject names
 	// one item (unmergeable_pr, pushed_refs_violation) is ever set aside. The
 	// mark goes with the blocker when it clears, when the stream is later stopped
-	// on it, and when a person resumes the stream.
+	// on it, when what was filed for its kind is resolved, and when a person
+	// resumes the stream.
 	SetAsideAt *time.Time `json:"set_aside_at,omitempty"`
 	// FailsOnMain names the failing checks of a ref that fails nothing but
 	// checks main fails too, so the blocker was handed over with no attempt and
 	// set aside, or the stream stopped on it (Phase 40 step 14d). It is dropped
-	// once the ref no longer reads that way, and when a person resumes the
-	// stream.
+	// once the ref no longer reads that way, when what was filed for its kind is
+	// resolved, and when a person resumes the stream.
 	FailsOnMain []string `json:"fails_on_main,omitempty"`
 	// FailedOnMain is kept once FailsOnMain is dropped: the clear of such a
 	// blocker is what main's repair is expected to bring, so it is no
@@ -52,6 +53,14 @@ type Blocker struct {
 	FailedOnMain bool      `json:"failed_on_main,omitempty"`
 	FirstSeen    time.Time `json:"first_seen"`
 	LastSeen     time.Time `json:"last_seen"`
+	// StoppedAt is when the stream was paused on this blocker (Phase 40 step
+	// 14d). Nil when the stream was not stopped on it, so the cause of a pause
+	// is read from this field and never from PausedReason. A stream stopped
+	// this way starts again by itself once an unmergeable_pr blocker's ref is
+	// no longer listed, or what was filed for its kind is resolved. The
+	// violation stop, the breaker, a person's pause and a person's resume drop
+	// the field.
+	StoppedAt *time.Time `json:"stopped_at,omitempty"`
 }
 
 // Attempt is one diagnose-and-fix pass on a blocker that read its signal

@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -68,7 +69,7 @@ func observeHanded(t *testing.T, states []reconcile.State) environment.Observati
 
 func observeHandedWith(t *testing.T, states []reconcile.State, forge versioncontrol.VersionControlAdapter) environment.Observation {
 	t.Helper()
-	env := NewHandedBlockersEnvironment(EnvHandedBlockers, func(context.Context) ([]reconcile.State, error) { return states, nil }, forge)
+	env := NewHandedBlockersEnvironment(EnvHandedBlockers, func(context.Context) ([]reconcile.State, error) { return states, nil }, forge, "")
 	obs, err := env.Observe(context.Background(), environment.ObservationQuery{})
 	if err != nil {
 		t.Fatalf("observe: %v", err)
@@ -241,7 +242,7 @@ func TestANewOccurrenceMovesTheBacklogObservation(t *testing.T) {
 func TestUnreadableStatesLeaveTheBacklogObservationBlind(t *testing.T) {
 	env := NewHandedBlockersEnvironment(EnvHandedBlockers, func(context.Context) ([]reconcile.State, error) {
 		return nil, errors.New("database is locked")
-	}, &backlogForge{fakeForge: &fakeForge{}})
+	}, &backlogForge{fakeForge: &fakeForge{}}, "")
 	if _, err := env.Observe(context.Background(), environment.ObservationQuery{}); err == nil {
 		t.Error("observe returned no error for states it could not read")
 	}
@@ -324,9 +325,14 @@ type backlogForge struct {
 	reads  int
 }
 
-func (f *backlogForge) ListPRs(ctx context.Context, repo string, since time.Time) ([]versioncontrol.PRSummary, error) {
+// ListPRsFrom returns every pull request whatever the prefix, so the
+// observation's own branch check is still what is tested.
+func (f *backlogForge) ListPRsFrom(context.Context, string, string) ([]versioncontrol.PRSummary, error) {
 	f.reads++
-	return f.fakeForge.ListPRs(ctx, repo, since)
+	if f.prsErr != nil {
+		return nil, f.prsErr
+	}
+	return slices.Concat(f.prs, f.merged, f.closed), nil
 }
 
 func (f *backlogForge) ListClosedPRs(context.Context, string, int) ([]versioncontrol.PRSummary, error) {
@@ -457,13 +463,13 @@ func TestOnlyTheUnfiledKindHasALine(t *testing.T) {
 func TestAnUnreadableForgeLeavesTheBacklogObservationBlind(t *testing.T) {
 	states := func(context.Context) ([]reconcile.State, error) { return handedStates(), nil }
 	for name, vc := range map[string]versioncontrol.VersionControlAdapter{
-		"forge errors":    &backlogForge{fakeForge: &fakeForge{prsErr: errors.New("502 bad gateway")}},
-		"no-op adapter":   versioncontrol.NewNoOp(),
-		"nothing bound":   nil,
-		"merged unlisted": &noMergedForge{backlogForge{fakeForge: &fakeForge{}}},
+		"forge errors":     &backlogForge{fakeForge: &fakeForge{prsErr: errors.New("502 bad gateway")}},
+		"no-op adapter":    versioncontrol.NewNoOp(),
+		"nothing bound":    nil,
+		"list unsupported": &noHistoryForge{backlogForge{fakeForge: &fakeForge{}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			env := NewHandedBlockersEnvironment(EnvHandedBlockers, states, vc)
+			env := NewHandedBlockersEnvironment(EnvHandedBlockers, states, vc, "")
 			if _, err := env.Observe(context.Background(), environment.ObservationQuery{}); err == nil {
 				t.Error("observe returned no error for a forge it could not read")
 			}
@@ -480,9 +486,9 @@ func TestAnUnreadableForgeLeavesTheBacklogObservationBlind(t *testing.T) {
 	}
 }
 
-type noMergedForge struct{ backlogForge }
+type noHistoryForge struct{ backlogForge }
 
-func (f *noMergedForge) ListMergedPRs(context.Context, string, int) ([]versioncontrol.PRSummary, error) {
+func (f *noHistoryForge) ListPRsFrom(context.Context, string, string) ([]versioncontrol.PRSummary, error) {
 	return nil, versioncontrol.ErrUnsupported
 }
 

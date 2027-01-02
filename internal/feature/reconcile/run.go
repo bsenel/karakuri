@@ -366,7 +366,9 @@ func (s *Service) reconcileNow(
 	}
 
 	releaseFromMain(st, fp)
-	brief := unblockBrief(st.Blockers, tmpl, fp.ReportOnly)
+	s.takeUpResolved(ctx, st, obj, fp)
+	limit, window := blockerLimits(tmpl)
+	brief := unblockBrief(st.Blockers, tmpl, fp.ReportOnly, limit)
 	if brief != nil {
 		brief.Recalled = s.recalledRemedies(ctx, def.ID, brief.Kind)
 		// An unmergeable_pr blocker's subject is the ref; the pass posts
@@ -483,7 +485,6 @@ func (s *Service) reconcileNow(
 	answered := fp
 	answered.Unmergeable = s.answeredRefs(ctx, obj, fp.Unmergeable)
 	cleared := s.noteBlockers(st, outcome, final, &answered)
-	limit, window := blockerLimits(tmpl)
 	handed := noteRecurrence(st, cleared, window, outcome.EndedAt)
 	if attempted := s.noteAttempt(ctx, st, outcome, final, brief); attempted != nil {
 		b := *attempted
@@ -508,6 +509,9 @@ func (s *Service) reconcileNow(
 	}
 	if !escalated && outcome.Deferred == "" && !st.Paused {
 		s.stopOnSetAside(ctx, st, obj, tmpl, answered, outcome.EndedAt)
+	}
+	if !escalated && outcome.Deferred == "" && !st.Paused {
+		s.stopOnSpent(ctx, st, obj, tmpl, answered, outcome.EndedAt)
 	}
 	s.keepConfirmedRemedy(ctx, st, def.ID, brief, final.Remedy)
 	err = s.finish(ctx, st, obj, cadence, outcome, &fp)
@@ -625,6 +629,7 @@ func (s *Service) finishStopped(
 	outcome.EndedAt = s.now()
 	st.Paused = true
 	st.PausedReason = reason
+	dropStoppedMarks(st)
 	// The pause stored these before it cancelled the pass; this copy of the
 	// state predates them.
 	pausedAt := s.now()
@@ -1132,6 +1137,7 @@ func (s *Service) trip(ctx context.Context, st *reconcile.State, obj objective.O
 	pausedAt := s.now()
 	st.Paused = true
 	st.PausedReason = summary
+	dropStoppedMarks(st)
 	st.PausedBy, st.PausedAt = "", &pausedAt
 	st.Phase = reconcile.PhasePaused
 	st.NextDueAt = nil
@@ -1160,6 +1166,7 @@ func (s *Service) block(ctx context.Context, st *reconcile.State, obj objective.
 	if st.PausedReason == "" {
 		st.PausedReason = "an action went outside its declared bounds"
 	}
+	dropStoppedMarks(st)
 	st.PausedBy, st.PausedAt = "", &pausedAt
 	st.Phase = reconcile.PhasePaused
 	st.NextDueAt = nil

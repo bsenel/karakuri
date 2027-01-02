@@ -339,6 +339,46 @@ func TestReconcileOutcomesAreNewestFirst(t *testing.T) {
 	}
 }
 
+// A look at a stopped stream writes nothing over another holder's live lease.
+func TestAStoppedStateIsNotUpdatedUnderAnothersLease(t *testing.T) {
+	s := newReconcileStore(t)
+	ctx := context.Background()
+	now := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)
+	if err := s.SaveReconcileState(ctx, reconcile.State{
+		ObjectiveID: "obj", Phase: reconcile.PhasePaused, Paused: true,
+		Blockers: []reconcile.Blocker{{Kind: reconcile.BlockerVerifyFailed, Subject: "tests-green", StoppedAt: ptr(now)}},
+	}); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if ok, err := s.ClaimReconcileState(ctx, "obj", "other", now, now.Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("claim: %v, %v", ok, err)
+	}
+	read, err := s.GetReconcileState(ctx, "obj")
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	lifted := read
+	lifted.Paused, lifted.Phase = false, reconcile.PhaseIdle
+
+	written, err := s.UpdateStoppedReconcileState(ctx, read.Blockers, lifted, "looker", now)
+	if err != nil || written {
+		t.Fatalf("written = %v, err %v, want nothing written under the lease", written, err)
+	}
+	got, err := s.GetReconcileState(ctx, "obj")
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if !got.Paused || got.Phase != reconcile.PhasePaused {
+		t.Errorf("paused = %v, phase %q, want the row as it was", got.Paused, got.Phase)
+	}
+
+	// The same write lands once the lease has run out.
+	written, err = s.UpdateStoppedReconcileState(ctx, read.Blockers, lifted, "looker", now.Add(2*time.Minute))
+	if err != nil || !written {
+		t.Fatalf("written = %v, err %v, want the write after the lease", written, err)
+	}
+}
+
 func ids(states []reconcile.State) []string {
 	out := make([]string, len(states))
 	for i, s := range states {

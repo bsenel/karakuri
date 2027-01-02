@@ -463,7 +463,7 @@ func TestHandedEvidenceReadsNothingWithNothingHandedOver(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	if want := `{"handed_blockers":[],"handed_blockers_lines":[],"has_work":false}`; string(raw) != want {
+	if want := `{"handed_blockers":[],"handed_blockers_lines":[],"handovers_resolved":{},"has_work":false}`; string(raw) != want {
 		t.Errorf("state = %s, want %s", raw, want)
 	}
 	if s.reads != 0 || obs.Trust.IsThirdParty() {

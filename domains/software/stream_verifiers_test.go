@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -106,6 +107,13 @@ func (f *fakeForge) ListPRs(context.Context, string, time.Time) ([]versioncontro
 		return nil, f.prsErr
 	}
 	return f.prs, nil
+}
+
+func (f *fakeForge) ListPRsFrom(context.Context, string, string) ([]versioncontrol.PRSummary, error) {
+	if f.prsErr != nil {
+		return nil, f.prsErr
+	}
+	return slices.Concat(f.prs, f.merged), nil
 }
 
 func (f *fakeForge) GetCommits(context.Context, string, time.Time) ([]versioncontrol.Commit, error) {

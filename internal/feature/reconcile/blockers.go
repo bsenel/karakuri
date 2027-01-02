@@ -21,13 +21,14 @@ import (
 // first seen, then kind, then subject, so every pass chooses alike. Quota is
 // waiting, not something a pass can fix, and is never chosen; nor is a blocker
 // set aside (Phase 40 step 14d), which the stream goes on without, nor one on a
-// ref of reportOnly, which no pass on the ref can fix. The remedy is the
+// ref of reportOnly, which no pass on the ref can fix, nor one whose attempts,
+// limit of them, are spent and that nothing has refreshed. The remedy is the
 // objective's template's text for that kind.
-func unblockBrief(blockers []reconcile.Blocker, tmpl objective.Template, reportOnly map[string][]string) *coreloop.Unblock {
+func unblockBrief(blockers []reconcile.Blocker, tmpl objective.Template, reportOnly map[string][]string, limit int) *coreloop.Unblock {
 	var best *reconcile.Blocker
 	for i := range blockers {
 		b := &blockers[i]
-		if b.Kind == reconcile.BlockerDeferredQuota || b.SetAsideAt != nil {
+		if b.Kind == reconcile.BlockerDeferredQuota || b.SetAsideAt != nil || b.Attempts >= limit {
 			continue
 		}
 		if b.Kind == reconcile.BlockerUnmergeable && len(reportOnly[b.Subject]) > 0 {
@@ -203,9 +204,15 @@ func clearMetCriteria(st *reconcile.State, criteria []objective.Criterion, conve
 func refreshSpentBlockers(st *reconcile.State, limit int) {
 	for i := range st.Blockers {
 		if b := &st.Blockers[i]; b.Attempts >= limit || b.SetAsideAt != nil || len(b.FailsOnMain) > 0 {
-			b.Attempts, b.Tried, b.SetAsideAt, b.FailsOnMain = 0, nil, nil, nil
+			refreshBlocker(b)
 		}
 	}
+}
+
+// refreshBlocker drops a blocker's set-aside mark, attempts, tries and failures
+// of main, so that it is counted afresh.
+func refreshBlocker(b *reconcile.Blocker) {
+	b.Attempts, b.Tried, b.SetAsideAt, b.FailsOnMain = 0, nil, nil, nil
 }
 
 // noProgressPasses is how many passes that had work, with no new commit on the
@@ -504,9 +511,67 @@ func releaseFromMain(st *reconcile.State, fp reconcile.Fingerprint) {
 		b := &st.Blockers[i]
 		if len(b.FailsOnMain) > 0 && len(fp.ReportOnly[b.Subject]) == 0 && slices.Contains(fp.Unmergeable, b.Subject) &&
 			!slices.Contains(fp.ReportOnlyUnknown, b.Subject) {
-			b.Attempts, b.Tried, b.SetAsideAt, b.FailsOnMain = 0, nil, nil, nil
+			refreshBlocker(b)
 		}
 	}
+}
+
+// takeUpResolved takes up again each set-aside blocker whose kind the sensed
+// fingerprint says is resolved at or after the blocker's own evidence, and
+// writes the audit row the owner reads it in (Phase 40 step 14d). The checks of
+// a failure of main also come off the handover: a check is handed over once, so
+// one still failing would otherwise never be newer evidence than the filing.
+func (s *Service) takeUpResolved(ctx context.Context, st *reconcile.State, obj objective.Objective, fp reconcile.Fingerprint) {
+	for i := range st.Blockers {
+		b := &st.Blockers[i]
+		if b.SetAsideAt == nil || !refreshResolved(st, b, fp) {
+			continue
+		}
+		s.auditTakenUp(ctx, obj, *b, takenUpResolved)
+	}
+}
+
+// refreshResolved refreshes b when fp says its kind is resolved at or after
+// b's own evidence, and says whether it did. b points into st.Blockers.
+func refreshResolved(st *reconcile.State, b *reconcile.Blocker, fp reconcile.Fingerprint) bool {
+	through, ok := fp.Resolved[string(b.Kind)]
+	if !ok {
+		return false
+	}
+	h := handoverOf(st, b.Kind)
+	var evidence time.Time
+	switch {
+	case len(b.Tried) > 0:
+		evidence = b.Tried[len(b.Tried)-1].At
+	case len(b.FailsOnMain) > 0 && h != nil:
+		evidence = h.At
+	default:
+		return false
+	}
+	// A filing's evidence time is to the second.
+	if through.Before(evidence.Truncate(time.Second)) {
+		return false
+	}
+	if h != nil && len(b.FailsOnMain) > 0 {
+		h.Checks = slices.DeleteFunc(h.Checks, func(c string) bool { return slices.Contains(b.FailsOnMain, c) })
+		h.Diagnosis = withMainChecks(reconcile.LastDiagnosis(h.Attempts), h.Checks)
+	}
+	refreshBlocker(b)
+	return true
+}
+
+// Why a blocker was taken up, as the audit row says it.
+const (
+	takenUpResolved    = "resolved"     // what was filed for its kind is resolved
+	takenUpRefUnlisted = "ref_unlisted" // a stopped stream's ref left the list
+)
+
+func (s *Service) auditTakenUp(ctx context.Context, obj objective.Objective, b reconcile.Blocker, cause string) {
+	s.saveAudit(ctx, obj, storage.ToolEventTakenUp, "blocker_taken_up", map[string]any{
+		"kind":    string(b.Kind),
+		"subject": b.Subject,
+		"cause":   cause,
+	})
 }
 
 // countTogether says whether clears of kind on subjects a and b are one
@@ -704,11 +769,29 @@ func (s *Service) stopOnSetAside(ctx context.Context, st *reconcile.State, obj o
 	}
 }
 
+// stopOnSpent stops a stream again on a blocker about the whole stream whose
+// attempts are spent, which runs only while another blocker is briefed: once a
+// pass raises it (its LastSeen is at) and none is left to brief (Phase 40 step
+// 14d). It adds no attempt and leaves the handover as it is.
+func (s *Service) stopOnSpent(ctx context.Context, st *reconcile.State, obj objective.Objective, tmpl objective.Template, fp reconcile.Fingerprint, at time.Time) {
+	limit, _ := blockerLimits(tmpl)
+	if unblockBrief(st.Blockers, tmpl, fp.ReportOnly, limit) != nil {
+		return
+	}
+	for _, b := range st.Blockers {
+		if b.Attempts >= limit && b.SetAsideAt == nil && !namesOneItem(b.Kind) && b.LastSeen.Equal(at) {
+			s.stopOnBlocker(ctx, st, obj, b)
+			return
+		}
+	}
+}
+
 // stopOnBlocker takes a stream that spent its attempts on a blocker, or has one
 // only a repair of main clears, out of rotation (Phase 40 steps 14c and 14d): the objective is blocked and the state paused
 // with "blocked on <diagnosis>, tried <what>", so no further pass is spent on
-// it until the owner resumes it. The breaker is not involved: the stream ends
-// with a diagnosis, not a breaker checkpoint that has none.
+// it until the owner resumes it or the blocker it is marked as stopped on
+// clears (lookAtStopped). The breaker is not involved: the stream ends with a
+// diagnosis, not a breaker checkpoint that has none.
 func (s *Service) stopOnBlocker(ctx context.Context, st *reconcile.State, obj objective.Objective, b reconcile.Blocker) {
 	pausedAt := s.now()
 	st.Paused = true
@@ -720,6 +803,11 @@ func (s *Service) stopOnBlocker(ctx context.Context, st *reconcile.State, obj ob
 	st.PausedBy, st.PausedAt = "", &pausedAt
 	st.Phase = reconcile.PhasePaused
 	st.NextDueAt = nil
+	for i := range st.Blockers {
+		if o := &st.Blockers[i]; o.Kind == b.Kind && o.Subject == b.Subject {
+			o.StoppedAt = &pausedAt
+		}
+	}
 	_ = s.store.UpdateObjectiveStatus(ctx, obj.ID, objective.StatusBlocked)
 	s.publish(ctx, event.TypeObjectiveSuspended, obj, map[string]any{
 		"reason":   reason,
