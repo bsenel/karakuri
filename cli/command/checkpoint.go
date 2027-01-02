@@ -32,6 +32,9 @@ func checkpointListCmd() *cobra.Command {
 		Example: `  krk checkpoint list
   krk checkpoint list --twin t_7f2a`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if givenBlank(c, "twin") {
+				return fmt.Errorf("--twin is empty; give the twin ID, as shown by 'krk twin list', or leave --twin out to list every pending checkpoint")
+			}
 			path := "/checkpoints"
 			if twinID != "" {
 				path += "?twin_id=" + url.QueryEscape(twinID)

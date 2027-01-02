@@ -119,6 +119,12 @@ func quotaRequestsListCmd() *cobra.Command {
 		Example: `  krk quota requests list --status pending
   krk quota requests list --mine`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if givenBlank(c, "twin") {
+				return fmt.Errorf("--twin is empty; give the twin ID, as shown by 'krk twin list', or leave --twin out to list requests about every twin")
+			}
+			if givenBlank(c, "status") {
+				return fmt.Errorf("--status is empty; give pending, approved or rejected, or leave --status out to list every state")
+			}
 			switch status {
 			case "", "pending", "approved", "rejected":
 			default:

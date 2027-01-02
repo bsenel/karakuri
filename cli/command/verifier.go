@@ -35,6 +35,9 @@ func verifierListCmd() *cobra.Command {
 		Example: `  krk verifier list
   krk verifier list --domain software`,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if givenBlank(c, "domain") {
+				return fmt.Errorf("--domain is empty; give a domain ID, as shown by 'krk domain list', or leave --domain out to list every domain's verifiers")
+			}
 			path := "/domains/capabilities"
 			if domain != "" {
 				path += "?domain=" + url.QueryEscape(domain)
