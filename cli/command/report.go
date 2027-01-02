@@ -98,6 +98,9 @@ digest is sent.`,
 			if err := cmp.Or(
 				refuseBlank(c, "twin", blankTwin),
 				refuseBlank(c, "target", "give a channel or an address, e.g. --target '#eng-standup'"),
+				refuseBlank(c, "every", "give an interval such as --every 24h, or leave --every out"),
+				refuseBlank(c, "cron", `give five fields such as --cron "0 17 * * 5", or leave --cron out`),
+				refuseBlank(c, "daily-at", "give a time such as --daily-at 08:00, or leave --daily-at out"),
 			); err != nil {
 				return err
 			}
