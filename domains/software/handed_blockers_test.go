@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -68,7 +69,7 @@ func observeHanded(t *testing.T, states []reconcile.State) environment.Observati
 
 func observeHandedWith(t *testing.T, states []reconcile.State, forge versioncontrol.VersionControlAdapter) environment.Observation {
 	t.Helper()
-	env := NewHandedBlockersEnvironment(EnvHandedBlockers, func(context.Context) ([]reconcile.State, error) { return states, nil }, forge)
+	env := NewHandedBlockersEnvironment(EnvHandedBlockers, func(context.Context) ([]reconcile.State, error) { return states, nil }, forge, "")
 	obs, err := env.Observe(context.Background(), environment.ObservationQuery{})
 	if err != nil {
 		t.Fatalf("observe: %v", err)
@@ -146,6 +147,64 @@ func TestTheBacklogPassIsToldToFileOneEntryPerKindWithTheEvidence(t *testing.T) 
 	}
 }
 
+// The checks of main every stream of a kind handed over are named, each once,
+// whichever stream is listed first and whatever the other's diagnosis says
+// (Phase 40 step 14d).
+func TestTheBacklogLineNamesTheChecksOfMainOfEveryStream(t *testing.T) {
+	stream := func(id, diagnosis string, checks ...string) reconcile.State {
+		return reconcile.State{ObjectiveID: objective.ObjectiveID(id), TwinID: "twin-1", Handovers: []reconcile.Handover{{
+			Kind: reconcile.BlockerUnmergeable, Subject: "karakuri/" + id, Diagnosis: diagnosis, Checks: checks, At: handedAt,
+		}}}
+	}
+	without := stream("a", handedDiagnosis)
+	onlyChecks := stream("b", reconcile.FailsOnMainDiagnosis([]string{"race", "lint"}), "race", "lint")
+	spent := stream("c", "a flaky clock; "+reconcile.FailsOnMainDiagnosis([]string{"race"}), "race")
+
+	for name, tc := range map[string]struct {
+		states []reconcile.State
+		want   string
+	}{
+		"the stream without checks first": {
+			[]reconcile.State{without, onlyChecks, spent},
+			handedDiagnosis + "; failing checks that also fail on main: lint, race",
+		},
+		"the stream with only checks first": {
+			[]reconcile.State{onlyChecks, without},
+			handedDiagnosis + "; failing checks that also fail on main: lint, race",
+		},
+		"checks only": {
+			[]reconcile.State{onlyChecks},
+			"failing checks that also fail on main: lint, race",
+		},
+		"a diagnosis that already holds them": {
+			[]reconcile.State{spent},
+			"a flaky clock; failing checks that also fail on main: race",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			obs := observeHanded(t, tc.states)
+			if got := handedOf(t, obs)[0].Diagnosis; got != tc.want {
+				t.Errorf("diagnosis = %q, want %q", got, tc.want)
+			}
+			lines, _ := obs.State["handed_blockers_lines"].([]string)
+			if len(lines) != 1 || !strings.Contains(lines[0], "Diagnosis: "+tc.want+".") {
+				t.Errorf("lines = %q, want the diagnosis %q", lines, tc.want)
+			}
+		})
+	}
+
+	// The version moves when a check is added, not with the order of the checks.
+	before := observeHanded(t, []reconcile.State{without, onlyChecks})
+	reordered := observeHanded(t, []reconcile.State{without, stream("b", reconcile.FailsOnMainDiagnosis([]string{"lint", "race"}), "lint", "race")})
+	if before.Version != reordered.Version {
+		t.Errorf("version moved from %q to %q with nothing added", before.Version, reordered.Version)
+	}
+	added := observeHanded(t, []reconcile.State{without, stream("b", reconcile.FailsOnMainDiagnosis([]string{"race", "lint", "vet"}), "race", "lint", "vet")})
+	if before.Version == added.Version {
+		t.Errorf("version %q unchanged by a new check", before.Version)
+	}
+}
+
 // Nothing handed over: no work, an empty listing, and a hash that does not
 // move with the clock.
 func TestNoHandedBlockerGivesTheBacklogStreamNoWork(t *testing.T) {
@@ -183,7 +242,7 @@ func TestANewOccurrenceMovesTheBacklogObservation(t *testing.T) {
 func TestUnreadableStatesLeaveTheBacklogObservationBlind(t *testing.T) {
 	env := NewHandedBlockersEnvironment(EnvHandedBlockers, func(context.Context) ([]reconcile.State, error) {
 		return nil, errors.New("database is locked")
-	}, &backlogForge{fakeForge: &fakeForge{}})
+	}, &backlogForge{fakeForge: &fakeForge{}}, "")
 	if _, err := env.Observe(context.Background(), environment.ObservationQuery{}); err == nil {
 		t.Error("observe returned no error for states it could not read")
 	}
@@ -225,7 +284,7 @@ func TestThePackReadsTheTwinsHandedBlockersFromTheStore(t *testing.T) {
 		if fac.EnvID != EnvHandedBlockers {
 			continue
 		}
-		built, err := fac.Build(environment.BuildContext{TwinID: "twin-1", AdapterBindings: map[string]string{"versioncontrol": "forge"}})
+		built, err := fac.Build(environment.BuildContext{TwinID: "twin-1", TemplateID: engineeringBacklogTemplateID, AdapterBindings: map[string]string{"versioncontrol": "forge"}})
 		if err != nil {
 			t.Fatalf("build: %v", err)
 		}
@@ -266,9 +325,14 @@ type backlogForge struct {
 	reads  int
 }
 
-func (f *backlogForge) ListPRs(ctx context.Context, repo string, since time.Time) ([]versioncontrol.PRSummary, error) {
+// ListPRsFrom returns every pull request whatever the prefix, so the
+// observation's own branch check is still what is tested.
+func (f *backlogForge) ListPRsFrom(context.Context, string, string) ([]versioncontrol.PRSummary, error) {
 	f.reads++
-	return f.fakeForge.ListPRs(ctx, repo, since)
+	if f.prsErr != nil {
+		return nil, f.prsErr
+	}
+	return slices.Concat(f.prs, f.merged, f.closed), nil
 }
 
 func (f *backlogForge) ListClosedPRs(context.Context, string, int) ([]versioncontrol.PRSummary, error) {
@@ -399,13 +463,13 @@ func TestOnlyTheUnfiledKindHasALine(t *testing.T) {
 func TestAnUnreadableForgeLeavesTheBacklogObservationBlind(t *testing.T) {
 	states := func(context.Context) ([]reconcile.State, error) { return handedStates(), nil }
 	for name, vc := range map[string]versioncontrol.VersionControlAdapter{
-		"forge errors":    &backlogForge{fakeForge: &fakeForge{prsErr: errors.New("502 bad gateway")}},
-		"no-op adapter":   versioncontrol.NewNoOp(),
-		"nothing bound":   nil,
-		"merged unlisted": &noMergedForge{backlogForge{fakeForge: &fakeForge{}}},
+		"forge errors":     &backlogForge{fakeForge: &fakeForge{prsErr: errors.New("502 bad gateway")}},
+		"no-op adapter":    versioncontrol.NewNoOp(),
+		"nothing bound":    nil,
+		"list unsupported": &noHistoryForge{backlogForge{fakeForge: &fakeForge{}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			env := NewHandedBlockersEnvironment(EnvHandedBlockers, states, vc)
+			env := NewHandedBlockersEnvironment(EnvHandedBlockers, states, vc, "")
 			if _, err := env.Observe(context.Background(), environment.ObservationQuery{}); err == nil {
 				t.Error("observe returned no error for a forge it could not read")
 			}
@@ -422,9 +486,9 @@ func TestAnUnreadableForgeLeavesTheBacklogObservationBlind(t *testing.T) {
 	}
 }
 
-type noMergedForge struct{ backlogForge }
+type noHistoryForge struct{ backlogForge }
 
-func (f *noMergedForge) ListMergedPRs(context.Context, string, int) ([]versioncontrol.PRSummary, error) {
+func (f *noHistoryForge) ListPRsFrom(context.Context, string, string) ([]versioncontrol.PRSummary, error) {
 	return nil, versioncontrol.ErrUnsupported
 }
 

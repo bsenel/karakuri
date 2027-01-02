@@ -79,8 +79,9 @@ func (g *GitHub) ListPRs(ctx context.Context, repo string, since time.Time) ([]P
 	if repo == "" {
 		return nil, fmt.Errorf("github: no repo configured")
 	}
-	var raw []ghPull
-	if err := g.do(ctx, "GET", fmt.Sprintf("/repos/%s/pulls?state=open&per_page=50", repo), nil, &raw); err != nil {
+	// Every page: a pull request past the first one must not read as gone.
+	raw, err := g.allPulls(ctx, repo, "open")
+	if err != nil {
 		return nil, err
 	}
 	out := make([]PRSummary, 0, len(raw))
@@ -91,6 +92,49 @@ func (g *GitHub) ListPRs(ctx context.Context, repo string, since time.Time) ([]P
 		out = append(out, g.summary(ctx, repo, r))
 	}
 	return out, nil
+}
+
+// ListPRsFrom reads the whole history, every page, and no check run: one
+// request per pull request ever opened would be too many.
+func (g *GitHub) ListPRsFrom(ctx context.Context, repo, branchPrefix string) ([]PRSummary, error) {
+	if repo == "" {
+		repo = g.repo
+	}
+	if repo == "" {
+		return nil, fmt.Errorf("github: no repo configured")
+	}
+	raw, err := g.allPulls(ctx, repo, "all")
+	if err != nil {
+		return nil, fmt.Errorf("github: pull requests from %s: %w", branchPrefix, err)
+	}
+	var out []PRSummary
+	for _, r := range raw {
+		if strings.HasPrefix(r.Head.Ref, branchPrefix) {
+			out = append(out, g.listed(r))
+		}
+	}
+	return out, nil
+}
+
+// pullsMaxPages bounds a read of the pull requests, a hundred a page.
+const pullsMaxPages = 100
+
+// allPulls reads every page of the pull requests in state, newest first. They
+// are sorted by creation, so a comment moves none between pages.
+func (g *GitHub) allPulls(ctx context.Context, repo, state string) ([]ghPull, error) {
+	var out []ghPull
+	for page := 1; page <= pullsMaxPages; page++ {
+		var raw []ghPull
+		path := fmt.Sprintf("/repos/%s/pulls?state=%s&sort=created&direction=desc&per_page=100&page=%d", repo, state, page)
+		if err := g.do(ctx, "GET", path, nil, &raw); err != nil {
+			return nil, err
+		}
+		out = append(out, raw...)
+		if len(raw) < 100 {
+			return out, nil
+		}
+	}
+	return nil, fmt.Errorf("github: more than %d pages of %s pull requests", pullsMaxPages, state)
 }
 
 // ghPull is a pull request as GitHub's pulls endpoint lists it.
@@ -104,32 +148,49 @@ type ghPull struct {
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
 	MergedAt  *time.Time `json:"merged_at"`
-	Head      struct {
-		Ref string `json:"ref"`
-		SHA string `json:"sha"`
-	} `json:"head"`
-	Base struct {
-		Ref string `json:"ref"`
-	} `json:"base"`
-	User struct {
+	Head      ghRef      `json:"head"`
+	Base      ghRef      `json:"base"`
+	User      struct {
 		Login string `json:"login"`
 	} `json:"user"`
+}
+
+// ghRef is one end of a pull request. Repo is null when its repository is gone,
+// as a deleted fork is.
+type ghRef struct {
+	Ref  string `json:"ref"`
+	SHA  string `json:"sha"`
+	Repo *struct {
+		FullName string `json:"full_name"`
+	} `json:"repo"`
+}
+
+// fromFork reports whether the head is in another repository than the base, by
+// the two names in the API's own answer. A repository it does not name counts
+// as another one.
+func (r ghPull) fromFork() bool {
+	return r.Head.Repo == nil || r.Base.Repo == nil || !strings.EqualFold(r.Head.Repo.FullName, r.Base.Repo.FullName)
 }
 
 // summary maps one listed pull request to a PRSummary, with the combined
 // check state of its head.
 func (g *GitHub) summary(ctx context.Context, repo string, r ghPull) PRSummary {
-	s := PRSummary{
+	s := g.listed(r)
+	s.CheckState, s.FailingChecks = g.checkState(ctx, repo, r.Head.SHA)
+	return s
+}
+
+// listed is what the list itself says of a pull request: no check state.
+func (g *GitHub) listed(r ghPull) PRSummary {
+	return PRSummary{
 		ID: fmt.Sprintf("%d", r.Number), Title: r.Title, URL: r.HTMLURL,
 		Number: r.Number, NodeID: r.NodeID, Body: r.Body, Draft: r.Draft,
 		BaseBranch: r.Base.Ref,
 		Author:     r.User.Login,
 		OwnAuthor:  g.ownAuthors[strings.ToLower(r.User.Login)],
-		HeadBranch: r.Head.Ref, HeadSHA: r.Head.SHA,
+		HeadBranch: r.Head.Ref, HeadSHA: r.Head.SHA, FromFork: r.fromFork(),
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
-	s.CheckState, s.FailingChecks = g.checkState(ctx, repo, r.Head.SHA)
-	return s
 }
 
 // checkState reads the combined CI verdict for one commit.

@@ -188,3 +188,52 @@ func TestTheViewShowsABlockedSubjectItsKindsHandoverNoLongerNames(t *testing.T) 
 		}
 	}
 }
+
+// Two refs of one kind, one spent and one failing on main, share a handover
+// that names both findings; each ref still reads its own.
+func TestTheViewShowsASpentRefAndOneFailingOnMainEachWithItsOwnReason(t *testing.T) {
+	svc, store, clock := newService(t)
+	ctx := context.Background()
+	seedTwin(t, store, "twin-1", "CTO twin")
+	a := seedStanding(t, store, "twin-1", "obj-a", "stream a")
+
+	until := *clock
+	since := until.Add(-24 * time.Hour)
+	seen := since.Add(2 * time.Hour)
+	aside := seen.Add(3 * time.Hour)
+	tried := []reconcile.Attempt{{LoopID: "loop-1", At: seen.Add(time.Hour), Diagnosis: handedDiagnosis, Remedy: "pin the clock in the fixture"}}
+	checks := []string{"race-detector"}
+	onMain := reconcile.FailsOnMainDiagnosis(checks)
+	err := store.SaveReconcileState(ctx, reconcile.State{
+		ObjectiveID: a.ID, TwinID: "twin-1", Phase: reconcile.PhasePaused, Paused: true,
+		Blockers: []reconcile.Blocker{
+			{Kind: reconcile.BlockerUnmergeable, Subject: "spent-ref", Count: 2, Attempts: 1, Tried: tried, FirstSeen: seen, LastSeen: aside},
+			{Kind: reconcile.BlockerUnmergeable, Subject: "main-ref", Count: 1, FailsOnMain: checks, SetAsideAt: &aside, FirstSeen: seen, LastSeen: aside},
+		},
+		Handovers: []reconcile.Handover{{
+			Kind: reconcile.BlockerUnmergeable, Subject: "spent-ref", Reason: reconcile.HandoverAttemptsSpent,
+			Diagnosis: handedDiagnosis + "; " + onMain, Attempts: tried, Checks: checks, At: aside,
+		}},
+	})
+	if err != nil {
+		t.Fatalf("seed state: %v", err)
+	}
+
+	d, err := svc.Assemble(ctx, "twin-1", since, until)
+	if err != nil {
+		t.Fatalf("assemble: %v", err)
+	}
+	blocks := summaryOf(t, d, "obj-a").Blocks
+	for subject, want := range map[string]string{
+		"spent-ref": "blocked on " + handedDiagnosis + ", tried pin the clock in the fixture",
+		"main-ref":  reconcile.SetAsideOn(onMain, nil),
+	} {
+		block, ok := blockOn(blocks, reconcile.BlockerUnmergeable, subject)
+		if !ok {
+			t.Fatalf("blocks = %+v, want one for %s", blocks, subject)
+		}
+		if block.Reason != want {
+			t.Errorf("%s reason = %q, want %q", subject, block.Reason, want)
+		}
+	}
+}

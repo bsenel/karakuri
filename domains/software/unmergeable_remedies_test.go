@@ -213,3 +213,62 @@ func TestOnlyDeliveryIsToldToRepairAFailedCheck(t *testing.T) {
 		})
 	}
 }
+
+// Phase 40 step 14d: the line can call a failed check main's own, so every
+// stream's constraint and remedy, in the same prompt, say it is not repaired
+// on the branch. Only the delivery stream's refs are handed over; every other
+// stream is told to report it to the owner.
+func TestTheConstraintAndTheRemedyExceptMainsDefect(t *testing.T) {
+	for _, s := range []struct {
+		template, branch string
+		handsOver        bool
+	}{
+		{roadmapDeliveryTemplateID, "karakuri/phase-54-model-call-records", true},
+		{uxImprovementTemplateID, "karakuri/ux-2026-12-27", false},
+		{engineeringBacklogTemplateID, "karakuri/tech-backlog-2026-12-27", false},
+		{marketDiscoveryTemplateID, "karakuri/discovery-2026-12-27", false},
+	} {
+		t.Run(s.template, func(t *testing.T) {
+			forge := newMainForge(mainRun(1, mainCheck, mainSHA, "failure"))
+			forge.addPR(502, s.branch, map[string]string{mainCheck: "failure"})
+			tpl := streamTemplate(t, s.template)
+			var rule string
+			for _, c := range tpl.Constraints {
+				if c.ID == unmergeablePRsConstraint.ID {
+					rule += c.Description
+				}
+			}
+			for where, text := range map[string]string{
+				"the observation line": lineFor(t, observeMain(forge), s.branch),
+				"the constraint":       rule,
+				"the remedy's case":    remedyCase(tpl.BlockerRemedies["unmergeable_pr"], "check failed"),
+			} {
+				part := mainDefectPart(t, where, text)
+				requirePhrases(t, where, part, "not repair", "merge", "job's name")
+				if got := strings.Contains(part, "handed over"); got != s.handsOver {
+					t.Errorf("%s says handed over: %v, want %v: %q", where, got, s.handsOver, part)
+				}
+				if got := strings.Contains(part, "report it to the owner as a blocker"); got == s.handsOver {
+					t.Errorf("%s says to report to the owner: %v, want %v: %q", where, got, !s.handsOver, part)
+				}
+			}
+		})
+	}
+}
+
+// mainDefectPart is what text says of main's defect: from the first "main's" to
+// the job's name that closes it.
+func mainDefectPart(t *testing.T, where, text string) string {
+	t.Helper()
+	const closing = "job's name"
+	lower := strings.ToLower(text)
+	i := strings.Index(lower, "main's")
+	if i < 0 {
+		t.Fatalf("%s says nothing of main's defect: %q", where, text)
+	}
+	j := strings.Index(lower[i:], closing)
+	if j < 0 {
+		t.Fatalf("%s does not name the job: %q", where, text)
+	}
+	return lower[i : i+j+len(closing)]
+}

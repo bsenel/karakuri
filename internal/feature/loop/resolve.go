@@ -196,6 +196,7 @@ func BuildEnvironments(
 		TenantID:        tenant,
 		TwinID:          obj.TwinID,
 		AdapterBindings: adapterBindings,
+		TemplateID:      obj.TemplateID,
 		// Nil unless bootstrap wired it, which is the ordinary case for every
 		// pack except karakuri's.
 		Telemetry: envReg.Telemetry(),

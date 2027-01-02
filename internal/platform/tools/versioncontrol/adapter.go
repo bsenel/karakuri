@@ -63,6 +63,10 @@ type PRSummary struct {
 	// and the commit at its tip.
 	HeadBranch string
 	HeadSHA    string
+	// FromFork reports that the head is not in the repository the pull request
+	// merges into: it is in a fork, or in a repository that no longer exists.
+	// HeadBranch then names a branch of that other repository, not of this one.
+	FromFork bool
 	// CreatedAt and UpdatedAt say whether the pull request was opened or
 	// updated within a pass.
 	CreatedAt time.Time
@@ -124,6 +128,11 @@ type VersionControlAdapter interface {
 	CreatePR(ctx context.Context, pr PullRequest) (prURL string, err error)
 	ListPRs(ctx context.Context, repo string, since time.Time) ([]PRSummary, error)
 	GetCommits(ctx context.Context, repo string, since time.Time) ([]Commit, error)
+	// ListPRsFrom returns every pull request, in any state, whose head branch
+	// starts with branchPrefix, never a cut list. CheckState and FailingChecks
+	// are left empty. An adapter whose forge cannot returns an error wrapping
+	// ErrUnsupported.
+	ListPRsFrom(ctx context.Context, repo, branchPrefix string) ([]PRSummary, error)
 	// ListChecks returns the check runs the forge holds for ref, a branch or a
 	// commit SHA.
 	ListChecks(ctx context.Context, repo, ref string) ([]CheckRun, error)

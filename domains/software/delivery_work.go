@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -34,7 +35,18 @@ type DeliveryWork struct {
 	// Unmergeable (Phase 40 step 14b), so a pass sent to repair one knows where
 	// to post its diagnosis.
 	UnmergeablePRs map[string]int
-	Reasons        []string
+	// ReportOnly is those of Unmergeable whose every failing check fails at
+	// main's head too, sorted, and ReportOnlyChecks their names by branch
+	// (Phase 40 step 14d). Like Unmergeable they move nothing else.
+	ReportOnly       []string
+	ReportOnlyChecks map[string][]string
+	// ReportOnlyUnknown is those of Unmergeable for which it is not known
+	// whether main fails too, sorted: unknown is not passing.
+	ReportOnlyUnknown []string
+	// Unchecked is the delivery stream's open pull requests off Unmergeable
+	// that the forge did not call mergeable and green, by branch, sorted.
+	Unchecked []string
+	Reasons   []string
 }
 
 var (
@@ -53,19 +65,40 @@ func plannedItems(roadmap string) []string {
 			items = append(items, "phase "+m[1])
 			continue
 		}
-		if !strings.HasPrefix(line, "|") {
-			continue
-		}
-		cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
-		if len(cells) < 2 {
-			continue
-		}
-		id := strings.TrimSpace(cells[0])
-		if backlogID.MatchString(id) && strings.TrimSpace(cells[len(cells)-1]) == "Planned" {
+		if id, status, ok := backlogRow(line); ok && status == "Planned" {
 			items = append(items, id)
 		}
 	}
 	return items
+}
+
+// backlogRow reads one Engineering Backlog table row's ID and Status; any other
+// line is not one.
+func backlogRow(line string) (id, status string, ok bool) {
+	if !strings.HasPrefix(line, "|") {
+		return "", "", false
+	}
+	cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+	if len(cells) < 2 {
+		return "", "", false
+	}
+	id = strings.TrimSpace(cells[0])
+	return id, strings.TrimSpace(cells[len(cells)-1]), backlogID.MatchString(id)
+}
+
+// completedStatus is a Status cell that says the whole entry is done: the word
+// alone, or followed by a note after punctuation. "Completed in part" is not.
+var completedStatus = regexp.MustCompile(`^Completed *($|[:;.—–])`)
+
+// completedEntries is the Engineering Backlog entries whose Status is Completed.
+func completedEntries(roadmap string) map[string]bool {
+	done := map[string]bool{}
+	for _, line := range strings.Split(roadmap, "\n") {
+		if id, status, ok := backlogRow(line); ok && completedStatus.MatchString(status) {
+			done[id] = true
+		}
+	}
+	return done
 }
 
 // ComputeDeliveryWork reads main's roadmap text, the open pull requests and the
@@ -116,6 +149,7 @@ func ComputeDeliveryWork(roadmap string, roadmapErr error, prs []versioncontrol.
 	}
 	// Shown, not work: the delivery stream's own pull requests only.
 	unmergeable, _ := state["unmergeable_prs"].([]map[string]any)
+	unknown, _ := state["unmergeable_prs_main_unknown"].([]string)
 	for _, u := range unmergeable {
 		if u["stream"] == roadmapDeliveryTemplateID {
 			branch := fmt.Sprint(u["branch"])
@@ -126,9 +160,28 @@ func ComputeDeliveryWork(roadmap string, roadmapErr error, prs []versioncontrol.
 				}
 				w.UnmergeablePRs[branch] = n
 			}
+			if slices.Contains(unknown, branch) {
+				w.ReportOnlyUnknown = append(w.ReportOnlyUnknown, branch)
+			}
+			if u["main_defect"] == true {
+				w.ReportOnly = append(w.ReportOnly, branch)
+				if w.ReportOnlyChecks == nil {
+					w.ReportOnlyChecks = map[string][]string{}
+				}
+				w.ReportOnlyChecks[branch], _ = u["failed_checks"].([]string)
+			}
 		}
 	}
+	unchecked, _ := state["unmergeable_prs_unchecked"].([]string)
+	for _, branch := range unchecked {
+		if branchStream(branch) == roadmapDeliveryTemplateID {
+			w.Unchecked = append(w.Unchecked, branch)
+		}
+	}
+	sort.Strings(w.Unchecked)
 	sort.Strings(w.Unmergeable)
+	sort.Strings(w.ReportOnly)
+	sort.Strings(w.ReportOnlyUnknown)
 	sort.Strings(w.Reasons)
 	return w, nil
 }
@@ -165,11 +218,14 @@ func (e *deliveryWorkEnv) Observe(ctx context.Context, _ environment.Observation
 	if err != nil {
 		return environment.Observation{}, err
 	}
-	// Only the verdict and its reasons are exposed: no pull request title or
-	// comment body, so the observation carries nothing a third party wrote.
+	// Only the verdict, its reasons and branch and check names are exposed: no
+	// pull request title or comment body, so the observation carries nothing a
+	// third party wrote.
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%v|%s", work.HasWork, strings.Join(work.Reasons, "\n"))))
 	return environment.Observation{
-		EnvID: e.id, State: map[string]any{"has_work": work.HasWork, "reasons": work.Reasons, "unmergeable_prs": work.Unmergeable, "unmergeable_pr_numbers": work.UnmergeablePRs},
+		EnvID: e.id, State: map[string]any{"has_work": work.HasWork, "reasons": work.Reasons, "unmergeable_prs": work.Unmergeable, "unmergeable_pr_numbers": work.UnmergeablePRs,
+			"unmergeable_report_only": work.ReportOnly, "unmergeable_report_only_checks": work.ReportOnlyChecks,
+			"unmergeable_report_only_unknown": work.ReportOnlyUnknown, "unmergeable_unchecked": work.Unchecked},
 		Version: hex.EncodeToString(sum[:])[:16], Timestamp: time.Now().UTC(), Trust: environment.TrustOperator,
 	}, nil
 }

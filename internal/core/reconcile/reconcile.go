@@ -93,6 +93,26 @@ type Fingerprint struct {
 	// (Phase 40 step 14b). It serves the pass this fingerprint was sensed for
 	// and is not stored.
 	Proposals map[string]int `json:"-"`
+	// ReportOnly maps each ref of Unmergeable whose every failing check fails
+	// on main too to those checks' names, as the snapshot state
+	// "unmergeable_report_only" and "unmergeable_report_only_checks" name them
+	// (Phase 40 step 14d). Like Proposals it is not stored, and drift does not
+	// read it.
+	ReportOnly map[string][]string `json:"-"`
+	// Resolved maps each blocker kind to the evidence time its filed backlog
+	// entry covers, as the snapshot state "handovers_resolved" names it (Phase
+	// 40 step 14d). Like ReportOnly it is not stored, and drift does not read
+	// it.
+	Resolved map[string]time.Time `json:"-"`
+	// ReportOnlyUnknown lists the refs of Unmergeable for which it is not
+	// known whether main fails too, as the snapshot state
+	// "unmergeable_report_only_unknown" names them. It is not stored either.
+	ReportOnlyUnknown []string `json:"-"`
+	// Unchecked lists the refs off Unmergeable whose proposal the forge did
+	// not say is mergeable and green, as the snapshot state
+	// "unmergeable_unchecked" names them. Unknown is not repaired. It is not
+	// stored either.
+	Unchecked []string `json:"-"`
 	// TakenAt is when the snapshots were read.
 	TakenAt time.Time `json:"taken_at"`
 }

@@ -206,8 +206,10 @@ passes, senses, convergences, escalations and failures in the window. Under it:
   refused:  a plan or action its authority bounds refused, with the capability
             and the reason
   blocked:  what the stream cannot get past at the end of the window, such as
-            waiting_for_quota (with when it clears), bounds_violation or
-            remote_unreadable`,
+            waiting_for_quota (with when it clears), bounds_violation,
+            remote_unreadable or waiting_draft: a draft that is green, has had
+            no new commit for 36 hours and is not stacked on another open pull
+            request, with what it waits for as the reason`,
 		Example: `  # Every stream's last day.
   krk report oversight --twin twin_1
 
