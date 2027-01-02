@@ -146,6 +146,64 @@ func TestTheBacklogPassIsToldToFileOneEntryPerKindWithTheEvidence(t *testing.T) 
 	}
 }
 
+// The checks of main every stream of a kind handed over are named, each once,
+// whichever stream is listed first and whatever the other's diagnosis says
+// (Phase 40 step 14d).
+func TestTheBacklogLineNamesTheChecksOfMainOfEveryStream(t *testing.T) {
+	stream := func(id, diagnosis string, checks ...string) reconcile.State {
+		return reconcile.State{ObjectiveID: objective.ObjectiveID(id), TwinID: "twin-1", Handovers: []reconcile.Handover{{
+			Kind: reconcile.BlockerUnmergeable, Subject: "karakuri/" + id, Diagnosis: diagnosis, Checks: checks, At: handedAt,
+		}}}
+	}
+	without := stream("a", handedDiagnosis)
+	onlyChecks := stream("b", reconcile.FailsOnMainDiagnosis([]string{"race", "lint"}), "race", "lint")
+	spent := stream("c", "a flaky clock; "+reconcile.FailsOnMainDiagnosis([]string{"race"}), "race")
+
+	for name, tc := range map[string]struct {
+		states []reconcile.State
+		want   string
+	}{
+		"the stream without checks first": {
+			[]reconcile.State{without, onlyChecks, spent},
+			handedDiagnosis + "; failing checks that also fail on main: lint, race",
+		},
+		"the stream with only checks first": {
+			[]reconcile.State{onlyChecks, without},
+			handedDiagnosis + "; failing checks that also fail on main: lint, race",
+		},
+		"checks only": {
+			[]reconcile.State{onlyChecks},
+			"failing checks that also fail on main: lint, race",
+		},
+		"a diagnosis that already holds them": {
+			[]reconcile.State{spent},
+			"a flaky clock; failing checks that also fail on main: race",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			obs := observeHanded(t, tc.states)
+			if got := handedOf(t, obs)[0].Diagnosis; got != tc.want {
+				t.Errorf("diagnosis = %q, want %q", got, tc.want)
+			}
+			lines, _ := obs.State["handed_blockers_lines"].([]string)
+			if len(lines) != 1 || !strings.Contains(lines[0], "Diagnosis: "+tc.want+".") {
+				t.Errorf("lines = %q, want the diagnosis %q", lines, tc.want)
+			}
+		})
+	}
+
+	// The version moves when a check is added, not with the order of the checks.
+	before := observeHanded(t, []reconcile.State{without, onlyChecks})
+	reordered := observeHanded(t, []reconcile.State{without, stream("b", reconcile.FailsOnMainDiagnosis([]string{"lint", "race"}), "lint", "race")})
+	if before.Version != reordered.Version {
+		t.Errorf("version moved from %q to %q with nothing added", before.Version, reordered.Version)
+	}
+	added := observeHanded(t, []reconcile.State{without, stream("b", reconcile.FailsOnMainDiagnosis([]string{"race", "lint", "vet"}), "race", "lint", "vet")})
+	if before.Version == added.Version {
+		t.Errorf("version %q unchanged by a new check", before.Version)
+	}
+}
+
 // Nothing handed over: no work, an empty listing, and a hash that does not
 // move with the clock.
 func TestNoHandedBlockerGivesTheBacklogStreamNoWork(t *testing.T) {
@@ -225,7 +283,7 @@ func TestThePackReadsTheTwinsHandedBlockersFromTheStore(t *testing.T) {
 		if fac.EnvID != EnvHandedBlockers {
 			continue
 		}
-		built, err := fac.Build(environment.BuildContext{TwinID: "twin-1", AdapterBindings: map[string]string{"versioncontrol": "forge"}})
+		built, err := fac.Build(environment.BuildContext{TwinID: "twin-1", TemplateID: engineeringBacklogTemplateID, AdapterBindings: map[string]string{"versioncontrol": "forge"}})
 		if err != nil {
 			t.Fatalf("build: %v", err)
 		}

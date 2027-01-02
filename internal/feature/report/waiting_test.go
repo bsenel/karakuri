@@ -137,6 +137,44 @@ func TestDigestListsPullRequestsWaitingForAMergeWithTheReview(t *testing.T) {
 	}
 }
 
+// EB-027: a draft that waits is a block on its stream, and still not a proposal
+// waiting for a merge.
+func TestDigestShowsADraftThatWaits(t *testing.T) {
+	since := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+	reader := &fakePulls{prs: []StreamProposal{
+		{ObjectiveID: "obj-a", Number: 239, Title: "wip", State: "open", Draft: true, Review: "none",
+			WaitingSince: since, WaitingReason: "the CLI help; the web label"},
+		// A draft that is not waiting, and one no longer open.
+		{ObjectiveID: "obj-a", Number: 241, Title: "fresh", State: "open", Draft: true, Review: "none"},
+		{ObjectiveID: "obj-a", Number: 230, Title: "dropped", State: "closed", Draft: true, Review: "none",
+			WaitingSince: since, WaitingReason: "old"},
+	}}
+	svc, store, until := newServiceWithPulls(t, reader)
+	seedTwin(t, store, "twin-1", "CTO twin")
+	seedStanding(t, store, "twin-1", "obj-a", "stream a")
+	seedStanding(t, store, "twin-1", "obj-b", "stream b")
+
+	d := assembleDay(t, svc, until)
+	sa, sb := summaryOf(t, d, "obj-a"), summaryOf(t, d, "obj-b")
+
+	var got []digest.Block
+	for _, b := range sa.Blocks {
+		if b.Kind == digest.BlockWaitingDraft {
+			got = append(got, b)
+		}
+	}
+	want := digest.Block{Kind: digest.BlockWaitingDraft, Subject: "#239", Reason: "the CLI help; the web label", At: since}
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("stream a waiting_draft blocks = %+v, want only %+v", got, want)
+	}
+	if len(sa.WaitingProposals) != 0 {
+		t.Errorf("stream a waiting proposals = %+v, want no draft among them", sa.WaitingProposals)
+	}
+	if b, ok := blockOf(sb.Blocks, digest.BlockWaitingDraft); ok {
+		t.Errorf("stream b has block %+v, want none", b)
+	}
+}
+
 // Blind, not quiet (AGENTS.md rule 10, ADR 026): pull requests that could not
 // be read are a block on the stream, not an empty list that reads as nothing
 // waiting.

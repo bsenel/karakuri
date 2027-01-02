@@ -49,7 +49,29 @@ type HandedBlocker struct {
 	// filed for the kind covers, nil while none is. The kind is the owner's
 	// turn, and gives the stream no work, while it is not before EvidenceAt.
 	FiledThrough *time.Time `json:"filed_through,omitempty"`
+	// Evidence are the newest audit rows behind the blocker, newest first
+	// (EB-020).
+	Evidence []HandedEvidence `json:"evidence,omitempty"`
 }
+
+// HandedEvidence is one audit row behind a handed-over blocker.
+type HandedEvidence struct {
+	ID         string    `json:"id"`
+	At         time.Time `json:"at"`
+	Kind       string    `json:"kind"`
+	Capability string    `json:"capability,omitempty"`
+	Reason     string    `json:"reason"`
+}
+
+const (
+	// handedEvidenceRows is how many rows a blocker carries at most.
+	handedEvidenceRows = 5
+	// handedEvidenceReasonBytes is how much of a row's reason is kept, the
+	// cut mark not counted.
+	handedEvidenceReasonBytes = 300
+	// handedEvidenceCut ends a reason that was cut.
+	handedEvidenceCut = "…[cut]"
+)
 
 // filed reports whether an entry filed for the kind covers all its evidence.
 func (h HandedBlocker) filed() bool {
@@ -156,6 +178,15 @@ type handedBlockersEnv struct {
 	id   environment.EnvironmentID
 	read func(context.Context) ([]reconcile.State, error)
 	vc   versioncontrol.VersionControlAdapter
+	// listEvents and getEvent read the audit rows the evidence is taken from,
+	// both nil for an environment that is handed none: it says nothing about
+	// audit rows. They are those two reads and not the store: the store can
+	// save an objective, and no environment the loop executes through may reach
+	// a criterion writer. redact takes the configured secrets out of a row's
+	// reason.
+	listEvents func(context.Context, storage.ToolEventFilter) ([]storage.ToolEvent, error)
+	getEvent   func(context.Context, string) (storage.ToolEvent, error)
+	redact     *redactor
 }
 
 func (e *handedBlockersEnv) ID() environment.EnvironmentID { return e.id }
@@ -165,9 +196,11 @@ func (e *handedBlockersEnv) Domain() string                { return "software" }
 // lines that tell the backlog pass what to file, and has_work when there is
 // any: a kind with no entry filed, or with evidence newer than its entry. The
 // forge is read only when something is handed over. States or pull requests
-// that cannot be read are an error, never "nothing to file". The diagnoses are
-// the deployment's own agents' reasoning, and of the pull requests only a
-// handed kind and a time are kept, so the observation is the operator's.
+// or audit rows that cannot be read are an error, never "nothing to file". The
+// diagnoses are the deployment's own agents' reasoning, and of the pull
+// requests only a handed kind and a time are kept, so the observation is the
+// operator's unless an audit row it carries may hold outside text (EB-020).
+// The rows stay out of the version, or the stream's own would wake it.
 func (e *handedBlockersEnv) Observe(ctx context.Context, _ environment.ObservationQuery) (environment.Observation, error) {
 	if e.read == nil {
 		return environment.Observation{}, errors.New("no source for the reconcile states is bound")
@@ -188,11 +221,28 @@ func (e *handedBlockersEnv) Observe(ctx context.Context, _ environment.Observati
 			}
 		}
 	}
-	lines := handedBlockerLines(handed)
 	raw, err := json.Marshal(handed)
 	if err != nil {
 		return environment.Observation{}, fmt.Errorf("the handed-over blockers could not be hashed: %w", err)
 	}
+	var trust environment.Trust
+	// evidence holds, per kind still to file, the sentence on its audit rows.
+	evidence := map[string]string{}
+	for i := range handed {
+		if e.listEvents == nil || handed[i].filed() {
+			continue
+		}
+		rows, thirdParty, err := handedEvidence(ctx, e.listEvents, e.getEvent, e.redact, handed[i])
+		if err != nil {
+			return environment.Observation{}, fmt.Errorf("the audit rows behind the handed-over blockers could not be read: %w", err)
+		}
+		if thirdParty {
+			trust = environment.TrustThirdParty
+		}
+		handed[i].Evidence = rows
+		evidence[handed[i].Kind] = evidenceSentence(rows)
+	}
+	lines := handedBlockerLines(handed, evidence)
 	sum := sha256.Sum256(raw)
 	return environment.Observation{
 		EnvID: e.id,
@@ -201,6 +251,7 @@ func (e *handedBlockersEnv) Observe(ctx context.Context, _ environment.Observati
 			"handed_blockers_lines": lines,
 			"has_work":              len(lines) > 0,
 		},
+		Trust:     trust,
 		Version:   hex.EncodeToString(sum[:])[:16],
 		Timestamp: time.Now().UTC(),
 	}, nil
@@ -211,6 +262,7 @@ func handedBlockers(states []reconcile.State) []HandedBlocker {
 	byKind := map[string]*HandedBlocker{}
 	streams := map[string]map[string]bool{}
 	subjects := map[string]map[string]bool{}
+	checks := map[string]map[string]bool{}
 	for _, st := range states {
 		for _, h := range st.Handovers {
 			kind := string(h.Kind)
@@ -220,13 +272,17 @@ func handedBlockers(states []reconcile.State) []HandedBlocker {
 				byKind[kind] = hb
 				streams[kind] = map[string]bool{}
 				subjects[kind] = map[string]bool{}
+				checks[kind] = map[string]bool{}
 			}
 			streams[kind][string(st.ObjectiveID)] = true
 			if h.Subject != "" {
 				subjects[kind][h.Subject] = true
 			}
 			if hb.Diagnosis == "" {
-				hb.Diagnosis = h.Diagnosis
+				hb.Diagnosis = ownDiagnosis(h)
+			}
+			for _, c := range h.Checks {
+				checks[kind][c] = true
 			}
 			hb.Attempts = append(hb.Attempts, h.Attempts...)
 			hb.Occurrences += len(h.Cleared)
@@ -243,11 +299,28 @@ func handedBlockers(states []reconcile.State) []HandedBlocker {
 	for kind, hb := range byKind {
 		hb.Streams = sortedKeys(streams[kind])
 		hb.Subjects = sortedKeys(subjects[kind])
+		if len(checks[kind]) > 0 {
+			onMain := reconcile.FailsOnMainDiagnosis(sortedKeys(checks[kind]))
+			if hb.Diagnosis != "" {
+				onMain = hb.Diagnosis + "; " + onMain
+			}
+			hb.Diagnosis = onMain
+		}
 		sort.SliceStable(hb.Attempts, func(i, j int) bool { return hb.Attempts[i].At.Before(hb.Attempts[j].At) })
 		out = append(out, *hb)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Kind < out[j].Kind })
 	return out
+}
+
+// ownDiagnosis is a handover's diagnosis without the checks of main it ends
+// with, which handedBlockers names once for all the streams of the kind.
+func ownDiagnosis(h reconcile.Handover) string {
+	if len(h.Checks) == 0 {
+		return h.Diagnosis
+	}
+	own := strings.TrimSuffix(h.Diagnosis, reconcile.FailsOnMainDiagnosis(h.Checks))
+	return strings.TrimSuffix(own, "; ")
 }
 
 // latest is the later of a and b, b in UTC to the second, the precision the
@@ -275,7 +348,7 @@ func sortedKeys(set map[string]bool) []string {
 // would stop the blocker, and put the marker line in the pull request's
 // description. Only a kind with no entry, or with evidence newer than its
 // entry, has a line: a filed kind is the owner's turn.
-func handedBlockerLines(handed []HandedBlocker) []string {
+func handedBlockerLines(handed []HandedBlocker, evidence map[string]string) []string {
 	lines := make([]string, 0, len(handed))
 	for _, h := range handed {
 		if h.filed() {
@@ -298,6 +371,7 @@ func handedBlockerLines(handed []HandedBlocker) []string {
 			}
 			b.WriteString(".")
 		}
+		b.WriteString(evidence[h.Kind])
 		if h.FiledThrough != nil {
 			fmt.Fprintf(&b, " The entry filed for it covers the evidence up to %s: add what came since to that entry.", h.FiledThrough.Format(time.RFC3339))
 		}

@@ -62,8 +62,9 @@ func (s *Service) Assemble(ctx context.Context, twinID string, since, until time
 		sum.WaitingProposals, blind = waitingFor(pulls, pullsErr, obj.ID, until)
 		if blind != nil {
 			sum.Blocks = append(sum.Blocks, *blind)
-			sort.SliceStable(sum.Blocks, func(i, j int) bool { return sum.Blocks[i].Kind < sum.Blocks[j].Kind })
 		}
+		sum.Blocks = append(sum.Blocks, waitingDrafts(pulls, obj.ID)...)
+		sortBlocks(sum.Blocks)
 		d.Objectives = append(d.Objectives, sum)
 		d.AutonomyChanges = append(d.AutonomyChanges, s.autonomyChanges(ctx, obj, since)...)
 		if x, ok := s.exhaustion(ctx, obj, since, until); ok {
@@ -271,10 +272,14 @@ func withBlockers(blocks []digest.Block, blockers []reconcile.Blocker, handovers
 		}
 		block := digest.Block{Kind: kind, Subject: b.Subject, Count: b.Count, Attempts: b.Attempts, At: b.LastSeen}
 		if b.SetAsideAt != nil {
-			// Read from the blocker's own attempts: its kind's handover may
-			// since name another subject.
-			block.Reason = reconcile.SetAsideOn(reconcile.LastDiagnosis(b.Tried), b.Tried)
+			// Read from the blocker itself: its kind's handover may since
+			// name another subject.
+			block.Reason = reconcile.SetAsideOn(b.Diagnosis(), b.Tried)
+		} else if len(b.FailsOnMain) > 0 {
+			block.Reason = reconcile.BlockedOn(b.Diagnosis(), b.Tried)
 		} else if h, ok := spentHandover(handovers, b); ok {
+			// The blocker's own first: the handover's also names the checks of
+			// main its kind was handed over for.
 			diagnosis := reconcile.LastDiagnosis(b.Tried)
 			if diagnosis == "" && h.Subject == b.Subject {
 				diagnosis = h.Diagnosis
@@ -283,13 +288,18 @@ func withBlockers(blocks []digest.Block, blockers []reconcile.Blocker, handovers
 		}
 		blocks = append(blocks, block)
 	}
+	sortBlocks(blocks)
+	return blocks
+}
+
+// sortBlocks orders a stream's blocks by kind, then subject.
+func sortBlocks(blocks []digest.Block) {
 	sort.SliceStable(blocks, func(i, j int) bool {
 		if blocks[i].Kind != blocks[j].Kind {
 			return blocks[i].Kind < blocks[j].Kind
 		}
 		return blocks[i].Subject < blocks[j].Subject
 	})
-	return blocks
 }
 
 // spentHandover is the handover that says the stream spent its attempts on

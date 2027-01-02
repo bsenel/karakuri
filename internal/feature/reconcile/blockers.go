@@ -20,13 +20,17 @@ import (
 // fix (Phase 40 step 14b): the one with the highest count, then the oldest
 // first seen, then kind, then subject, so every pass chooses alike. Quota is
 // waiting, not something a pass can fix, and is never chosen; nor is a blocker
-// set aside (Phase 40 step 14d), whose attempts are spent. The remedy is the
+// set aside (Phase 40 step 14d), which the stream goes on without, nor one on a
+// ref of reportOnly, which no pass on the ref can fix. The remedy is the
 // objective's template's text for that kind.
-func unblockBrief(blockers []reconcile.Blocker, tmpl objective.Template) *coreloop.Unblock {
+func unblockBrief(blockers []reconcile.Blocker, tmpl objective.Template, reportOnly map[string][]string) *coreloop.Unblock {
 	var best *reconcile.Blocker
 	for i := range blockers {
 		b := &blockers[i]
 		if b.Kind == reconcile.BlockerDeferredQuota || b.SetAsideAt != nil {
+			continue
+		}
+		if b.Kind == reconcile.BlockerUnmergeable && len(reportOnly[b.Subject]) > 0 {
 			continue
 		}
 		if best == nil || blockerBefore(*b, *best) {
@@ -158,7 +162,10 @@ func clearUnlistedUnmergeable(st *reconcile.State, fp *reconcile.Fingerprint, at
 	kept := st.Blockers[:0]
 	for _, b := range st.Blockers {
 		if b.Kind == reconcile.BlockerUnmergeable && !listed[b.Subject] {
-			cleared = append(cleared, reconcile.Clear{Kind: b.Kind, Subject: b.Subject, At: at})
+			// Main's repair clearing it is no evidence that it came back.
+			if !b.FailedOnMain {
+				cleared = append(cleared, reconcile.Clear{Kind: b.Kind, Subject: b.Subject, At: at})
+			}
 			continue
 		}
 		kept = append(kept, b)
@@ -189,13 +196,14 @@ func clearMetCriteria(st *reconcile.State, criteria []objective.Criterion, conve
 	return cleared
 }
 
-// refreshSpentBlockers gives a blocker whose attempts are spent, or that is set
-// aside, its attempts again. Its handover already holds what was tried, so
-// keeping it here would hand it over a second time.
+// refreshSpentBlockers gives a blocker whose attempts are spent, that is set
+// aside, or that was handed over for a failure of main its attempts again. Its
+// handover already holds what was tried, so keeping it here would hand it over
+// a second time.
 func refreshSpentBlockers(st *reconcile.State, limit int) {
 	for i := range st.Blockers {
-		if b := &st.Blockers[i]; b.Attempts >= limit || b.SetAsideAt != nil {
-			b.Attempts, b.Tried, b.SetAsideAt = 0, nil, nil
+		if b := &st.Blockers[i]; b.Attempts >= limit || b.SetAsideAt != nil || len(b.FailsOnMain) > 0 {
+			b.Attempts, b.Tried, b.SetAsideAt, b.FailsOnMain = 0, nil, nil, nil
 		}
 	}
 }
@@ -274,7 +282,10 @@ func (s *Service) noteBlockers(st *reconcile.State, outcome reconcile.Outcome, f
 		switch b.Kind {
 		case reconcile.BlockerPlanError, reconcile.BlockerPlanRefused, reconcile.BlockerPushedRefsViolation, reconcile.BlockerDeferredQuota, reconcile.BlockerUnmergeable:
 			if !raised[blockerKey{b.Kind, b.Subject}] {
-				cleared = append(cleared, reconcile.Clear{Kind: b.Kind, Subject: b.Subject, At: at})
+				// Main's repair clearing it is no evidence that it came back.
+				if !b.FailedOnMain {
+					cleared = append(cleared, reconcile.Clear{Kind: b.Kind, Subject: b.Subject, At: at})
+				}
 				continue
 			}
 		}
@@ -406,11 +417,99 @@ func handOverSpent(st *reconcile.State, b reconcile.Blocker, at time.Time) bool 
 	h.Subject = b.Subject
 	h.Reason = reconcile.HandoverAttemptsSpent
 	if d := reconcile.LastDiagnosis(b.Tried); d != "" {
-		h.Diagnosis = d
+		h.Diagnosis = withMainChecks(d, h.Checks)
 	}
 	h.Attempts = append(h.Attempts, b.Tried...)
 	h.At = at
 	return added
+}
+
+// handOverFailsOnMain hands over, with no attempt, each unmergeable_pr blocker
+// on a ref of refs whose failing checks all fail on main too (Phase 40 step
+// 14d), then sets it aside or stops the stream as for a spent one. A blocker set
+// aside because its attempts were spent has its checks handed over and is
+// otherwise left as it is. fp lists only the refs the objective answers for. It
+// says whether a check of main not handed over before was added.
+func (s *Service) handOverFailsOnMain(ctx context.Context, st *reconcile.State, obj objective.Objective, tmpl objective.Template, fp reconcile.Fingerprint, at time.Time) (added bool) {
+	for _, ref := range fp.Unmergeable {
+		checks := fp.ReportOnly[ref]
+		// Found afresh for each ref: setting one aside shifts st.Blockers.
+		i := slices.IndexFunc(st.Blockers, func(b reconcile.Blocker) bool {
+			return b.Kind == reconcile.BlockerUnmergeable && b.Subject == ref
+		})
+		if len(checks) == 0 || i < 0 {
+			continue
+		}
+		b := &st.Blockers[i]
+		// Spent, not failing on main: setAside reads FailsOnMain as the mark of
+		// a set-aside that cost no attempt.
+		spent := b.SetAsideAt != nil && len(b.FailsOnMain) == 0
+		if !spent {
+			b.FailsOnMain, b.FailedOnMain = slices.Clone(checks), true
+		}
+		added = handOverMainChecks(st, *b, checks, at) || added
+		if b.SetAsideAt == nil {
+			s.setAsideOrStop(ctx, st, obj, tmpl, fp, b)
+		}
+	}
+	return added
+}
+
+// handOverMainChecks adds checks, the failing checks of main on the blocker's
+// ref, to its kind's handover. Each check is handed over once: one already
+// listed, from this ref or another, changes nothing, the handover's time
+// included. A spent or a recurring handover stays about its own subject, which
+// its attempts and clears are about. It says whether a check was added.
+func handOverMainChecks(st *reconcile.State, b reconcile.Blocker, checks []string, at time.Time) bool {
+	h := handoverOf(st, b.Kind)
+	var fresh []string
+	for _, c := range checks {
+		if h == nil || !slices.Contains(h.Checks, c) {
+			fresh = append(fresh, c)
+		}
+	}
+	if len(fresh) == 0 {
+		return false
+	}
+	if h == nil {
+		st.Handovers = append(st.Handovers, reconcile.Handover{Kind: b.Kind})
+		h = &st.Handovers[len(st.Handovers)-1]
+	}
+	h.Checks = append(h.Checks, fresh...)
+	if h.Reason != reconcile.HandoverAttemptsSpent && h.Reason != reconcile.HandoverRecurring {
+		h.Subject, h.Reason = b.Subject, reconcile.HandoverFailsOnMain
+	}
+	// Only a spent handover holds attempts, so only it has a diagnosis of its own.
+	h.Diagnosis = withMainChecks(reconcile.LastDiagnosis(h.Attempts), h.Checks)
+	h.At = at
+	return true
+}
+
+// withMainChecks is a handover's diagnosis: what its attempts found, if
+// anything, and the failing checks of main handed over, if any.
+func withMainChecks(diagnosis string, checks []string) string {
+	switch {
+	case len(checks) == 0:
+		return diagnosis
+	case diagnosis == "":
+		return reconcile.FailsOnMainDiagnosis(checks)
+	}
+	return diagnosis + "; " + reconcile.FailsOnMainDiagnosis(checks)
+}
+
+// releaseFromMain gives a blocker handed over for a failure of main its
+// attempts again once its ref is still unmergeable and no longer reads that way:
+// what fails now is the ref's own (Phase 40 step 14d). While it is not known
+// whether main fails too, the mark stays (AGENTS.md rule 10). A ref no longer
+// listed is cleared by noteBlockers instead.
+func releaseFromMain(st *reconcile.State, fp reconcile.Fingerprint) {
+	for i := range st.Blockers {
+		b := &st.Blockers[i]
+		if len(b.FailsOnMain) > 0 && len(fp.ReportOnly[b.Subject]) == 0 && slices.Contains(fp.Unmergeable, b.Subject) &&
+			!slices.Contains(fp.ReportOnlyUnknown, b.Subject) {
+			b.Attempts, b.Tried, b.SetAsideAt, b.FailsOnMain = 0, nil, nil, nil
+		}
+	}
 }
 
 // countTogether says whether clears of kind on subjects a and b are one
@@ -426,7 +525,9 @@ func countTogether(kind reconcile.BlockerKind, a, b string) bool {
 // step 14c, EB-023). Once a kind is handed over, a clear about the handover's
 // subject adds its time as evidence; another subject adds its times only when it
 // too clears twice inside the window, and a recurring handover then names it.
-// pushed_refs_violation counts per kind (countTogether). The stream keeps
+// A handover of main's checks holds no clears: a subject, its own included,
+// comes back only by clearing twice, which makes the handover recurring and
+// keeps the checks. pushed_refs_violation counts per kind (countTogether). The stream keeps
 // running either way. Quota is waiting, not a blocker a fix removes, and is
 // never handed over. It says whether it added a handover or evidence to one.
 func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.Duration, at time.Time) (added bool) {
@@ -443,7 +544,7 @@ func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.
 			continue
 		}
 		h := handoverOf(st, c.Kind)
-		if h != nil && countTogether(c.Kind, h.Subject, c.Subject) {
+		if h != nil && h.Reason != reconcile.HandoverFailsOnMain && countTogether(c.Kind, h.Subject, c.Subject) {
 			h.Cleared = append(h.Cleared, c.At)
 			added = true
 		} else {
@@ -466,8 +567,8 @@ func noteRecurrence(st *reconcile.State, cleared []reconcile.Clear, window time.
 				h.Cleared = append(h.Cleared, times...)
 				// A spent handover stays about the subject whose attempts were
 				// spent: the backlog report matches it on that subject.
-				if h.Reason == reconcile.HandoverRecurring {
-					h.Subject = c.Subject
+				if h.Reason != reconcile.HandoverAttemptsSpent {
+					h.Subject, h.Reason = c.Subject, reconcile.HandoverRecurring
 				}
 			}
 		}
@@ -530,13 +631,46 @@ func namesOneItem(kind reconcile.BlockerKind) bool {
 	return kind == reconcile.BlockerUnmergeable || kind == reconcile.BlockerPushedRefsViolation
 }
 
-// setAside marks a spent, handed-over blocker as one the stream goes on without
+// hasRepairableRef says whether a ref of fp other than b's can still be
+// repaired: one that does not fail only with main and whose blocker is not set
+// aside. Such a ref is something to go on with, though unmergeable refs do not
+// count as the work environment's work. It stops counting once its own attempts
+// are spent, so a stream does not run on it for good.
+func hasRepairableRef(st *reconcile.State, fp reconcile.Fingerprint, b reconcile.Blocker) bool {
+	return slices.ContainsFunc(fp.Unmergeable, func(ref string) bool {
+		if ref == b.Subject || len(fp.ReportOnly[ref]) > 0 {
+			return false
+		}
+		return !slices.ContainsFunc(st.Blockers, func(o reconcile.Blocker) bool {
+			return o.Kind == reconcile.BlockerUnmergeable && o.Subject == ref && o.SetAsideAt != nil
+		})
+	})
+}
+
+// setAsideOrStop goes on without a handed-over blocker, or takes the stream out
+// of rotation when there is nothing to go on with. A stream already paused is
+// left as it is. b points into st.Blockers, and fp lists only the refs the
+// objective answers for.
+func (s *Service) setAsideOrStop(ctx context.Context, st *reconcile.State, obj objective.Objective, tmpl objective.Template, fp reconcile.Fingerprint, b *reconcile.Blocker) {
+	if st.Paused {
+		return
+	}
+	if namesOneItem(b.Kind) && (mayHaveOtherWork(tmpl, fp) || hasRepairableRef(st, fp, *b)) {
+		s.setAside(ctx, st, obj, b)
+		return
+	}
+	s.stopOnBlocker(ctx, st, obj, *b)
+}
+
+// setAside marks a handed-over blocker as one the stream goes on without
 // (Phase 40 step 14d), and writes the audit row the owner reads it in. The
-// failed passes, flat scores and passes that left the ref's tip unmoved until
-// now were spent on that blocker, so the breaker, the stall detector and
-// no_progress count afresh for the work the stream goes on with; left standing,
-// they would stop it on the item set aside. b points into st.Blockers and must
-// not be read after the drop.
+// passes that left the ref's tip unmoved until now were spent on that blocker,
+// so no_progress counts afresh for the work the stream goes on with. So do the
+// breaker and the stall detector when its attempts were spent; left standing,
+// they would stop the stream on the item set aside. A failure of main costs no
+// attempt, and its ref can turn report-only again and again, so it resets
+// neither: a stream would escape the circuit breaker that way. b points into
+// st.Blockers and must not be read after the drop.
 func (s *Service) setAside(ctx context.Context, st *reconcile.State, obj objective.Objective, b *reconcile.Blocker) {
 	at := s.now()
 	b.SetAsideAt = &at
@@ -544,16 +678,20 @@ func (s *Service) setAside(ctx context.Context, st *reconcile.State, obj objecti
 		"kind":      string(b.Kind),
 		"subject":   b.Subject,
 		"attempts":  b.Attempts,
-		"diagnosis": reconcile.LastDiagnosis(b.Tried),
+		"diagnosis": b.Diagnosis(),
 	})
-	st.ConsecutiveFailures, st.ScoreStreak, st.StalledPasses = 0, 0, 0
+	st.StalledPasses = 0
+	// FailsOnMain marks the set-aside that cost no attempt.
+	if len(b.FailsOnMain) == 0 {
+		st.ConsecutiveFailures, st.ScoreStreak = 0, 0
+	}
 	dropBlocker(st, reconcile.BlockerNoProgress, string(obj.ID))
 }
 
 // stopOnSetAside stops a stream on a blocker it had set aside, once a pass
 // raises it again (its LastSeen is at, the time noteBlockers stamped) and the
-// work environment says there is nothing else to do (Phase 40 step 14d). A
-// blocker only still listed says nothing about this pass. The mark is dropped
+// work environment says there is nothing else to do, nor another ref to repair
+// (Phase 40 step 14d). A blocker only still listed says nothing about this pass. The mark is dropped
 // from the blocker the stream stops on, which is no longer one the stream goes
 // on without.
 func (s *Service) stopOnSetAside(ctx context.Context, st *reconcile.State, obj objective.Objective, tmpl objective.Template, fp reconcile.Fingerprint, at time.Time) {
@@ -561,7 +699,7 @@ func (s *Service) stopOnSetAside(ctx context.Context, st *reconcile.State, obj o
 		return
 	}
 	for i := range st.Blockers {
-		if b := &st.Blockers[i]; b.SetAsideAt != nil && b.LastSeen.Equal(at) {
+		if b := &st.Blockers[i]; b.SetAsideAt != nil && b.LastSeen.Equal(at) && !hasRepairableRef(st, fp, *b) {
 			b.SetAsideAt = nil
 			s.stopOnBlocker(ctx, st, obj, *b)
 			return
@@ -569,21 +707,25 @@ func (s *Service) stopOnSetAside(ctx context.Context, st *reconcile.State, obj o
 	}
 }
 
-// stopOnBlocker takes a stream that spent its attempts on a blocker out of
-// rotation (Phase 40 step 14c): the objective is blocked and the state paused
+// stopOnBlocker takes a stream that spent its attempts on a blocker, or has one
+// only a repair of main clears, out of rotation (Phase 40 steps 14c and 14d): the objective is blocked and the state paused
 // with "blocked on <diagnosis>, tried <what>", so no further pass is spent on
 // it until the owner resumes it. The breaker is not involved: the stream ends
 // with a diagnosis, not a breaker checkpoint that has none.
 func (s *Service) stopOnBlocker(ctx context.Context, st *reconcile.State, obj objective.Objective, b reconcile.Blocker) {
 	pausedAt := s.now()
 	st.Paused = true
-	st.PausedReason = reconcile.BlockedOn(reconcile.LastDiagnosis(b.Tried), b.Tried)
+	st.PausedReason = reconcile.BlockedOn(b.Diagnosis(), b.Tried)
+	reason := "blocker_attempts_spent"
+	if len(b.FailsOnMain) > 0 {
+		reason = "blocker_fails_on_main"
+	}
 	st.PausedBy, st.PausedAt = "", &pausedAt
 	st.Phase = reconcile.PhasePaused
 	st.NextDueAt = nil
 	_ = s.store.UpdateObjectiveStatus(ctx, obj.ID, objective.StatusBlocked)
 	s.publish(ctx, event.TypeObjectiveSuspended, obj, map[string]any{
-		"reason":   "blocker_attempts_spent",
+		"reason":   reason,
 		"summary":  st.PausedReason,
 		"kind":     string(b.Kind),
 		"subject":  b.Subject,

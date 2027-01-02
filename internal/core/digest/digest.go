@@ -184,6 +184,8 @@ const (
 	BlockBoundsViolation BlockKind = "bounds_violation"
 	// BlockRemoteUnreadable is a latest pass that could see no environment.
 	BlockRemoteUnreadable BlockKind = "remote_unreadable"
+	// BlockWaitingDraft is a draft proposal that waits for a person (EB-027).
+	BlockWaitingDraft BlockKind = "waiting_draft"
 )
 
 // Block is one thing a stream is blocked on. Until is zero when nothing says

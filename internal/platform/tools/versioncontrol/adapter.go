@@ -63,6 +63,10 @@ type PRSummary struct {
 	// and the commit at its tip.
 	HeadBranch string
 	HeadSHA    string
+	// FromFork reports that the head is not in the repository the pull request
+	// merges into: it is in a fork, or in a repository that no longer exists.
+	// HeadBranch then names a branch of that other repository, not of this one.
+	FromFork bool
 	// CreatedAt and UpdatedAt say whether the pull request was opened or
 	// updated within a pass.
 	CreatedAt time.Time

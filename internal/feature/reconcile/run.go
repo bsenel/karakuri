@@ -365,7 +365,8 @@ func (s *Service) reconcileNow(
 		StartedAt:   started,
 	}
 
-	brief := unblockBrief(st.Blockers, tmpl)
+	releaseFromMain(st, fp)
+	brief := unblockBrief(st.Blockers, tmpl, fp.ReportOnly)
 	if brief != nil {
 		brief.Recalled = s.recalledRemedies(ctx, def.ID, brief.Kind)
 		// An unmergeable_pr blocker's subject is the ref; the pass posts
@@ -500,18 +501,17 @@ func (s *Service) reconcileNow(
 			outcome.Error = ""
 		}
 		if b.Attempts >= limit {
+			// The ref's own failure spent them: its clear is evidence again.
+			attempted.FailedOnMain = false
 			handed = handOverSpent(st, b, outcome.EndedAt) || handed
-			if !st.Paused {
-				if namesOneItem(b.Kind) && mayHaveOtherWork(tmpl, fp) {
-					s.setAside(ctx, st, obj, attempted)
-				} else {
-					s.stopOnBlocker(ctx, st, obj, b)
-				}
-			}
+			s.setAsideOrStop(ctx, st, obj, tmpl, answered, attempted)
 		}
 	}
+	if !escalated && outcome.Deferred == "" {
+		handed = s.handOverFailsOnMain(ctx, st, obj, tmpl, answered, outcome.EndedAt) || handed
+	}
 	if !escalated && outcome.Deferred == "" && !st.Paused {
-		s.stopOnSetAside(ctx, st, obj, tmpl, fp, outcome.EndedAt)
+		s.stopOnSetAside(ctx, st, obj, tmpl, answered, outcome.EndedAt)
 	}
 	s.keepConfirmedRemedy(ctx, st, def.ID, brief, final.Remedy)
 	err = s.finish(ctx, st, obj, cadence, outcome, &fp)
