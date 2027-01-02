@@ -4,8 +4,8 @@ package reconcile
 // pass ends.
 //
 // The stored fact these tests use for "the provider answered a call of this
-// pass" is a model call record of the probe's objective, made since the pass
-// started, with Failed false: what the agent factory writes for a server call
+// pass" is a model call record of the probe's objective and loop ID, with
+// Failed false: what the agent factory writes for a server call
 // and the loop writes for a coding agent run. A record alone is no proof, since
 // a refused call is recorded too, with Failed true.
 

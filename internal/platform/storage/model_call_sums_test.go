@@ -49,6 +49,7 @@ func sumsStore(t *testing.T) (*storage.GORMStorage, *[]string) {
 
 	a := call(coreagent.CallPlan, "one", sumsAt)
 	a.SystemBytes, a.UserBytes = 10, 20
+	a.LoopID = "loop-a"
 	a.InputTokens, a.CacheReadTokens, a.OutputTokens = n(100), n(0), n(7)
 	b := call(coreagent.CallPlan, "two", sumsAt.Add(time.Hour))
 	b.SystemBytes, b.UserBytes, b.Failed = 1, 2, true
@@ -131,6 +132,10 @@ func TestModelCallSumsApplyEveryFilter(t *testing.T) {
 			map[string]int64{"plan": 2}},
 		{"objective", coreagent.ModelCallFilter{ObjectiveID: "one"},
 			map[string]int64{"judge": 1, "plan": 1}},
+		{"loop", coreagent.ModelCallFilter{ObjectiveID: "one", LoopID: "loop-a"},
+			map[string]int64{"plan": 1}},
+		{"another loop", coreagent.ModelCallFilter{ObjectiveID: "one", LoopID: "loop-b"},
+			map[string]int64{}},
 		{"a set of objectives", coreagent.ModelCallFilter{ObjectiveIDs: []string{"two"}},
 			map[string]int64{"plan": 1}},
 		{"an objective outside the set", coreagent.ModelCallFilter{ObjectiveID: "one", ObjectiveIDs: []string{"two"}},

@@ -367,9 +367,6 @@ type heldStream struct {
 	// it left that alone. A hold that ends early moves back only these.
 	postponedTo  time.Time
 	reconcileWas *time.Time
-	// shown is set once deferHeld raised the stream's deferred_quota blocker,
-	// which the quota coming back takes off again.
-	shown bool
 }
 
 // dropHeld forgets a stream that is no longer the hold's to start or report.
@@ -455,9 +452,8 @@ func (s *Service) deferHeld(ctx context.Context, now, until time.Time, probe obj
 			}
 			held.postponedTo, held.reconcileWas = until, was
 		}
-		shown := s.showHeld(ctx, st, now)
+		s.showHeld(ctx, id, now)
 		s.mu.Lock()
-		held.shown = shown || s.quotaHeld[id].shown
 		// A pass may have brought the quota back since quotaHold said it was
 		// out, too early to see what was stored just now.
 		ended := !s.quotaOut && !held.postponedTo.IsZero()
@@ -467,39 +463,41 @@ func (s *Service) deferHeld(ctx context.Context, now, until time.Time, probe obj
 		s.mu.Unlock()
 		if ended {
 			s.wakeHeld(ctx, id, now, held.reconcileWas)
-			if held.shown {
-				s.unshowHeld(ctx, id, now)
-			}
+			s.unshowHeld(ctx, id, now)
 		}
 	}
 }
 
 // showHeld stores a held stream as waiting for quota (EB-031): idle, whatever
 // phase a cut-off pass left, with a deferred_quota blocker, which
-// reconcile-status and the oversight view read. It writes only what differs
-// and says whether it raised the blocker.
-func (s *Service) showHeld(ctx context.Context, st reconcile.State, now time.Time) bool {
-	raised := !slices.ContainsFunc(st.Blockers, isQuotaBlocker)
-	if !raised && st.Phase == reconcile.PhaseIdle {
-		return false
-	}
-	if raised {
-		raiseBlocker(&st, reconcile.BlockerDeferredQuota, string(st.ObjectiveID), now)
-	}
-	stored, err := s.store.SetReconcileStateHeld(ctx, st.ObjectiveID, s.holder, now, st.Blockers)
-	if err != nil {
-		slog.Warn("could not store that a held stream waits for quota",
-			"objective", string(st.ObjectiveID), "error", err)
-	}
-	return stored && raised
-}
-
-// unshowHeld takes off the blocker showHeld raised, so that a stream waiting
-// only for a slot or its cadence no longer reads as waiting for quota.
-func (s *Service) unshowHeld(ctx context.Context, id objective.ObjectiveID, now time.Time) {
+// reconcile-status and the oversight view read. It reads the row again, since a
+// pass still running when the due rows were read may have saved newer blockers,
+// and writes only what differs.
+func (s *Service) showHeld(ctx context.Context, id objective.ObjectiveID, now time.Time) {
 	st, err := s.store.GetReconcileState(ctx, id)
 	if err == nil {
-		_, err = s.store.SetReconcileStateHeld(ctx, id, s.holder, now, slices.DeleteFunc(st.Blockers, isQuotaBlocker))
+		raised := !slices.ContainsFunc(st.Blockers, isQuotaBlocker)
+		if !raised && st.Phase == reconcile.PhaseIdle {
+			return
+		}
+		if raised {
+			raiseBlocker(&st, reconcile.BlockerDeferredQuota, string(id), now)
+		}
+		_, err = s.store.SetReconcileStateHeld(ctx, id, now, st.Blockers)
+	}
+	if err != nil {
+		slog.Warn("could not store that a held stream waits for quota",
+			"objective", string(id), "error", err)
+	}
+}
+
+// unshowHeld takes the quota blocker off a released stream, so that one waiting
+// only for a slot or its cadence no longer reads as waiting for quota. A
+// stream without one is not written, which keeps its phase.
+func (s *Service) unshowHeld(ctx context.Context, id objective.ObjectiveID, now time.Time) {
+	st, err := s.store.GetReconcileState(ctx, id)
+	if err == nil && slices.ContainsFunc(st.Blockers, isQuotaBlocker) {
+		_, err = s.store.SetReconcileStateHeld(ctx, id, now, slices.DeleteFunc(st.Blockers, isQuotaBlocker))
 	}
 	if err != nil {
 		slog.Warn("could not store that a held stream no longer waits for quota",
@@ -524,10 +522,10 @@ func (s *Service) noteQuota(ctx context.Context, outcome reconcile.Outcome, now 
 	id := outcome.ObjectiveID
 
 	s.mu.Lock()
-	// This pass schedules its own stream, so nothing of the hold's is left on
-	// it to move back or to take off.
+	// This pass schedules its own stream, so no time of the hold's is left on
+	// it to move back.
 	if h, held := s.quotaHeld[id]; held {
-		h.postponedTo, h.shown = time.Time{}, false
+		h.postponedTo = time.Time{}
 		s.quotaHeld[id] = h
 	}
 	switch {
@@ -630,10 +628,12 @@ func (s *Service) releaseQuotaLocked(by objective.ObjectiveID, back *quotaReleas
 		if back.now.Before(h.postponedTo) {
 			back.wake[id] = h.reconcileWas
 		}
-		if h.shown && !s.running[id] {
+		// Whoever raised the blocker, the hold itself or the stream's own
+		// refused pass, it was for the hold that ends here.
+		if !s.running[id] {
 			back.unshow = append(back.unshow, id)
 		}
-		h.until, h.told, h.shown = s.quotaUntil, true, false
+		h.until, h.told = s.quotaUntil, true
 		s.quotaHeld[id] = h
 		back.returned(id, h)
 	}
@@ -741,6 +741,8 @@ func (s *Service) dispatch(ctx context.Context, id objective.ObjectiveID, forced
 	default:
 		s.mu.Lock()
 		delete(s.running, id)
+		// A refusal may have marked it meanwhile, though no pass started.
+		delete(s.quotaStale, id)
 		s.mu.Unlock()
 		return
 	}
