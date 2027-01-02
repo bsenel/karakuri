@@ -180,13 +180,17 @@ type Service struct {
 	// found it (Phase 40 step 9), under the same lock as running. The quota is
 	// the deployment's, not one stream's: while it is out Tick starts no pass
 	// until quotaUntil, then one probe, by quotaProbe, and nothing beside it
-	// until that probe ends. Held in memory only: a restart forgets it, so a
+	// until that probe has an answer or ends. Once the probe is refused,
+	// quotaRefused is set: quotaProbe still keeps a second probe off while
+	// that stream has a pass running, but none of its passes releases the
+	// hold in mid-pass. Held in memory only: a restart forgets it, so a
 	// restarted server learns the quota is out again from the first pass it
 	// starts, at the cost of one more refusal, until step 9a reads the stored
 	// deferral back instead.
-	quotaOut   bool
-	quotaUntil time.Time
-	quotaProbe objective.ObjectiveID
+	quotaOut     bool
+	quotaUntil   time.Time
+	quotaProbe   objective.ObjectiveID
+	quotaRefused bool
 	// quotaStale is the passes that were running when the quota went out.
 	// Their end says nothing about the quota now (EB-031). Under the same lock.
 	quotaStale map[objective.ObjectiveID]bool
@@ -367,6 +371,10 @@ type heldStream struct {
 	// it left that alone. A hold that ends early moves back only these.
 	postponedTo  time.Time
 	reconcileWas *time.Time
+	// otherDeferral is set when the stream's own later pass was deferred for
+	// a budget or a rate limit, which raise the same blocker kind as the
+	// quota, so a release leaves its blocker.
+	otherDeferral bool
 }
 
 // dropHeld forgets a stream that is no longer the hold's to start or report.
@@ -420,7 +428,7 @@ func (s *Service) quotaHold(now time.Time, ids []objective.ObjectiveID) (objecti
 	if s.running[s.quotaProbe] || now.Before(s.quotaUntil) || i < 0 {
 		return "", s.quotaUntil, true
 	}
-	s.quotaProbe = ids[i]
+	s.quotaProbe, s.quotaRefused = ids[i], false
 	return s.quotaProbe, s.quotaUntil, true
 }
 
@@ -456,13 +464,15 @@ func (s *Service) deferHeld(ctx context.Context, now, until time.Time, probe obj
 		s.mu.Lock()
 		// A pass may have brought the quota back since quotaHold said it was
 		// out, too early to see what was stored just now.
-		ended := !s.quotaOut && !held.postponedTo.IsZero()
+		ended := !s.quotaOut
 		if !ended {
 			s.quotaHeld[id] = held
 		}
 		s.mu.Unlock()
 		if ended {
-			s.wakeHeld(ctx, id, now, held.reconcileWas)
+			if !held.postponedTo.IsZero() {
+				s.wakeHeld(ctx, id, now, held.reconcileWas)
+			}
 			s.unshowHeld(ctx, id, now)
 		}
 	}
@@ -526,6 +536,12 @@ func (s *Service) noteQuota(ctx context.Context, outcome reconcile.Outcome, now 
 	// it to move back.
 	if h, held := s.quotaHeld[id]; held {
 		h.postponedTo = time.Time{}
+		switch {
+		case outcome.Deferred == "budget_exhausted" || outcome.Deferred == "provider_rate_limited":
+			h.otherDeferral = true
+		case outcome.LoopID != "":
+			h.otherDeferral = false
+		}
 		s.quotaHeld[id] = h
 	}
 	switch {
@@ -538,6 +554,9 @@ func (s *Service) noteQuota(ctx context.Context, outcome reconcile.Outcome, now 
 			s.quotaStale = maps.Clone(s.running)
 		}
 		s.quotaOut, s.quotaUntil = true, until
+		if id == s.quotaProbe {
+			s.quotaRefused = true
+		}
 		s.quotaHeld[id] = heldStream{twin: outcome.TwinID, reason: outcomeWaitingForQuota}
 		slog.Info("coding agent quota out; holding every stream", "objective", string(id), "until", until)
 	case outcome.LoopID != "" && outcome.Deferred == "" && s.quotaOut && !s.quotaStale[id]:
@@ -582,7 +601,7 @@ func (s *Service) releaseOnAnswer(ctx context.Context, id objective.ObjectiveID,
 	}
 	back := quotaRelease{now: s.now()}
 	s.mu.Lock()
-	if s.quotaOut && s.quotaProbe == id {
+	if s.probingLocked(id) {
 		s.releaseQuotaLocked(id, &back)
 	}
 	s.mu.Unlock()
@@ -593,7 +612,12 @@ func (s *Service) releaseOnAnswer(ctx context.Context, id objective.ObjectiveID,
 func (s *Service) probing(id objective.ObjectiveID) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.quotaOut && s.quotaProbe == id
+	return s.probingLocked(id)
+}
+
+// probingLocked is probing for a caller that holds s.mu.
+func (s *Service) probingLocked(id objective.ObjectiveID) bool {
+	return s.quotaOut && s.quotaProbe == id && !s.quotaRefused
 }
 
 // quotaRelease is what bringing the quota back leaves to do outside s.mu.
@@ -628,9 +652,10 @@ func (s *Service) releaseQuotaLocked(by objective.ObjectiveID, back *quotaReleas
 		if back.now.Before(h.postponedTo) {
 			back.wake[id] = h.reconcileWas
 		}
-		// Whoever raised the blocker, the hold itself or the stream's own
-		// refused pass, it was for the hold that ends here.
-		if !s.running[id] {
+		// The blocker, raised by the hold or by the stream's own refused
+		// pass, ends with the hold, unless a later pass of the stream was
+		// deferred for another reason.
+		if !s.running[id] && !h.otherDeferral {
 			back.unshow = append(back.unshow, id)
 		}
 		h.until, h.told = s.quotaUntil, true
@@ -696,9 +721,10 @@ func (s *Service) byPriority(ctx context.Context, due []reconcile.State, order [
 // waits for a running pass to end, never for the pipeline to drain. Among the
 // objectives that waited, and among the rest, ids keeps its order.
 //
-// Applied only outside the quota hold: the probe is the highest-priority
-// waiting stream, and a probe that found the quota back has ended a pass every
-// waiting stream waited for, so they keep their priority order.
+// Applied only outside the quota hold: under it the probe is simply the
+// highest-priority waiting stream. The hold ends at the probe's first answer,
+// while its pass still runs, or else when that pass ends; the ticks after
+// either apply this order again.
 func afterThePassItWaitedFor(due []reconcile.State, ids []objective.ObjectiveID) []objective.ObjectiveID {
 	states := make(map[objective.ObjectiveID]reconcile.State, len(due))
 	for _, st := range due {
