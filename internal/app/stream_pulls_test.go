@@ -36,9 +36,14 @@ type forge struct {
 	missing []string
 	// uncheckable are the heads whose checks cannot be listed.
 	uncheckable []string
+	// onReviews and onChecks run as that read starts.
+	onReviews, onChecks func()
 }
 
 func (f forge) ListChecks(_ context.Context, _, head string) ([]versioncontrol.CheckRun, error) {
+	if f.onChecks != nil {
+		f.onChecks()
+	}
 	if slices.Contains(f.uncheckable, head) {
 		return nil, errors.New("more than one page of check runs")
 	}
@@ -55,6 +60,9 @@ func (f forge) ListPRs(context.Context, string, time.Time) ([]versioncontrol.PRS
 	return f.prs, f.err
 }
 func (f forge) ListReviews(_ context.Context, _, id string) ([]versioncontrol.Review, error) {
+	if f.onReviews != nil {
+		f.onReviews()
+	}
 	return f.reviews[id], errors.Join(f.err, f.reviewsErr[id])
 }
 
@@ -296,6 +304,48 @@ func TestStreamPullRequestsSayWhichReviewsCannotBeRead(t *testing.T) {
 	}
 	if p := byNumber[13]; p.Review != "unreadable" || p.ReviewedHead || !strings.Contains(p.ReviewsUnread, githubCause) {
 		t.Errorf("#13 = %+v, want its reviews unreadable, with the cause %q", p, githubCause)
+	}
+}
+
+// A draft of which neither the reviews nor the waiting state can be read stays
+// listed with both causes (AGENTS.md rule 10).
+func TestStreamPullRequestsKeepBothCausesOfADraft(t *testing.T) {
+	f := waitingForge(time.Now().Add(-48 * time.Hour))
+	f.reviewsErr = map[string]error{"11": errors.New("403 on reviews")}
+	f.checksErr = errors.New("502 on checks")
+	got, err := streamPullRequests{store: seedStreams(t), tools: registryWith(f)}.StreamProposals(context.Background(), "twin-1")
+	if err != nil {
+		t.Fatalf("StreamProposals: %v, want the draft listed", err)
+	}
+	if len(got) != 1 || got[0].Review != "unreadable" || !strings.Contains(got[0].ReviewsUnread, "403 on reviews") ||
+		!got[0].WaitingSince.IsZero() || !strings.Contains(got[0].WaitingReason, "502 on checks") {
+		t.Errorf("got %+v, want one draft that holds both causes", got)
+	}
+}
+
+// A cancelled call is the call's error, not a proposal that cannot be read.
+func TestStreamPullRequestsReturnACancelledCall(t *testing.T) {
+	store := seedStreams(t)
+	for name, during := range map[string]func(f *forge, cancel func()){
+		"while the reviews are read": func(f *forge, cancel func()) {
+			f.onReviews = cancel
+			f.reviewsErr = map[string]error{"11": context.Canceled}
+		},
+		"while the waiting state is read": func(f *forge, cancel func()) {
+			f.onChecks = cancel
+			f.checksErr = context.Canceled
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			f := waitingForge(time.Now().Add(-48 * time.Hour))
+			during(&f, cancel)
+			got, err := streamPullRequests{store: store, tools: registryWith(f)}.StreamProposals(ctx, "twin-1")
+			if !errors.Is(err, context.Canceled) || got != nil {
+				t.Errorf("got %+v and error %v, want no proposal and the cancellation", got, err)
+			}
+		})
 	}
 }
 

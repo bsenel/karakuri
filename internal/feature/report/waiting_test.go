@@ -175,6 +175,55 @@ func TestDigestShowsADraftThatWaits(t *testing.T) {
 	}
 }
 
+// A draft with a time is waiting even if it names nothing to wait for: it is
+// shown, not dropped (AGENTS.md rule 10). One with neither is not waiting.
+func TestDigestShowsADraftThatWaitsWithoutAReason(t *testing.T) {
+	since := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+	reader := &fakePulls{prs: []StreamProposal{
+		{ObjectiveID: "obj-a", Number: 239, Title: "wip", State: "open", Draft: true, Review: "none",
+			WaitingSince: since},
+		{ObjectiveID: "obj-a", Number: 241, Title: "fresh", State: "open", Draft: true, Review: "none"},
+	}}
+	svc, store, until := newServiceWithPulls(t, reader)
+	seedTwin(t, store, "twin-1", "CTO twin")
+	seedStanding(t, store, "twin-1", "obj-a", "stream a")
+
+	var got []digest.Block
+	for _, b := range summaryOf(t, assembleDay(t, svc, until), "obj-a").Blocks {
+		if b.Subject != "" {
+			got = append(got, b)
+		}
+	}
+	want := digest.Block{Kind: digest.BlockWaitingDraft, Subject: "#239", At: since}
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("draft blocks = %+v, want only %+v", got, want)
+	}
+}
+
+// A draft of which neither the reviews nor the waiting state could be read says
+// both (AGENTS.md rule 10).
+func TestDigestShowsBothCausesOfADraftThatCannotBeRead(t *testing.T) {
+	const reviews = "reviews could not be read: forge returned 403"
+	const state = "the waiting state could not be read: forge returned 502"
+	reader := &fakePulls{prs: []StreamProposal{
+		{ObjectiveID: "obj-a", Number: 251, Title: "wip", State: "open", Draft: true, Review: "unreadable",
+			ReviewsUnread: reviews, WaitingReason: state},
+	}}
+	svc, store, until := newServiceWithPulls(t, reader)
+	seedTwin(t, store, "twin-1", "CTO twin")
+	seedStanding(t, store, "twin-1", "obj-a", "stream a")
+
+	got := map[string]int{}
+	for _, b := range summaryOf(t, assembleDay(t, svc, until), "obj-a").Blocks {
+		if b.Subject == "#251" && b.Kind == digest.BlockRemoteUnreadable {
+			got[b.Reason]++
+		}
+	}
+	if len(got) != 2 || got[reviews] != 1 || got[state] != 1 {
+		t.Errorf("blocks of #251 = %v, want one for each cause", got)
+	}
+}
+
 // A draft whose waiting state could not be read has a reason and no time
 // (EB-027). The view shows that reason on its stream, dated at the end of the
 // window, beside what the other streams have waiting (AGENTS.md rule 10).
