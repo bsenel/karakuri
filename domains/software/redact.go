@@ -203,8 +203,9 @@ func (r *redactor) err(err error) error {
 	return &scrubbedError{text: r.text(err.Error()), cause: err}
 }
 
-// result cleans every text field of res. Success, Trust, ArtifactSHAs and
-// Measurements are left as they are.
+// result cleans every text field of res. Success, Trust, ArtifactSHAs,
+// Measurements and AgentRuns are left as they are: the last holds counts and
+// the names of a configured adapter and model.
 func (r *redactor) result(res environment.ActionResult) environment.ActionResult {
 	if r == nil {
 		return res

@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/bsenel/karakuri/internal/core/environment"
 	"github.com/bsenel/karakuri/internal/core/providerquota"
 )
 
@@ -80,6 +81,11 @@ func (c *ClaudeCode) Delegate(ctx context.Context, in DelegateInput) (DelegateOu
 	calls := map[string]int{}
 	for chunk := range stream {
 		if runErr != nil {
+			continue
+		}
+		// Counts are for the call's record, never part of what the run said.
+		if chunk.Kind == "usage" {
+			out.Usage = chunk.Usage
 			continue
 		}
 		if chunk.Kind == "session" {
@@ -308,6 +314,9 @@ func parseClaudeStreamLine(line string, said *strings.Builder, ch chan<- Delegat
 			}
 		}
 	case "result":
+		if usage, ok := claudeTokenUsage(evt.Usage); ok {
+			ch <- DelegateChunk{Kind: "usage", Usage: usage}
+		}
 		// The closing line repeats the last assistant text; emitted only when
 		// it says something no assistant block did, as a refusal to run does.
 		if evt.Result != "" && !strings.HasSuffix(strings.TrimSpace(said.String()), strings.TrimSpace(evt.Result)) {
@@ -323,6 +332,28 @@ type claudeEvent struct {
 	Subtype string        `json:"subtype,omitempty"`
 	// SessionID is on the stream's init line; it names the session log.
 	SessionID string `json:"session_id,omitempty"`
+	// Usage is on the closing result line. Raw, so a shape this does not know
+	// leaves the counts unknown instead of failing the line.
+	Usage json.RawMessage `json:"usage,omitempty"`
+}
+
+// claudeTokenUsage reads the counts of a result event's usage. A count that is
+// not there stays nil. Usage that cannot be decoded is dropped whole, because a
+// field of the wrong type would otherwise read as 0.
+func claudeTokenUsage(raw json.RawMessage) (environment.TokenUsage, bool) {
+	var u struct {
+		InputTokens      *int `json:"input_tokens"`
+		CacheReadTokens  *int `json:"cache_read_input_tokens"`
+		CacheWriteTokens *int `json:"cache_creation_input_tokens"`
+		OutputTokens     *int `json:"output_tokens"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &u) != nil {
+		return environment.TokenUsage{}, false
+	}
+	return environment.TokenUsage{
+		InputTokens: u.InputTokens, CacheReadTokens: u.CacheReadTokens,
+		CacheWriteTokens: u.CacheWriteTokens, OutputTokens: u.OutputTokens,
+	}, true
 }
 
 type claudeMessage struct {

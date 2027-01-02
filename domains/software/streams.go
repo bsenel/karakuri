@@ -82,7 +82,7 @@ func blockerRemedies(id string) map[string]string {
 	return map[string]string{
 		"unmergeable_pr": "Act on the reason on the pull request's unmergeable_prs line, in that reason's case only, and never rebase and never force-push. " +
 			"For conflicts with main: merge main into the branch, keeping both sides of each conflict; rerun the tests of what the merge touched; then push the branch. " +
-			"For check failed: <names>: " + failedCheck +
+			"For check failed: <names>: " + mainDefectRule(id) + failedCheck +
 			"For no check reported: merge main into the branch once, as a clean merge, and push it; " +
 			"if the checks are still missing after that, report it to the owner as a blocker.",
 	}

@@ -738,7 +738,7 @@ func (s *GORMStorage) CountToolEvents(ctx context.Context, f ToolEventCountFilte
 	return out, nil
 }
 
-// GetToolEvent returns one audit row by ID.
+// GetToolEvent returns one audit row by ID, or errors.ErrNotFound.
 //
 // The list endpoint could have answered this with a filter, and deliberately
 // does not: an audit detail view is reached by link — from a checkpoint, from
@@ -747,6 +747,9 @@ func (s *GORMStorage) CountToolEvents(ctx context.Context, f ToolEventCountFilte
 func (s *GORMStorage) GetToolEvent(ctx context.Context, id string) (ToolEvent, error) {
 	var m schema.ToolEventModel
 	if err := s.db.WithContext(ctx).First(&m, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ToolEvent{}, coreerrors.ErrNotFound
+		}
 		return ToolEvent{}, err
 	}
 	return ToolEvent{

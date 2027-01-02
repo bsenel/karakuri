@@ -8,6 +8,8 @@ package cliagent
 
 import (
 	"context"
+
+	"github.com/bsenel/karakuri/internal/core/environment"
 )
 
 // DelegateInput is what the loop's act step hands to a CLI agent.
@@ -66,17 +68,22 @@ type DelegateOutput struct {
 	// RawOutput is the full stdout for callers that want to inspect it verbatim
 	// (also written to episodic memory by the loop).
 	RawOutput string
+	// Usage is the token counts the CLI reported for the run, nil where it
+	// reported none. It is set for a failed run too.
+	Usage environment.TokenUsage
 }
 
 // DelegateChunk is one streamed event from a CLI agent's stdout.
 type DelegateChunk struct {
-	Kind    string // "text" | "tool_use" | "tool_result" | "error" | "done"
+	Kind    string // "text" | "tool_use" | "tool_result" | "usage" | "error" | "done"
 	Content string // for "text"
 	Tool    *ToolUse
 	// ToolUseID names the call of a "tool_use" chunk, where the adapter sets
 	// it, so that the later "tool_result" can be matched to the call.
 	ToolUseID string
-	Err       error
+	// Usage is set on a "usage" chunk, which carries no Content.
+	Usage environment.TokenUsage
+	Err   error
 }
 
 // ToolUse is a single tool invocation logged by the CLI.

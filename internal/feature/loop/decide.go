@@ -107,13 +107,32 @@ func (sc *stepContext) policyInputs(p plan) ([]environment.Action, []string, cor
 	return planned, writes, ev
 }
 
+// stateSources puts the third-party sources read into an audit row's payload,
+// where this process knows them. A restored loop remembers that it read outside
+// text but not from where, so its row leaves the key out rather than state an
+// empty list, which says nothing outside was read. That list is written as [],
+// never null: rows already stored with null do not say which of the two it was.
+func (sc *stepContext) stateSources(payload map[string]any) {
+	sc.state.mu.RLock()
+	readThirdParty := sc.state.readThirdParty
+	sc.state.mu.RUnlock()
+	if readThirdParty && len(sc.evidence.ThirdParty) == 0 {
+		return
+	}
+	payload["third_party_sources"] = append([]string{}, sc.evidence.ThirdParty...)
+}
+
 // refusePlan records that the bounds refused p, with one audit row, and marks
 // the run to end there with nothing carried into act.
 func (sc *stepContext) refusePlan(ctx context.Context, p plan, planned []environment.Action, reason string) {
 	payload := map[string]any{
-		"actions":             planned,
-		"confidence":          p.Confidence,
-		"third_party_sources": sc.evidence.ThirdParty,
+		"actions":    planned,
+		"confidence": p.Confidence,
+	}
+	// An empty list says nothing outside was read. A restored plan's evidence
+	// is not known, so its row says nothing about it.
+	if !sc.planRestored {
+		sc.stateSources(payload)
 	}
 	row := storage.ToolEvent{
 		ID:               fmt.Sprintf("audit-%d", time.Now().UnixNano()),
@@ -144,8 +163,9 @@ func (sc *stepContext) refusePlan(ctx context.Context, p plan, planned []environ
 // and nothing is observed or reasoned.
 //
 // A loop restored at a checkpoint does not hold the evidence of the process
-// that made the plan. That does not matter here: a refusal rests on the action
-// limits alone, never on confidence or evidence.
+// that made the plan. That does not matter to the verdict: a refusal rests on
+// the action limits alone, never on confidence or evidence. Its row leaves the
+// third-party sources out.
 func (sc *stepContext) recheckApproved(ctx context.Context, explicit coreagent.Definition, p plan) error {
 	obj, err := sc.svc.store.GetObjective(ctx, sc.obj.ID)
 	if err != nil {
@@ -252,11 +272,11 @@ func stepDecide(ctx context.Context, sc *stepContext, p plan, mods *corecheckpoi
 		payload := map[string]any{
 			"actions":    p.Actions,
 			"confidence": p.Confidence,
-			// Named in the audit row as well as in the reason string, so a
-			// reviewer deep-linking from /checkpoints into /audit can see which
-			// sources to go and read without parsing prose.
-			"third_party_sources": sc.evidence.ThirdParty,
 		}
+		// Named in the audit row as well as in the reason string, so a
+		// reviewer deep-linking from /checkpoints into /audit can see which
+		// sources to go and read without parsing prose.
+		sc.stateSources(payload)
 		auditID := fmt.Sprintf("audit-%d", time.Now().UnixNano())
 		row := storage.ToolEvent{
 			ID:               auditID,

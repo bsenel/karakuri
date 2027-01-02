@@ -27,4 +27,8 @@ regexes = [
   # a fake delegation issuer hands out so the test can assert it never reaches
   # a result or an error. No issuer anywhere mints it.
   '''tok-delegation-secret-1''',
+  # Fixture credential of TestHandedEvidenceRedactsASecretBeforeTheCut in
+  # domains/software/handed_blockers_evidence_test.go: a made-up value the test
+  # configures so it can assert the redactor takes it out. No issuer mints it.
+  '''ghp_QZJXWVKPYM0123456789''',
 ]
